@@ -44,14 +44,14 @@ fun aggregateForegroundUsage(
     foregroundSpans: Iterable<ForegroundSpan>,
     zone: ZoneId,
 ): ForegroundUsage {
-    val covered = mergeIntervals(knownCoverage.mapNotNull { intersect(it, window) })
+    val covered = mergeUsageIntervals(knownCoverage.mapNotNull { intersect(it, window) })
     val coverageByHour = hourlyDurations(covered, zone)
     if (covered.isEmpty()) return ForegroundUsage(coverageByHour, emptyMap())
 
     val foregroundByPackage =
         buildMap {
             for ((packageName, intervals) in foregroundSpans.groupBy(ForegroundSpan::packageName, ForegroundSpan::interval)) {
-                val coveredForeground = intersectIntervals(mergeIntervals(intervals), covered)
+                val coveredForeground = intersectIntervals(mergeUsageIntervals(intervals), covered)
                 if (coveredForeground.isNotEmpty()) put(packageName, hourlyDurations(coveredForeground, zone))
             }
         }
@@ -67,7 +67,7 @@ private fun intersect(
     return if (start < end) UsageInterval(start, end) else null
 }
 
-private fun mergeIntervals(intervals: List<UsageInterval>): List<UsageInterval> =
+internal fun mergeUsageIntervals(intervals: List<UsageInterval>): List<UsageInterval> =
     buildList {
         for (interval in intervals.sortedBy(UsageInterval::start)) {
             val previous = lastOrNull()
