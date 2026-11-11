@@ -113,14 +113,16 @@ internal class DigestDispatchCoordinator(
                     terminalAliases(state.dates.start, state.dates.endInclusive),
                     state.resumeAfter,
                 )
-            val initialGate = canPost()
-            if (initialGate != DigestPostingGate.ALLOWED) {
-                return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(initialGate), plan.nextFuture)
-            }
             for (skipped in plan.skipped) {
                 claim(skipped, emptySet(), state.now, state.retentionDays)
             }
 
+            val initialGate = canPost()
+            if (initialGate != DigestPostingGate.ALLOWED) {
+                // A known denial skips this occurrence without consuming its unread backlog.
+                plan.due?.let { claim(it, emptySet(), state.now, state.retentionDays) }
+                return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(initialGate), plan.nextFuture)
+            }
             val due = plan.due ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.NoDueSlot, plan.nextFuture)
             val candidates = readCandidates(due, state.now)
             val gates = if (candidates.isEmpty()) emptyMap() else focusGates(candidates.values.map { it.source }.toSet(), state, due)
@@ -133,6 +135,7 @@ internal class DigestDispatchCoordinator(
                     }.keys
             val claimGate = canPost()
             if (claimGate != DigestPostingGate.ALLOWED) {
+                claim(due, emptySet(), state.now, state.retentionDays)
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(claimGate), plan.nextFuture)
             }
             val outcome =

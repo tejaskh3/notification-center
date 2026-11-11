@@ -92,25 +92,45 @@ class DigestDispatchCoordinatorTest {
         }
 
     @Test
-    fun blockedBeforeClaimLeavesItemsAndTheDueSlotUnconsumed() =
+    fun knownDenialSkipsDueSlotAndPreservesItemsForNextFutureSlot() =
         runBlocking {
-            val ledger = FakeLedger()
-            var gate = DigestPostingGate.CHANNEL_BLOCKED
-            val coordinator = ledger.coordinator(canPost = { gate })
+            for (initialDenial in listOf(true, false)) {
+                val ledger = FakeLedger()
+                val denied = if (initialDenial) DigestPostingGate.CHANNEL_BLOCKED else DigestPostingGate.PERMISSION_DENIED
+                var gate = if (initialDenial) denied else DigestPostingGate.ALLOWED
+                val posted = mutableListOf<DigestClaimResult.Ready>()
+                val coordinator =
+                    ledger.coordinator(canPost = { gate }, post = {
+                        posted.add(it)
+                        DigestPostResult.Requested
+                    })
+                val backlog = mapOf(1L to ScopedDigestCandidate(source, candidate.copy(expiresAt = nominalAt.plusSeconds(7200))))
+                val blocked =
+                    coordinator.reconcile({ state }) { _, _ ->
+                        assertFalse(initialDenial)
+                        gate = denied
+                        backlog
+                    }
+                assertEquals(DigestDispatchOutcome.Blocked(denied), blocked.outcome)
+                assertEquals(nominalAt.plusSeconds(3600), blocked.nextFuture?.nominalAt)
+                assertEquals(setOf(DigestSlotAlias(date, 9 * 60), DigestSlotAlias(date, 10 * 60)), ledger.aliases)
+                assertEquals(listOf(emptySet<Long>(), emptySet()), ledger.claimedItems)
+                assertTrue(posted.isEmpty())
 
-            val initiallyBlocked = coordinator.reconcile({ state }) { _, _ -> error("Denied dispatch read candidates") }
-            assertEquals(DigestDispatchOutcome.Blocked(DigestPostingGate.CHANNEL_BLOCKED), initiallyBlocked.outcome)
-            assertTrue(ledger.aliases.isEmpty())
+                gate = DigestPostingGate.ALLOWED
+                val recovery = coordinator.reconcile({ state }) { _, _ -> error("A skipped slot must not be replayed") }
+                assertEquals(DigestDispatchOutcome.NoDueSlot, recovery.outcome)
+                assertTrue(posted.isEmpty())
 
-            gate = DigestPostingGate.ALLOWED
-            val blockedDuringRead =
-                coordinator.reconcile({ state }) { _, _ ->
-                    gate = DigestPostingGate.PERMISSION_DENIED
-                    mapOf(1L to ScopedDigestCandidate(source, candidate))
-                }
-            assertEquals(DigestDispatchOutcome.Blocked(DigestPostingGate.PERMISSION_DENIED), blockedDuringRead.outcome)
-            assertEquals(setOf(DigestSlotAlias(date, 9 * 60)), ledger.aliases)
-            assertEquals(listOf(emptySet<Long>()), ledger.claimedItems)
+                val next =
+                    state.copy(
+                        clockReading = state.clockReading.copy(wallTime = nominalAt.plusSeconds(3600), elapsedRealtimeMillis = 3_601_000),
+                    )
+                val later = coordinator.reconcile({ next }) { _, _ -> backlog }
+                assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), later.outcome)
+                assertEquals(listOf(DigestClaimResult.Ready(3L, 1)), posted)
+                assertEquals(setOf(1L), ledger.claimedItems.last())
+            }
         }
 
     @Test
