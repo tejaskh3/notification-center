@@ -86,7 +86,10 @@ internal fun currentInboxFocusPreview(
 }
 
 @Composable
-internal fun InboxFocusStatusCard(preview: InboxFocusPreview) {
+internal fun InboxFocusStatusCard(
+    preview: InboxFocusPreview,
+    openFocusSchedules: (() -> Unit)?,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -116,6 +119,9 @@ internal fun InboxFocusStatusCard(preview: InboxFocusPreview) {
                 if (next != null) {
                     Text(stringResource(R.string.inbox_focus_next_opening, time.format(next)))
                 }
+            }
+            if (openFocusSchedules != null) {
+                TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.inbox_focus_edit_schedules)) }
             }
         }
     }
