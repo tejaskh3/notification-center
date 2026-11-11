@@ -75,3 +75,16 @@ On 11 November 2026, the debug APKs from commit `7d92d36` passed the following s
 The scripted rerun also passed access revocation and recovery. An alert posted with access revoked stayed active and out of the inbox. After access was restored, a fresh Hold trial was saved and removed.
 
 This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md) for that gate.
+
+## Samsung physical-device results
+
+On 11 November 2026, the debug APKs from commit `3eca931` passed the unlocked capture checks on a Samsung SM-M075F running Android 16 (API 36). Verification used Android's active notification list, filtered spike logs, and the manager inbox.
+
+| Case | Observed result |
+| --- | --- |
+| Instant | The original stayed active. No row was saved and no cancellation was requested. |
+| Hold | The commit preceded the cancellation request and Android reported removal. The original left the active list and the saved row survived a manager force-stop and relaunch. |
+| Injected evaluation failure and save rollback | Both originals stayed active. Neither trial produced a committed row or cancellation request. |
+| Listener access revoked and restored | An alert posted during revocation stayed active and out of the inbox. A fresh Hold trial was saved and removed after regrant. |
+
+The run did not verify audible sound, vibration, heads-up or lock-screen presentation. The Pixel run and the remaining reboot, update-race and OEM power checks are pending. These results support shade removal on the tested Samsung in the recorded cases.
