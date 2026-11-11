@@ -25,6 +25,7 @@ import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
+import com.distractionmanager.manager.storage.NotificationCountStore
 import com.distractionmanager.manager.storage.SavedDataStore
 import com.distractionmanager.manager.storage.ScheduledFocusWindow
 import com.distractionmanager.manager.storage.UsageStore
@@ -46,6 +47,7 @@ class DistractionManagerApplication : Application() {
     internal val inboxStore by lazy { InboxStore(database.inboxDao(), inboxRetention::days) }
     internal val sourceLauncher = SourceLauncher()
     internal val insightsDisplay by lazy { InsightsDisplayStore(this) }
+    internal val notificationCountStore by lazy { NotificationCountStore(database) }
     internal val usageStore by lazy { UsageStore(database) }
     internal val usageCollector by lazy { UsageCollector.create(this, usageStore) }
     internal val appRules by lazy { AppRuleStore(this) }

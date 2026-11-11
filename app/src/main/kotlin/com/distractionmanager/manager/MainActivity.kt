@@ -89,12 +89,15 @@ class MainActivity : ComponentActivity() {
                     ResetDataStatusScreen(resetStatus == LocalResetStatus.FAILED, retry = ::beginReset)
                 } else if (showingAccess) {
                     val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
+                    val notificationCounts by managerApplication.setupStore.notificationCounts.collectAsStateWithLifecycle()
                     LaunchedEffect(connected) {
                         refreshNotificationGrant()
                     }
                     BackHandler(enabled = manualSelected) { showingAccess = false }
                     AccessScreen(
                         notificationStatus = notificationAccessStatus(notificationGranted, connected),
+                        notificationCountsEnabled = notificationCounts.enabled,
+                        setNotificationCountsEnabled = managerApplication.setupStore::setNotificationCountsEnabled,
                         usageGranted = usageGranted,
                         manualSelected = manualSelected,
                         notificationSettingsUnavailable = notificationSettingsUnavailable,
