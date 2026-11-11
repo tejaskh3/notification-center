@@ -170,6 +170,8 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 **Tests and exit.** Run schema migrations, real-world listener/WorkManager recovery and source-action regressions, backup/restore and transfer, Play disclosure and Data safety checks, accessibility with TalkBack and large text, and the PRD budgets for latency, battery, size, storage and rules/parser coverage. Run the 20–50 tester two-week pilot with voluntary baseline and day 7/14 reports. Record denominators and missing responses. Investigate every credible important-alert miss before expansion. Keep aggregate Play Console retention separate from pilot feedback. Record the final go/no-go decision and known device limitations.
 
+**Domain rules and parser coverage.** Run `./gradlew :domain:jacocoTestReport` to run the JVM suite and produce HTML and XML under `domain/build/reports/jacoco/test`. JaCoCo measured 308 of 311 lines (99.04%) and 213 of 231 branches (92.21%) across `CapturePolicy.kt`, `CommerceText.kt`, `NotificationSafety.kt`, `VerificationEvidence.kt` and `VerifiedChatPolicy.kt`. These totals cover the existing pure Kotlin rule evaluator, safety and commerce classifiers, and verified-chat matcher. The Android notification adapters and sanitized real-source fixture coverage remain separate release checks.
+
 **Samsung rule latency.** The API 36 Samsung SM-M075F debug instrumentation run used 200 warmups and 1,000 measured evaluations per fixture. Each evaluation included the Android safety adapter and policy evaluator, with commerce text matching for the promotion. All expected decisions passed.
 
 | Synthetic alert | p95 (ms) | Maximum (ms) |
