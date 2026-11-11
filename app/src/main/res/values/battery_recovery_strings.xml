@@ -1,0 +1,11 @@
+<resources>
+    <string name="battery_recovery_title">Background battery settings</string>
+    <string name="battery_recovery_show">Show battery recovery steps</string>
+    <string name="battery_recovery_hide">Hide battery recovery steps</string>
+    <string name="battery_recovery_context">If notification counting keeps stopping when you leave the app, check whether Android restricts its background activity.</string>
+    <string name="battery_recovery_app_steps">Open Settings → Apps → Distraction Manager → Battery. Check the background activity setting if your phone offers one.</string>
+    <string name="battery_recovery_samsung_steps">On Galaxy phones, open Background usage limits from Battery settings. On some versions, Battery is under Battery and device care. Check Sleeping apps and Deep sleeping apps for Distraction Manager.</string>
+    <string name="battery_recovery_tradeoff">Changing these settings is optional. Allowing more background activity may increase battery use.</string>
+    <string name="battery_recovery_open_app_info">Open app info</string>
+    <string name="battery_recovery_app_info_unavailable">Android couldn’t open app info. Follow the steps above in Settings.</string>
+</resources>

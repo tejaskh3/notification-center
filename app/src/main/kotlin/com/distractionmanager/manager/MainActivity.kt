@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteException
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -105,6 +106,9 @@ class MainActivity : ComponentActivity() {
                             notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         },
                         reconnectNotificationListener = ::reconnectNotificationListener,
+                        openAppInfo = {
+                            openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                        },
                         openUsageSettings = {
                             usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         },
@@ -268,9 +272,12 @@ class MainActivity : ComponentActivity() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    private fun openSettings(action: String): Boolean =
+    private fun openSettings(
+        action: String,
+        data: Uri? = null,
+    ): Boolean =
         try {
-            startActivity(Intent(action))
+            startActivity(Intent(action, data))
             true
         } catch (_: ActivityNotFoundException) {
             false
