@@ -188,6 +188,8 @@ The [privacy policy and Play submission draft](V1%20Privacy%20Release%20Draft.md
 
 The same release slice passed 17 focused debug instrumentation tests on the Samsung Galaxy A07 (SM-M075F, API 36) across Inbox storage, FTS5 upgrade and rollback, and reset cleanup and retry. These tests used synthetic records.
 
+**Delete all and scheduled maintenance.** In fresh API 28 and 36 emulator users, the locally debug-signed optimized APK from `ca8e255` registered one maintenance job after manual setup. Canceling the Delete all data confirmation kept the original job. Confirming removed the job before any force-stop and returned the app to first-run setup. A cold relaunch kept the job absent, and completing setup again registered one new job with a different scheduler ID. This covers release job cancellation and recreation through the settings UI.
+
 ### M7 — Release validation and pilot
 
 **Prerequisites.** M2–M6 exits, signed Play/F-Droid artifacts and a device pool covering Pixel, Xiaomi/Redmi, Vivo, Oppo/Realme and Samsung, including API 28 and Android 15+. Add a device or emulator at the current target OS. Use release artifacts for the final manifest, permission, privacy and regression checks.
