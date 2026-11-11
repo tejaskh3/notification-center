@@ -227,32 +227,11 @@ private suspend fun loadAggregatePreview(
             )
         }
     val firstDay = today.minusDays(29)
-    val totals = app.usageStore.totals(firstDay, today)
-    val appsByDate = totals.apps.groupBy { it.hour.date }
-    val observedDates =
-        totals.coverage.keys
-            .map { it.date }
-            .toSet() + totals.device.keys
-    val days =
-        observedDates.associateWith { date ->
-            val apps =
-                appsByDate[date].orEmpty().groupBy { it.packageName }.mapValues { (_, hours) ->
-                    AppDailyAggregate(hours.sumOf { it.foreground.toMillis() }, notifications = null)
-                }
-            DailyAggregate(
-                notificationCoverage = AggregateCoverage.UNAVAILABLE,
-                usageCoverage = AggregateCoverage.PARTIAL,
-                notifications = null,
-                screenOnMillis =
-                    totals.device[date]
-                        ?.takeUnless { it.screenStateCoverage.isZero }
-                        ?.interactiveTime
-                        ?.toMillis(),
-                unlockProxyCount = totals.device[date]?.takeUnless { it.eventCoverage.isZero }?.observedUnlocks,
-                byPackage = apps,
-            )
-        }
-    return AggregatePreview(firstDay, today.plusDays(1), days, rules, schedules, inbox)
+    val endExclusive = today.plusDays(1)
+    val usage = app.usageStore.totals(firstDay, today)
+    val notifications = app.notificationCountStore.snapshot(firstDay, endExclusive)
+    val days = projectAggregateExportDays(usage, notifications.rows)
+    return AggregatePreview(firstDay, endExclusive, days, rules, schedules, inbox)
 }
 
 @StringRes
