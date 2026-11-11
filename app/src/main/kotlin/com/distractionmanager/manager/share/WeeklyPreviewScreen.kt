@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.platform.configuredHttpsUrl
 import com.distractionmanager.manager.storage.UsageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,7 +65,7 @@ internal fun WeeklyPreviewRoute(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val url = officialWeeklyDownloadUrl(stringResource(R.string.weekly_share_download_url))
+    val url = configuredHttpsUrl(stringResource(R.string.weekly_share_download_url))
     var reload by remember { mutableIntStateOf(0) }
     var sharing by remember { mutableStateOf(false) }
     var shareMessage by remember { mutableStateOf<Int?>(null) }

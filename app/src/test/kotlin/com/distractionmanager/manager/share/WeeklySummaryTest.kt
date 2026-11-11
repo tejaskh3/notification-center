@@ -51,13 +51,4 @@ class WeeklySummaryTest {
         assertEquals(WeeklyCoverage.COMPLETE, card.previousScreenTimeCoverage)
         assertEquals(Duration.ofHours(7), card.screenTimeComparison?.change)
     }
-
-    @Test
-    fun shareRequiresAConfiguredHttpsUrlWithoutCredentials() {
-        assertNull(officialWeeklyDownloadUrl(""))
-        assertNull(officialWeeklyDownloadUrl("http://example.invalid/download"))
-        assertNull(officialWeeklyDownloadUrl("https://user:secret@example.invalid/download"))
-        assertNull(officialWeeklyDownloadUrl("https:/download"))
-        assertEquals("https://example.invalid/download", officialWeeklyDownloadUrl(" https://example.invalid/download "))
-    }
 }

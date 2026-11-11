@@ -6,7 +6,6 @@ import com.distractionmanager.domain.share.buildWeeklyShareCard
 import com.distractionmanager.domain.share.latestCompletedShareCardWeek
 import com.distractionmanager.domain.usage.DeviceDailyUsage
 import com.distractionmanager.manager.storage.UsageStore
-import java.net.URI
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -36,16 +35,4 @@ internal fun summarizeWeeklyUsage(
         }
     // Current inbox observations supply no independent proof that the app removed a notification.
     return buildWeeklyShareCard(asOfDate, heldByDate = emptyMap(), screenTimeByDate)
-}
-
-internal fun officialWeeklyDownloadUrl(configuredValue: String): String? {
-    val value = configuredValue.trim()
-    if (value.isEmpty()) return null
-    val uri =
-        try {
-            URI.create(value)
-        } catch (_: IllegalArgumentException) {
-            return null
-        }
-    return value.takeIf { uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null }
 }
