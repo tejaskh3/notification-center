@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity() {
                     val generation = managerApplication.resetGeneration
                     InsightsRoute(
                         store = managerApplication.usageStore,
+                        notificationCounts = managerApplication.notificationCountStore,
+                        notificationRefreshRevision = resumeRevision,
                         prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
                         displayStore = managerApplication.insightsDisplay,
                         saveHidden = { packageName, hidden -> managerApplication.setInsightsAppHidden(generation, packageName, hidden) },

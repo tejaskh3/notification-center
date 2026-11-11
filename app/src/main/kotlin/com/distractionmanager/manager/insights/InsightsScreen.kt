@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.share.WeeklyPreviewRoute
+import com.distractionmanager.manager.storage.NotificationCountStore
 import com.distractionmanager.manager.storage.UsageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,6 +82,8 @@ private sealed interface InsightsScreenData {
 @Composable
 internal fun InsightsRoute(
     store: UsageStore,
+    notificationCounts: NotificationCountStore,
+    notificationRefreshRevision: Int,
     prepareWeeklyShare: suspend (WeeklyShareCard) -> Intent?,
     displayStore: InsightsDisplayStore,
     saveHidden: suspend (String, Boolean) -> Boolean,
@@ -160,6 +163,7 @@ internal fun InsightsRoute(
         closeApp = closeApp,
         openWeekly = { showingWeekly = true },
         openDisplay = { showingDisplay = true },
+        notificationsToday = { NotificationTodayRoute(notificationCounts, notificationRefreshRevision) },
         usageGranted = usageGranted,
         usageSettingsUnavailable = usageSettingsUnavailable,
         openUsageSettings = openUsageSettings,
@@ -179,6 +183,7 @@ private fun InsightsScreen(
     closeApp: () -> Unit,
     openWeekly: () -> Unit,
     openDisplay: () -> Unit,
+    notificationsToday: @Composable () -> Unit,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
     openUsageSettings: () -> Unit,
@@ -243,6 +248,10 @@ private fun InsightsScreen(
                             }
                         }
                     }
+                }
+
+                if (period == InsightsPeriod.TODAY && appPackage == null) {
+                    item(key = "notifications-today") { notificationsToday() }
                 }
 
                 when (data) {
