@@ -44,3 +44,13 @@ The optimized build inspected for this draft has no INTERNET permission, automat
 | Local deletion | Access settings offers Delete all data. The publisher does not store a server copy. User-chosen destinations control their own copies. |
 
 Fill in the publication fields with the Play publisher's details and host the policy at a public HTTPS URL. Add that URL to the Play listing and supply it as the Gradle property `privacyPolicyUrl` when building the distribution artifacts. The app's **Privacy and data** screen shows **Open privacy policy** when a valid URL is configured. Verify the link and the final answers against the store-signed artifact and its enabled features, including any changes to holding, digest delivery, weekly sharing or off-device processing. [Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) · [Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
+
+Use the approved privacy policy URL and weekly download URL to compare the packaged values in a distribution APK or the base APK from a Play split set. Supply the download link to Gradle as `weeklyShareDownloadUrl`.
+
+```sh
+python3 scripts/verify_release_links.py \
+  "$ANDROID_HOME/build-tools/35.0.0/aapt2" "$BASE_APK" \
+  "$APPROVED_PRIVACY_POLICY_URL" "$APPROVED_WEEKLY_DOWNLOAD_URL"
+```
+
+Open the policy link and the download link from the installed distribution build to verify their public availability and destination. Use the published publisher details and store listing for that check.
