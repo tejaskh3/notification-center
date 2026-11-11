@@ -18,10 +18,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.atomic.AtomicReference
 
@@ -48,6 +51,7 @@ class InboxStorageMeasurementTest {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("measureInboxStorage") == "true")
+            val includeAppData = arguments.getString("measureAppDataStorage") == "true"
             val includeDigest = arguments.getString("includeDigestStorage") == "true"
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
             val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
@@ -62,14 +66,35 @@ class InboxStorageMeasurementTest {
             val peak = AtomicReference(StorageSample(StoragePhase.INSIGHTS, 0, 0, 0))
             val phase = AtomicReference(StoragePhase.INSIGHTS)
             val phasePeaks = AtomicLongArray(StoragePhase.entries.size)
+            val appDataRoots =
+                if (includeAppData) {
+                    listOf(
+                        context.dataDir,
+                        context.createDeviceProtectedStorageContext().dataDir,
+                    ).distinct()
+                } else {
+                    emptyList()
+                }
+
+            fun appDataBytes() =
+                appDataRoots.sumOf { root ->
+                    root
+                        .walkTopDown()
+                        .onEnter { !Files.isSymbolicLink(it.toPath()) }
+                        .filter { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
+                        .sumOf(File::length)
+                }
+            val initialAppDataBytes = appDataBytes()
+            val peakAppDataBytes = AtomicLong(initialAppDataBytes)
 
             fun sampleFootprint() {
                 val sample = StorageSample(phase.get(), path.length(), wal.length(), sharedMemory.length())
                 peak.accumulateAndGet(sample) { previous, current -> if (current.bytes > previous.bytes) current else previous }
                 phasePeaks.accumulateAndGet(sample.phase.ordinal, sample.bytes, ::maxOf)
+                if (includeAppData) peakAppDataBytes.accumulateAndGet(appDataBytes(), ::maxOf)
             }
             val sampler =
-                if (turnoverDays > 0 || reduceRetention) {
+                if (turnoverDays > 0 || reduceRetention || includeAppData) {
                     launch(Dispatchers.IO) {
                         while (true) {
                             sampleFootprint()
@@ -231,7 +256,14 @@ class InboxStorageMeasurementTest {
                         "prefix_search_us=$searchMicros peak_phase=${maximum.phase.name.lowercase()} " +
                         "peak_database_bytes=${maximum.databaseBytes} peak_wal_bytes=${maximum.walBytes} " +
                         "peak_shm_bytes=${maximum.sharedMemoryBytes} $peakByPhase"
-                instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
+                val appDataReport =
+                    if (includeAppData) {
+                        " app_data_initial_bytes=$initialAppDataBytes app_data_peak_bytes=${peakAppDataBytes.get()}" +
+                            " app_data_checkpointed_bytes=${appDataBytes()}"
+                    } else {
+                        ""
+                    }
+                instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report + appDataReport) })
             } finally {
                 sampler?.cancelAndJoin()
                 database.close()
