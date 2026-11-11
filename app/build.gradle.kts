@@ -61,6 +61,7 @@ dependencies {
     // Keep Compose and the Room migration-test runtime on the same serialization version.
     implementation(platform(libs.kotlinx.serialization.bom))
     implementation(libs.room.runtime)
+    implementation(libs.sqlite.bundled)
     ksp(libs.room.compiler)
     implementation(project(":domain"))
     implementation(platform(libs.androidx.compose.bom))
@@ -76,7 +77,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.room.testing)
-    androidTestImplementation(libs.sqlite.bundled)
     androidTestImplementation(libs.junit)
     testImplementation(libs.junit)
 }
