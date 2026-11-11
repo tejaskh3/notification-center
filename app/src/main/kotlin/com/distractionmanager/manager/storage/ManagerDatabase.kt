@@ -5,6 +5,8 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 
 @Database(
@@ -12,12 +14,17 @@ import java.io.File
         DigestClockRecord::class,
         FocusRevisionRecord::class,
         InboxEntry::class,
+        InboxSearchEntry::class,
         DigestAttemptRecord::class,
         DigestAliasClaim::class,
         DigestItemClaim::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4, spec = RebuildInboxSearch::class),
+    ],
 )
 internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun digestClockDao(): DigestClockDao
@@ -31,5 +38,11 @@ internal abstract class ManagerDatabase : RoomDatabase() {
             val databaseFile = File(context.noBackupFilesDir, "distraction-manager.db")
             return Room.databaseBuilder(context, ManagerDatabase::class.java, databaseFile.path).build()
         }
+    }
+}
+
+internal class RebuildInboxSearch : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        db.execSQL("INSERT INTO inbox_search(inbox_search) VALUES('rebuild')")
     }
 }

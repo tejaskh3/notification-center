@@ -2,6 +2,8 @@ package com.distractionmanager.manager.storage
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -26,9 +28,21 @@ internal data class InboxEntry(
     val preview: String?,
     val reason: String,
     val ordinaryDisposition: String,
+    val sourceLabel: String? = null,
+    val senderLabel: String? = null,
     val readAtMillis: Long? = null,
     val handledAtMillis: Long? = null,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+)
+
+@Fts4(contentEntity = InboxEntry::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "inbox_search")
+internal data class InboxSearchEntry(
+    val sourcePackage: String,
+    val sourceLabel: String?,
+    val senderLabel: String?,
+    val title: String,
+    val preview: String?,
 )
 
 @Dao
@@ -61,6 +75,23 @@ internal interface InboxDao {
         """,
     )
     suspend fun unreadCount(cutoff: Long): Int
+
+    @Query(
+        """
+        SELECT inbox_entry.* FROM inbox_entry
+        JOIN inbox_search ON inbox_search.rowid = inbox_entry.id
+        WHERE inbox_search MATCH :query AND savedAtMillis > :cutoff
+          AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
+        ORDER BY
+            CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END DESC,
+            inbox_entry.id DESC
+        """,
+    )
+    suspend fun search(
+        query: String,
+        cutoff: Long,
+        history: Boolean,
+    ): List<InboxEntry>
 
     @Query("UPDATE inbox_entry SET readAtMillis = :now WHERE id = :id AND readAtMillis IS NULL AND handledAtMillis IS NULL")
     suspend fun markRead(
