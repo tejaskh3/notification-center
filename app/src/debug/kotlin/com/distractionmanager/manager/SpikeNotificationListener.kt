@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.distractionmanager.domain.capture.RemovalReason
+import com.distractionmanager.domain.capture.classifyRemovalEvidence
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
@@ -17,14 +19,17 @@ class SpikeNotificationListener : NotificationListenerService() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(16))
     private var connection: Any? = null
+    private var pendingCancellation: PendingCancellation? = null
 
     override fun onListenerConnected() {
         connection = Any()
+        pendingCancellation = null
         Log.i(TAG, "listener_connected")
     }
 
     override fun onListenerDisconnected() {
         connection = null
+        pendingCancellation = null
         Log.i(TAG, "listener_disconnected")
     }
 
@@ -69,10 +74,20 @@ class SpikeNotificationListener : NotificationListenerService() {
     ) {
         val trial = notification.syntheticTrial() ?: return
         mark("removed_reason_$reason", trial.id)
+        val request = pendingCancellation
+        val sameAlert = request?.key == notification.key && request.trial == trial
+        val matchingRequest =
+            request?.takeIf { sameAlert && SystemClock.elapsedRealtime() - it.requestedAt <= CORRELATION_WINDOW_MS }
+        if (sameAlert) pendingCancellation = null
+        val removalReason =
+            if (reason == REASON_LISTENER_CANCEL) RemovalReason.SINGLE_LISTENER_DISMISSAL else RemovalReason.OTHER
+        val evidence = classifyRemovalEvidence(removalReason, trial.id, matchingRequest?.trial?.id)
+        mark("removal_evidence_${evidence.name}", trial.id)
     }
 
     override fun onDestroy() {
         connection = null
+        pendingCancellation = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -89,9 +104,11 @@ class SpikeNotificationListener : NotificationListenerService() {
             }
 
             // Android cancellation is key-based. A source update can still race this final request.
+            pendingCancellation = PendingCancellation(key, trial, SystemClock.elapsedRealtime())
             mark("cancel_requested", trial.id)
             cancelNotification(key)
         } catch (_: SecurityException) {
+            if (pendingCancellation?.trial == trial) pendingCancellation = null
             mark("cancel_unavailable", trial.id)
         }
     }
@@ -121,8 +138,15 @@ class SpikeNotificationListener : NotificationListenerService() {
         Log.i(TAG, "$event trial=$trialId monotonicNs=${SystemClock.elapsedRealtimeNanos()}")
     }
 
+    private data class PendingCancellation(
+        val key: String,
+        val trial: SyntheticTrial,
+        val requestedAt: Long,
+    )
+
     private companion object {
         const val TAG = "CaptureSpike"
+        const val CORRELATION_WINDOW_MS = 5_000L
         const val SOURCE_CHANNEL = "audible_test"
         const val SOURCE_NOTIFICATION_ID = 1
         const val SOURCE_PACKAGE = "com.distractionmanager.spikesource"

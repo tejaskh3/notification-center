@@ -105,7 +105,16 @@ def exercise_mode(emulator, mode):
     events = emulator.trial_events(trial)
 
     if mode == "Hold":
-        require_order(events, ("callback", "commit", "cancel_requested", "removed_reason_10"))
+        require_order(
+            events,
+            (
+                "callback",
+                "commit",
+                "cancel_requested",
+                "removed_reason_10",
+                "removal_evidence_LISTENER_REMOVAL_MATCHED_REQUEST",
+            ),
+        )
         if emulator.source_keys():
             raise AssertionError(f"Held trial {trial} is still active")
         emulator.adb("shell", "am", "force-stop", MANAGER)
