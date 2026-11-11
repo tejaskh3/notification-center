@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit
 
 internal class InboxStore(
     private val dao: InboxDao,
+    val configuredRetentionDays: () -> Int = { DEFAULT_INBOX_RETENTION_DAYS },
 ) {
     /** Returns a row ID for a new generation. A caller must finish any outer transaction before dismissal. */
     suspend fun save(entry: InboxEntry): Long? {
@@ -16,25 +17,25 @@ internal class InboxStore(
 
     suspend fun active(
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.active(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun activeEntry(
         id: Long,
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.activeEntry(id, inboxRetentionCutoff(now, retentionDays))
 
     suspend fun history(
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.history(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun search(
         text: String,
         history: Boolean,
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ): List<InboxEntry> {
         val query = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
         if (query.isEmpty()) return emptyList()
@@ -43,12 +44,12 @@ internal class InboxStore(
 
     suspend fun observedSources(
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.observedSources(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun unreadCount(
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.unreadCount(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun markRead(
@@ -65,7 +66,7 @@ internal class InboxStore(
 
     suspend fun prune(
         now: Instant,
-        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+        retentionDays: Int = configuredRetentionDays(),
     ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
     private companion object {

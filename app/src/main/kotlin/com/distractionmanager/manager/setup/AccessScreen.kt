@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.privacy.AggregateExportControls
+import com.distractionmanager.manager.settings.InboxRetentionControls
 import com.distractionmanager.manager.settings.PauseControls
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.settings.SavedDataControls
@@ -107,6 +108,7 @@ internal fun AccessScreen(
                     TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
                     PauseControls(pauseStore)
+                    InboxRetentionControls()
                     SavedDataControls(deleteAllData)
                     AggregateExportControls()
                 } else {

@@ -6,12 +6,14 @@ import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.rules.AppRuleStore
+import com.distractionmanager.manager.settings.InboxRetention
 import com.distractionmanager.manager.settings.LocalResetStatus
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.setup.SetupStore
 import com.distractionmanager.manager.share.clearWeeklyShareCache
 import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
+import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
 import com.distractionmanager.manager.storage.SavedDataStore
 import com.distractionmanager.manager.storage.ScheduledFocusWindow
@@ -28,6 +30,8 @@ import java.time.Duration
 
 class DistractionManagerApplication : Application() {
     internal val database by lazy { ManagerDatabase.open(this) }
+    internal val inboxRetention by lazy { InboxRetention(this) }
+    internal val inboxStore by lazy { InboxStore(database.inboxDao(), inboxRetention::days) }
     internal val sourceLauncher = SourceLauncher()
     internal val usageStore by lazy { UsageStore(database) }
     internal val usageCollector by lazy { UsageCollector.create(this, usageStore) }

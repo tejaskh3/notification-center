@@ -33,14 +33,13 @@ import com.distractionmanager.manager.setup.AccessScreen
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.setup.notificationAccessStatus
-import com.distractionmanager.manager.storage.InboxStore
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val managerApplication get() = application as DistractionManagerApplication
-    private val inboxStore by lazy { InboxStore(managerApplication.database.inboxDao()) }
+    private val inboxStore get() = managerApplication.inboxStore
     private var usageRefreshJob: Job? = null
     private var showingFocus by mutableStateOf(false)
     private var showingRules by mutableStateOf(false)

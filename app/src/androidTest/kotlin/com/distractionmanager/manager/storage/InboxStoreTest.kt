@@ -75,10 +75,15 @@ class InboxStoreTest {
             store.save(sample.copy(savedAtMillis = old.toEpochMilli()))
             val fresh = store.save(sample.copy(generation = 2))
 
-            assertEquals(listOf(fresh), store.active(now, retentionDays = 7).map(InboxEntry::id))
-            assertEquals(2, store.active(now).size)
-            assertEquals(1, store.prune(now, retentionDays = 7))
-            assertEquals(listOf(fresh), store.active(now).map(InboxEntry::id))
+            var days = 30
+            val configured = InboxStore(database.inboxDao()) { days }
+            assertEquals(2, configured.active(now).size)
+            days = 7
+            assertEquals(listOf(fresh), configured.active(now).map(InboxEntry::id))
+            assertEquals(listOf(fresh), configured.search("synthetic", history = false, now).map(InboxEntry::id))
+            assertEquals(1, configured.prune(now))
+            days = 90
+            assertEquals(listOf(fresh), configured.active(now).map(InboxEntry::id))
         }
 
     @Test
