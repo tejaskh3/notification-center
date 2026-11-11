@@ -1,11 +1,13 @@
 package com.distractionmanager.manager.storage
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -13,7 +15,7 @@ import java.time.temporal.ChronoUnit
 class InboxStoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
-    private val store = InboxStore(database.inboxDao())
+    private val store = InboxStore(database)
     private val now = Instant.parse("2026-11-11T09:00:00Z")
     private val sample =
         InboxEntry(
@@ -92,6 +94,44 @@ class InboxStoreTest {
         }
 
     @Test
+    fun compressedPreviewRoundTripsAndRemainsSearchableThroughEditsAndDeletes() =
+        runBlocking {
+            val original = "Café भारत 🌧️ Locker reference. ".repeat(40)
+            val id = checkNotNull(store.save(sample.copy(preview = original)))
+            val stored = database.inboxDao().activeEntry(id, 0)!!
+            assertTrue(requireNotNull(stored.compressedPreview).size < original.toByteArray().size)
+            assertEquals(original, store.activeEntry(id, now)?.preview)
+            assertEquals(
+                original,
+                store
+                    .page("cafe lock", false, now)
+                    .entries
+                    .single()
+                    .preview,
+            )
+
+            val rolledBack =
+                runCatching {
+                    database.withTransaction {
+                        store.save(sample.copy(generation = 2, preview = "Rollback marker. ".repeat(40)))
+                        error("Synthetic rollback")
+                    }
+                }
+            assertEquals("Synthetic rollback", rolledBack.exceptionOrNull()?.message)
+            assertTrue(store.search("rollback", false, now).isEmpty())
+
+            store.markRead(id, now)
+            store.markHandled(id, now)
+            assertEquals(original, store.search("cafe lock", true, now).single().preview)
+            store.clear(id)
+            assertTrue(store.search("cafe lock", true, now).isEmpty())
+            database.openHelper.readableDatabase.query("PRAGMA integrity_check").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals("ok", rows.getString(0))
+            }
+        }
+
+    @Test
     fun readingAndHandlingAreIdempotentAndKeepHistoryUntilCleared() =
         runBlocking {
             val id = checkNotNull(store.save(sample))
@@ -121,7 +161,7 @@ class InboxStoreTest {
             val fresh = store.save(sample.copy(generation = 2))
 
             var days = 30
-            val configured = InboxStore(database.inboxDao()) { days }
+            val configured = InboxStore(database) { days }
             assertEquals(2, configured.active(now).size)
             days = 7
             assertEquals(listOf(fresh), configured.active(now).map(InboxEntry::id))

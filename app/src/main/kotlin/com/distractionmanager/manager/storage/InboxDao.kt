@@ -25,6 +25,7 @@ internal data class InboxEntry(
     val postedAtMillis: Long,
     val savedAtMillis: Long,
     val title: String,
+    // Room stores FTS tokens here when compressedPreview holds the full text. InboxStore decodes on read.
     val preview: String?,
     val reason: String,
     val ordinaryDisposition: String,
@@ -33,6 +34,7 @@ internal data class InboxEntry(
     val readAtMillis: Long? = null,
     val handledAtMillis: Long? = null,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val compressedPreview: ByteArray? = null,
 )
 
 @Fts4(contentEntity = InboxEntry::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)

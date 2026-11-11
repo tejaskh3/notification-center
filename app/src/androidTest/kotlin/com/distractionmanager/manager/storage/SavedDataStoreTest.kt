@@ -21,7 +21,7 @@ import java.time.ZoneOffset
 class SavedDataStoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
-    private val inbox = InboxStore(database.inboxDao())
+    private val inbox = InboxStore(database)
     private val usage = UsageStore(database)
     private val claims = DigestClaimStore(database)
     private val savedData = SavedDataStore(database)

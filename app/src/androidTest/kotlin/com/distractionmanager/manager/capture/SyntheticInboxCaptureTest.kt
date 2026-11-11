@@ -61,14 +61,14 @@ class SyntheticInboxCaptureTest {
                 // The capture callback must see the transaction after it is committed.
                 database.close()
                 database = openDatabase()
-                val titles = runBlocking { InboxStore(database.inboxDao()).active(now).map(InboxEntry::title) }
+                val titles = runBlocking { InboxStore(database).active(now).map(InboxEntry::title) }
                 assertEquals(listOf(title), titles)
                 commitObserved = true
             }
         assertTrue(captured)
         assertTrue(commitObserved)
 
-        val store = InboxStore(database.inboxDao())
+        val store = InboxStore(database)
         val allowedSources = mutableListOf<AppSource>()
         compose.setContent {
             ManagerTheme {
@@ -111,14 +111,14 @@ class SyntheticInboxCaptureTest {
                 error("Rolled-back trial reached the saved callback")
             }
         assertFalse(captured)
-        val entries = runBlocking { InboxStore(database.inboxDao()).active(now) }
+        val entries = runBlocking { InboxStore(database).active(now) }
         assertTrue(entries.isEmpty())
     }
 
     @Test
     fun importantActionReviewsTextAndSavesOnlyAfterConfirmation() {
         assertTrue(captureTrial(trial, SpikeMode.HOLD, ::save) {})
-        val store = InboxStore(database.inboxDao())
+        val store = InboxStore(database)
         val source = AppSource("com.distractionmanager.spikesource", 0)
         val saved = mutableListOf<Pair<AppSource, String>>()
         val firstWrite = CompletableDeferred<Boolean>()
@@ -162,7 +162,7 @@ class SyntheticInboxCaptureTest {
         compose.setContent {
             ManagerTheme {
                 InboxRoute(
-                    store = InboxStore(database.inboxDao()),
+                    store = InboxStore(database),
                     resumeRevision = 0,
                     openAccessSettings = {},
                     openAppRules = {},
@@ -192,7 +192,7 @@ class SyntheticInboxCaptureTest {
     ) = runBlocking {
         database.withTransaction {
             checkNotNull(
-                InboxStore(database.inboxDao()).save(
+                InboxStore(database).save(
                     InboxEntry(
                         sourcePackage = "com.distractionmanager.spikesource",
                         profileId = 0,

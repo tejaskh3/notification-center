@@ -3,6 +3,7 @@ package com.distractionmanager.manager.storage
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +82,41 @@ class InboxMigrationTest {
                 assertTrue(cursor.moveToFirst())
                 assertEquals(1L, cursor.getLong(0))
             }
+        }
+    }
+
+    @Test
+    fun migrationKeepsPlainPreviewsAndTheirSearchIndex() {
+        val name = "inbox-preview-migration-test.db"
+        val context = instrumentation.targetContext
+        context.deleteDatabase(name)
+        try {
+            helper.createDatabase(name, 8).use { database ->
+                database.execSQL(
+                    """
+                    INSERT INTO inbox_entry
+                        (sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                         title, preview, reason, ordinaryDisposition)
+                    VALUES ('com.example.synthetic', 0, 'test', 1, 1000, 1000, 'Alert', 'Existing preview', 'APP_MODE', 'BATCH')
+                    """.trimIndent(),
+                )
+            }
+            helper.runMigrationsAndValidate(name, 9, true).use { database ->
+                database
+                    .query(
+                        """
+                        SELECT inbox_entry.preview, compressedPreview FROM inbox_entry
+                        JOIN inbox_search ON inbox_search.rowid = inbox_entry.id
+                        WHERE inbox_search MATCH 'existing'
+                        """.trimIndent(),
+                    ).use { rows ->
+                        assertTrue(rows.moveToFirst())
+                        assertEquals("Existing preview", rows.getString(0))
+                        assertNull(rows.getBlob(1))
+                    }
+            }
+        } finally {
+            context.deleteDatabase(name)
         }
     }
 }

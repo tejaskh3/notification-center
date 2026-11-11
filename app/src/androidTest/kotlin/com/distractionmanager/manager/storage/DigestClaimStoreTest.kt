@@ -22,7 +22,7 @@ class DigestClaimStoreTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
-    private val inbox = InboxStore(database.inboxDao())
+    private val inbox = InboxStore(database)
     private val claims = DigestClaimStore(database)
     private val nominal = Instant.parse("2026-11-11T09:00:00Z")
     private val date = LocalDate.of(2026, 11, 11)

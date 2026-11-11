@@ -45,7 +45,7 @@ class DistractionManagerApplication : Application() {
     internal val database by lazy { ManagerDatabase.open(this) }
     internal val digestScheduleStore by lazy { DigestScheduleStore(this) }
     internal val inboxRetention by lazy { InboxRetention(this) }
-    internal val inboxStore by lazy { InboxStore(database.inboxDao(), inboxRetention::days) }
+    internal val inboxStore by lazy { InboxStore(database, inboxRetention::days) }
     internal val sourceLauncher = SourceLauncher()
     internal val insightsDisplay by lazy { InsightsDisplayStore(this) }
     internal val notificationCountStore by lazy { NotificationCountStore(database) }
