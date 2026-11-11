@@ -22,6 +22,22 @@ flowchart TD
 
 The critical path is the feasibility gate, production capture, integration, and release evidence. Focus/digest, source-specific rules, insights/share, and privacy work can proceed in parallel after their relevant contracts stabilize. Production hold depends on the first physical-device gate. Source-specific enablement, posting reliability, and OEM data transfer each require their own real-device evidence before release.
 
+## Execution checklist
+
+Work down the first unblocked item. When an item needs a device, a product decision, or external access, record that dependency and continue another ready item. Review and run the relevant local checks for each slice. Record passing evidence and unresolved gates before moving on.
+
+| State | Work item | Evidence or next action |
+| --- | --- | --- |
+| Done | M0 scaffold, synthetic source, and debug manager | Both APKs build. [Emulator and Samsung results](Android%20Setup.md) cover Instant, Hold, both failures, and permission recovery. |
+| Done | M0 Samsung same-key and screen-off checks | Instant kept the key active. Screen-off Hold saved and removed the alert. |
+| Ready | M0 controlled same-key replacement between save and cancel | Force an update while the first cancellation is pending. Verify the older trial skips cancellation and the newer trial is saved before its own request. |
+| Device-dependent | M0 remaining physical validation | Pixel availability, physical sound/vibration and heads-up/lock-screen observations, plus reboot and OEM power restrictions. Production holding remains disabled. |
+| Done | M1 whole-notification JVM policy | Eight tests cover protected evidence anywhere in the alert, group summaries, and unreadable content from credible sensitive sources. |
+| Ready | M1 Android evidence adapter and fixtures | Validate structured metadata, redacted SMS, older protected messages and group summaries. Keep capture observation-only until the physical gate clears. |
+| Ready | M1 dismissal evidence and calendar contracts | Specify ambiguous listener attribution, slot alias conflicts, and schedule revisions across rollback. Separate implementation decisions from proposed user-facing behavior. |
+| Ready after adapter contract | M2 setup and local inbox foundation | Build grant/recovery UX, Room storage and manual browsing with synthetic fixtures. Connect production removal only after M0 and M1 capture gates. |
+| Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
+
 ## Sources and decisions
 
 Use the [PRD](Distraction%20Manager%20PRD.txt) for scope, the [feature flows](V1%20Feature%20Flows.md) for entry points, the [decision brief](V1%20Product%20Decisions.md) for approvals, and the [HLD](V1%20HLD.md) and [LLD](V1%20LLD.md) for technical contracts. M1 below carries forward the six findings from the design review in this chat.
