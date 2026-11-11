@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
+import android.database.SQLException
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.CountedNotificationKey
@@ -23,7 +22,7 @@ import java.time.LocalDate
 class NotificationCountStoreTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val store = NotificationCountStore(database)
     private val source = NotificationCountSource("com.example.synthetic", 1)
     private val otherProfile = source.copy(profileId = 2)
@@ -88,7 +87,7 @@ class NotificationCountStoreTest {
     @Test
     fun checkpointWriteFailureRollsBackTheAggregateRows() =
         runBlocking {
-            database.openHelper.writableDatabase.execSQL(
+            database.fixtureExec(
                 """
                 CREATE TRIGGER reject_notification_count_checkpoint BEFORE INSERT ON notification_count_checkpoint
                 BEGIN SELECT RAISE(ABORT, 'synthetic rejection'); END
@@ -97,7 +96,7 @@ class NotificationCountStoreTest {
             val observed = listOf(ObservedNotificationCount(source, date, 1))
             val failed = runCatching { store.record(0, observed) }
 
-            assertTrue(failed.exceptionOrNull() is SQLiteException)
+            assertTrue(failed.exceptionOrNull() is SQLException)
             assertEquals(NotificationCountSnapshot(0, emptyList()), store.snapshot(date, nextDate))
         }
 

@@ -1,7 +1,7 @@
 package com.distractionmanager.manager.setup
 
 import android.app.Notification
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
@@ -130,7 +130,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
                     }
                 if (result != NotificationCountWriteResult.APPLIED) return
             }
-        } catch (_: SQLiteException) {
+        } catch (_: SQLException) {
             // Dropped observations are left unknown. Reconnect from the next active baseline.
         } finally {
             if (session === current) stopSession()

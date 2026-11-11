@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.manager.SpikeMode
 import com.distractionmanager.manager.SyntheticTrial
@@ -211,5 +210,5 @@ class SyntheticInboxCaptureTest {
         }
     }
 
-    private fun openDatabase(): ManagerDatabase = Room.databaseBuilder(context, ManagerDatabase::class.java, databaseName).build()
+    private fun openDatabase(): ManagerDatabase = ManagerDatabase.open(context, context.getDatabasePath(databaseName))
 }

@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -16,7 +15,7 @@ class InsightsRetentionTest {
     fun maintenanceKeepsBoundaryDayAndLeavesCollectionRevisionIntact() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+            val database = ManagerDatabase.inMemory(context)
             try {
                 val oldestDay = LocalDate.of(2025, 11, 1)
                 val earliestOffset = ZoneOffset.ofHours(14)

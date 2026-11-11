@@ -2,7 +2,7 @@ package com.distractionmanager.manager.share
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,7 +76,7 @@ internal fun WeeklyPreviewRoute(
                     val card = loadWeeklySummary(store)
                     WeeklyPreview.Ready(card, formatWeeklyShareCard(context, card) { null })
                 }
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 WeeklyPreview.Failed
             }
     }
@@ -96,7 +96,7 @@ internal fun WeeklyPreviewRoute(
                 }
             } catch (_: IOException) {
                 shareMessage = R.string.weekly_preview_share_failed
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 shareMessage = R.string.weekly_preview_share_failed
             } catch (_: ActivityNotFoundException) {
                 shareMessage = R.string.weekly_preview_share_failed

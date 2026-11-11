@@ -3,7 +3,7 @@ package com.distractionmanager.manager
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 try {
                     managerApplication.maintainLocalData(generation)
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     // A failed maintenance pass can retry on resume or through periodic work.
                 } finally {
                     usageRevision++

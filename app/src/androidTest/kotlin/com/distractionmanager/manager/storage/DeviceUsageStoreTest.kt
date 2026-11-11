@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
+import android.database.SQLException
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.usage.DeviceDailyUsage
@@ -31,7 +30,7 @@ import java.time.ZoneOffset
 class DeviceUsageStoreTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val store = UsageStore(database)
     private val start = Instant.parse("2026-11-11T23:59:30Z")
     private val end = start.plusSeconds(60)
@@ -94,16 +93,18 @@ class DeviceUsageStoreTest {
     @Test
     fun failedDeviceInsertRollsBackForegroundWindowAndCheckpoint() {
         runBlocking { assertEquals(UsageWriteResult.APPLIED, store.record(0, UsageCollectionResult(null, observation(start)))) }
-        database.openHelper.writableDatabase.execSQL(
-            """
-            CREATE TRIGGER fail_device_day BEFORE INSERT ON usage_device_day BEGIN
-                SELECT RAISE(ABORT, 'synthetic device day failure');
-            END
-            """.trimIndent(),
-        )
+        runBlocking {
+            database.fixtureExec(
+                """
+                CREATE TRIGGER fail_device_day BEFORE INSERT ON usage_device_day BEGIN
+                    SELECT RAISE(ABORT, 'synthetic device day failure');
+                END
+                """.trimIndent(),
+            )
+        }
         val sessions = reduceDeviceUsageSessions(window, emptyList())
 
-        assertThrows(SQLiteException::class.java) { runBlocking { recordDeviceWindow(sessions) } }
+        assertThrows(SQLException::class.java) { runBlocking { recordDeviceWindow(sessions) } }
 
         runBlocking {
             assertEquals(UsageStoreState(1, observation(start), null), store.readState())

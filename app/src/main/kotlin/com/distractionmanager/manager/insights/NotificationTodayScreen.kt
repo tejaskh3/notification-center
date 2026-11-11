@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.insights
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +60,7 @@ internal fun NotificationTodayRoute(
                 val today = LocalDate.now()
                 val totals = summarizeObservedNotifications(store.snapshot(today, today.plusDays(1)).rows)
                 if (totals == null) NotificationTodayState.Unavailable else NotificationTodayState.Observed(totals)
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 NotificationTodayState.Failed
             }
     }

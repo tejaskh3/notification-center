@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.insights
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -90,7 +90,7 @@ internal fun InsightsDisplayRoute(
                             }.sortedWith(compareBy(collator, DisplayAppRow::label).thenBy(DisplayAppRow::packageName))
                     DisplayApps.Ready(rows)
                 }
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 DisplayApps.Failed
             }
     }

@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
+import android.database.SQLException
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.usage.ForegroundCheckpoint
@@ -28,7 +27,7 @@ import java.time.ZoneOffset
 class UsageStoreTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val store = UsageStore(database)
     private val packageName = "com.example.synthetic"
     private val start = Instant.parse("2026-11-01T05:00:00Z")
@@ -121,15 +120,17 @@ class UsageStoreTest {
     fun failedCheckpointWriteRollsBackWindow() {
         val end = start.plusSeconds(20)
         runBlocking { assertEquals(UsageWriteResult.APPLIED, baseline(0, start)) }
-        database.openHelper.writableDatabase.execSQL(
-            """
-            CREATE TRIGGER fail_usage_checkpoint
-            BEFORE UPDATE ON usage_checkpoint BEGIN
-                SELECT RAISE(ABORT, 'synthetic checkpoint failure');
-            END
-            """.trimIndent(),
-        )
-        assertThrows(SQLiteException::class.java) { runBlocking { write(1, start, end, active = true) } }
+        runBlocking {
+            database.fixtureExec(
+                """
+                CREATE TRIGGER fail_usage_checkpoint
+                BEFORE UPDATE ON usage_checkpoint BEGIN
+                    SELECT RAISE(ABORT, 'synthetic checkpoint failure');
+                END
+                """.trimIndent(),
+            )
+        }
+        assertThrows(SQLException::class.java) { runBlocking { write(1, start, end, active = true) } }
         runBlocking {
             assertEquals(UsageStoreState(1, observation(start), null), store.readState())
             assertEquals(UsageHourTotals(emptyMap(), emptyList()), store.totals(date, date))
@@ -155,7 +156,7 @@ class UsageStoreTest {
                 assertEquals(1L, cursor.getLong(0))
             }
         }
-        val migrated = Room.databaseBuilder(context, ManagerDatabase::class.java, databaseName).build()
+        val migrated = ManagerDatabase.open(context, context.getDatabasePath(databaseName))
         try {
             runBlocking {
                 val durableStore = UsageStore(migrated)
@@ -165,7 +166,7 @@ class UsageStoreTest {
             migrated.close()
         }
 
-        val reopened = Room.databaseBuilder(context, ManagerDatabase::class.java, databaseName).build()
+        val reopened = ManagerDatabase.open(context, context.getDatabasePath(databaseName))
         try {
             runBlocking {
                 val durableStore = UsageStore(reopened)

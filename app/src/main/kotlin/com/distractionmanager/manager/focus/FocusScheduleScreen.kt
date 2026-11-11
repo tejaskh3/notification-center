@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.focus
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,7 +79,7 @@ internal fun FocusScheduleScreen(
             val loaded = store.current()
             if (!saving) schedules = loaded
             options = loadAppRuleOptions(context, inboxStore, appRules)
-        } catch (_: SQLiteException) {
+        } catch (_: SQLException) {
             error = true
         }
     }
@@ -97,7 +97,7 @@ internal fun FocusScheduleScreen(
                 } else {
                     error = true
                 }
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 error = true
             } finally {
                 saving = false
