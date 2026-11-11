@@ -23,3 +23,7 @@ jobs:
           packages: 'platforms;android-36 build-tools;35.0.0'
       - name: Check formatting, lint and tests, and build debug APKs
         run: ./gradlew ktlintCheck lintDebug :domain:test testDebugUnitTest assembleDebug :app:assembleDebugAndroidTest
+      - name: Build and verify release artifacts
+        run: |
+          ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease
+          bash scripts/verify_release_apk.sh "$ANDROID_HOME/build-tools/35.0.0/aapt2" app/build/outputs/apk/release/app-release-unsigned.apk
