@@ -69,10 +69,17 @@ internal interface InboxDao {
         """
         SELECT * FROM inbox_entry
         WHERE savedAtMillis > :cutoff AND handledAtMillis IS NULL
+          AND (:beforeTime IS NULL OR postedAtMillis < :beforeTime OR (postedAtMillis = :beforeTime AND id < :beforeId))
         ORDER BY postedAtMillis DESC, id DESC
+        LIMIT :limit
         """,
     )
-    suspend fun active(cutoff: Long): List<InboxEntry>
+    suspend fun active(
+        cutoff: Long,
+        limit: Int = -1,
+        beforeTime: Long? = null,
+        beforeId: Long? = null,
+    ): List<InboxEntry>
 
     @Query("SELECT * FROM inbox_entry WHERE id = :id AND savedAtMillis > :cutoff AND handledAtMillis IS NULL")
     suspend fun activeEntry(
@@ -93,10 +100,17 @@ internal interface InboxDao {
         """
         SELECT * FROM inbox_entry
         WHERE savedAtMillis > :cutoff AND handledAtMillis IS NOT NULL
+          AND (:beforeTime IS NULL OR handledAtMillis < :beforeTime OR (handledAtMillis = :beforeTime AND id < :beforeId))
         ORDER BY handledAtMillis DESC, id DESC
+        LIMIT :limit
         """,
     )
-    suspend fun history(cutoff: Long): List<InboxEntry>
+    suspend fun history(
+        cutoff: Long,
+        limit: Int = -1,
+        beforeTime: Long? = null,
+        beforeId: Long? = null,
+    ): List<InboxEntry>
 
     @Query(
         """
@@ -122,15 +136,22 @@ internal interface InboxDao {
         JOIN inbox_search ON inbox_search.rowid = inbox_entry.id
         WHERE inbox_search MATCH :query AND savedAtMillis > :cutoff
           AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
+          AND (:beforeTime IS NULL OR
+            CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END < :beforeTime OR
+            (CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END = :beforeTime AND inbox_entry.id < :beforeId))
         ORDER BY
             CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END DESC,
             inbox_entry.id DESC
+        LIMIT :limit
         """,
     )
     suspend fun search(
         query: String,
         cutoff: Long,
         history: Boolean,
+        limit: Int = -1,
+        beforeTime: Long? = null,
+        beforeId: Long? = null,
     ): List<InboxEntry>
 
     @Query("UPDATE inbox_entry SET readAtMillis = :now WHERE id = :id AND readAtMillis IS NULL AND handledAtMillis IS NULL")

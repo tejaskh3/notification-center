@@ -77,6 +77,9 @@ private sealed interface InboxRows {
 
     data class Loaded(
         val entries: List<InboxEntry>,
+        val hasMore: Boolean,
+        val loadingMore: Boolean = false,
+        val pageFailed: Boolean = false,
     ) : InboxRows
 }
 
@@ -118,20 +121,31 @@ internal fun InboxRoute(
     val query = search.trim()
     // An old request can only update the state allocated for its own inputs.
     val rows = remember(store, section, query, reload, resumeRevision) { mutableStateOf<InboxRows>(InboxRows.Loading) }
+    val queryTime = remember(rows) { Instant.now() }
+    val history = section == InboxSection.HISTORY
     LaunchedEffect(rows) {
         rows.value =
             try {
-                val now = Instant.now()
-                val entries =
-                    when {
-                        query.isNotEmpty() -> store.search(query, history = section == InboxSection.HISTORY, now = now)
-                        section == InboxSection.HISTORY -> store.history(now)
-                        else -> store.active(now)
-                    }
-                InboxRows.Loaded(entries)
+                val page = store.page(query, history, queryTime)
+                InboxRows.Loaded(page.entries, page.hasMore)
             } catch (_: SQLiteException) {
                 InboxRows.Failed
             }
+    }
+
+    fun loadMore() {
+        val current = rows.value as? InboxRows.Loaded ?: return
+        if (!current.hasMore || current.loadingMore) return
+        rows.value = current.copy(loadingMore = true, pageFailed = false)
+        scope.launch {
+            rows.value =
+                try {
+                    val page = store.page(query, history, queryTime, after = current.entries.last())
+                    InboxRows.Loaded(current.entries + page.entries, page.hasMore)
+                } catch (_: SQLiteException) {
+                    current.copy(pageFailed = true)
+                }
+        }
     }
 
     fun edit(action: suspend () -> Unit) {
@@ -159,6 +173,7 @@ internal fun InboxRoute(
         search = search,
         onSearchChange = { search = it },
         rows = rows.value,
+        loadMore = ::loadMore,
         editing = editing,
         editError = editError,
         refresh = { reload++ },
@@ -283,6 +298,7 @@ private fun InboxContent(
     search: String,
     onSearchChange: (String) -> Unit,
     rows: InboxRows,
+    loadMore: () -> Unit,
     editing: Boolean,
     editError: Int?,
     refresh: () -> Unit,
@@ -436,6 +452,20 @@ private fun InboxContent(
                                             null
                                         },
                                 )
+                            }
+                        }
+                        if (rows.hasMore) {
+                            item(key = "more") {
+                                if (rows.pageFailed) {
+                                    Text(
+                                        stringResource(R.string.inbox_load_more_failed),
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                TextButton(onClick = loadMore, enabled = !rows.loadingMore && !editing) {
+                                    Text(stringResource(if (rows.loadingMore) R.string.inbox_loading else R.string.inbox_load_more))
+                                }
                             }
                         }
                     }
