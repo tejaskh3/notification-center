@@ -21,11 +21,16 @@ class DigestReconciliationWorker(
         val revision = inputData.getLong(SCHEDULE_REVISION, -1)
         if (revision < 0) return Result.failure()
         val app = applicationContext as DistractionManagerApplication
+        val generation = app.resetGeneration
         return try {
             val nextWakeup = app.reconcileDigest(revision)
             // A backwards clock change can make the same wakeup future again.
             if (nextWakeup?.toEpochMilli() == inputData.getLong(WAKEUP_MILLIS, Long.MIN_VALUE)) return Result.retry()
-            if (nextWakeup != null) enqueue(app, revision, nextWakeup)
+            if (nextWakeup != null) {
+                app.withLocalDataWrite(generation) {
+                    if (app.digestScheduleStore.read().revision == revision) enqueue(app, revision, nextWakeup)
+                }
+            }
             Result.success()
         } catch (_: SQLException) {
             if (runAttemptCount == 0) Result.retry() else Result.failure()
@@ -49,6 +54,7 @@ class DigestReconciliationWorker(
             val delay = Duration.between(Instant.ofEpochMilli(System.currentTimeMillis()), wakeup).coerceAtLeast(Duration.ZERO)
             val request =
                 OneTimeWorkRequestBuilder<DigestReconciliationWorker>()
+                    .addTag(DIGEST_WORK_TAG)
                     .setInputData(workDataOf(SCHEDULE_REVISION to revision, WAKEUP_MILLIS to wakeup.toEpochMilli()))
                     .setInitialDelay(delay)
                     .build()
