@@ -2,6 +2,7 @@
     <string name="spike_access">Open notification access settings</string>
     <string name="spike_instant">Instant</string>
     <string name="spike_hold">Hold</string>
+    <string name="spike_delayed_hold">Hold with delayed cancellation</string>
     <string name="spike_fail_evaluation">Inject evaluation failure</string>
     <string name="spike_rollback">Inject save rollback</string>
     <string name="spike_refresh">Refresh saved trials</string>

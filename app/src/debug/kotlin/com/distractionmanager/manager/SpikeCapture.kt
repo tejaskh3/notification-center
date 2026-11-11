@@ -2,9 +2,12 @@ package com.distractionmanager.manager
 
 import java.util.concurrent.CancellationException
 
-internal enum class SpikeMode {
+internal enum class SpikeMode(
+    val cancellationDelayMillis: Long = 0,
+) {
     INSTANT,
     HOLD,
+    HOLD_WITH_DELAY(cancellationDelayMillis = 8_000),
     FAIL_EVALUATION,
     ROLLBACK_SAVE,
 }
@@ -24,7 +27,7 @@ internal fun captureTrial(
         when (mode) {
             SpikeMode.INSTANT -> return false
             SpikeMode.FAIL_EVALUATION -> error("Injected evaluation failure")
-            SpikeMode.HOLD, SpikeMode.ROLLBACK_SAVE -> save(trial, mode == SpikeMode.ROLLBACK_SAVE)
+            SpikeMode.HOLD, SpikeMode.HOLD_WITH_DELAY, SpikeMode.ROLLBACK_SAVE -> save(trial, mode == SpikeMode.ROLLBACK_SAVE)
         }
     } catch (cancelled: CancellationException) {
         throw cancelled

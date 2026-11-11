@@ -27,6 +27,26 @@ class SpikeCaptureTest {
     }
 
     @Test
+    fun delayedHoldAlsoRequiresASuccessfulSave() {
+        assertFalse(
+            captureTrial(
+                trial,
+                SpikeMode.HOLD_WITH_DELAY,
+                save = { _, _ -> error("Storage failed") },
+                saved = { throw AssertionError("Unexpected cancellation") },
+            ),
+        )
+        assertTrue(
+            captureTrial(
+                trial,
+                SpikeMode.HOLD_WITH_DELAY,
+                save = { _, rollback -> assertFalse(rollback) },
+                saved = {},
+            ),
+        )
+    }
+
+    @Test
     fun instantAndEvaluationFailureNeverSaveOrScheduleCancellation() {
         for (mode in listOf(SpikeMode.INSTANT, SpikeMode.FAIL_EVALUATION)) {
             assertFalse(

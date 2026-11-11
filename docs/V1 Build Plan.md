@@ -30,7 +30,7 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | --- | --- | --- |
 | Done | M0 scaffold, synthetic source, and debug manager | Both APKs build. [Emulator and Samsung results](Android%20Setup.md) cover Instant, Hold, both failures, and permission recovery. |
 | Done | M0 Samsung same-key and screen-off checks | Instant kept the key active. Screen-off Hold saved and removed the alert. |
-| Ready | M0 controlled same-key replacement between save and cancel | Force an update while the first cancellation is pending. Verify the older trial skips cancellation and the newer trial is saved before its own request. |
+| Done | M0 controlled same-key replacement between save and cancel | On Samsung, the older cancellation was skipped and the replacement was saved before its own request. [Device evidence](Android%20Setup.md). |
 | Device-dependent | M0 remaining physical validation | Pixel availability, physical sound/vibration and heads-up/lock-screen observations, plus reboot and OEM power restrictions. Production holding remains disabled. |
 | Done | M1 whole-notification JVM policy | Eight tests cover protected evidence anywhere in the alert, group summaries, and unreadable content from credible sensitive sources. |
 | Ready | M1 Android evidence adapter and fixtures | Validate structured metadata, redacted SMS, older protected messages and group summaries. Keep capture observation-only until the physical gate clears. |
