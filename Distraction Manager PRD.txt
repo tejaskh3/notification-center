@@ -1,0 +1,350 @@
+Distraction Manager — Product Requirements Document
+11 Nov 2026 · @Tejas
+Overview
+We are building a free, open-source Android app that holds notifications from selected apps and chats in a private inbox and lets other alerts come through normally, with clear usage insights on top. It is India-first: WhatsApp groups, unsaved-number spam and shopping promos are the core problems it solves.
+One-line pitch: Your phone, on your schedule. Family groups, spam and offers wait; OTPs, payments and the people who matter come through.
+Problem
+• Android delivers every notification immediately unless the user turns it off app by app, so the default is constant interruption.
+• In India, the loudest sources are WhatsApp family and society groups, WhatsApp Business spam from unsaved numbers, and promo notifications from food, shopping and fintech apps.
+• Users cope by muting groups, then miss the one message that mattered.
+• Digital Wellbeing shows usage, but with thin history and graphs, and it does not manage notifications beyond on/off and Focus mode.
+Goals
+1. Hold notifications the user chooses to quiet and preserve normal delivery for important alerts.
+2. Make the inbox a daily habit, the place where users read notifications on their own schedule.
+3. Give users clear, specific insights into when and how they use their phone.
+4. Reach a large user base through Play Store, F-Droid and open-source communities. Users matter more than revenue.
+Non-goals
+• iOS. Apple does not allow third-party apps to intercept notifications.
+• Parental controls or monitoring other people's devices.
+• Spam call blocking (Truecaller's space).
+• Cloud accounts, sync or any server that sees notification content.
+• Building a full-time startup. This is a side project that should be loved, used and maybe earn a little.
+Target users
+The primary user is an urban Indian Android user aged 18–35 who is overwhelmed by WhatsApp and app notifications. Tejas is user zero.
+Persona
+Who
+Main pain
+What they need from us
+Working professional
+22–35, office or remote job, budget-to-mid Android phone
+Family groups and promos break focus at work; mutes groups, then misses important messages
+Group digest that still surfaces mentions and urgent words; VIP contacts
+College student
+18–22, heavy Instagram and YouTube user
+Hours lost to Reels and Shorts; notifications pull them back into apps
+Usage insights, reel counter, focus schedules
+Exam aspirant
+16–24, preparing for JEE, NEET, boards or government exams
+Needs long distraction-free study blocks
+Strict focus schedules, notification lock, study streaks
+Notification-overloaded parent or elder
+35+, part of many groups
+Hundreds of forwards, storage and attention overload
+Simple setup, Hindi interface (v2)
+Key evidence: 96% of Indian WhatsApp users get unsolicited commercial messages daily (LocalCircles via Social Samosa). Young Indians commonly keep family groups muted permanently (Deccan Chronicle). Indians average over 90 minutes a day on Instagram (Trak.in).
+Competitive landscape
+Every individual feature exists somewhere; no active, polished app combines a notification inbox, WhatsApp-aware rules and usage insights for Indian users. The closest app, Daywise, was discontinued.
+App
+What it does
+Gap we fill
+Digital Wellbeing
+Built-in usage stats, app timers, Focus mode, snooze
+Thin history, no inbox, no batching or per-contact rules
+ActionDash
+Deep usage analytics, notification history, focus mode
+Tracker first; no notification holding or WhatsApp rules
+StayFree
+Cross-device usage charts, limits, Reels blocking
+No notification inbox
+Daywise
+Batched notifications, inbox, VIP contacts
+Removed from Play Store; last release Feb 2021
+BuzzKill
+Powerful notification filter rules
+Tedious setup, no inbox habit or usage insights
+Niagara Launcher
+Notification batch every 5–6 hours
+Fixed schedule, requires switching launcher
+ReelCounter, Thumbo, BrainPal
+Reels and Shorts counting and limits
+Single-purpose; no notification management
+Differentiation
+1. Opt-in holding: users choose which apps and chats to quiet.
+2. WhatsApp-aware rules built for Indian usage: VIP contacts, group digest with mention detection, unsaved-number tray.
+3. Promo vs. transactional splitting for food, shopping and fintech apps.
+4. One place for notifications, usage insights, focus schedules and reel counting.
+5. Free, open source, fully on-device, and reliable on Xiaomi, Vivo, Oppo and Samsung phones.
+Release scope
+V1 Product Decisions.md governs approved behavior. See V1 Feature Flows.md for user steps and proposed defaults.
+v1 ships the core notification habit; v1.1 and v2 ship only after their gates are met.
+Each phase is a separate Play Store release. Retention gates v1.1 app blocking and the Reels and Shorts counter; active users gate v2 because Pro and plain-language rules only pay off at scale.
+Functional requirements: v1
+v1 tests whether users trust the app to hold their notifications and return to the inbox every day. Focus Schedules let users set delivery windows for selected apps.
+F1. Notification inbox
+• Uses the notification listener to evaluate eligible notifications. A held notification is removed from the system shade only after it is saved. If saving fails, leave it visible.
+• Inbox views: by time (default), by app, and by person for messaging apps.
+• Each item shows app icon, title, text, time and the rule that held it.
+• Tapping an item opens the original app at the right screen (stored PendingIntent where still valid; otherwise opens the app). After a successful handoff, remove it from the active inbox and any pending digest. Keep it in local history until it is cleared or expires. If opening fails, keep it in the active inbox.
+• Actions: mark read, clear, clear all from an app, "always allow this app/person" shortcut.
+• Search across held notifications by text, app or sender.
+• Retention: 30 days by default, configurable 7–90 days.
+• Inbox has an unread badge on its own app icon only; it never posts a counter notification (counters tempt checking).
+F2. Per-app rules
+Every app gets exactly one of three modes:
+Mode
+Behaviour
+Instant
+Delivered normally, not held
+Batch
+Held in inbox and eligible for a single Distraction Manager digest at the next chosen time.
+Mute
+Held silently in the inbox. No notification or digest entry is sent.
+• Apps without a rule use Instant. Apply chat-specific rules only when the chat can be identified reliably.
+• Each digest slot can post one summary across all apps, such as "12 notifications waiting". Tapping it opens the inbox. Original notifications are never reposted. Skip the digest when there are no new eligible items. An item can be summarized only once.
+• Users can turn digests off globally and check the inbox manually. Instant delivery still works for apps and alerts set to Instant.
+• Global batch times support up to 4 slots per day. Focus Schedules support per-app delivery windows such as "Instagram only 4–5 AM".
+• Weekday and weekend profiles are available alongside Focus Schedules.
+F3. WhatsApp smart rules
+Works for WhatsApp and WhatsApp Business. Rules use only what the notification exposes: sender display name, group name and a text preview.
+• VIP contacts: chosen people always come through instantly, in DMs and in groups.
+• Group digest: selected groups are batched. Outside Focus, Batch group alerts can pass through if they mention the user's name or contain urgent keywords (user-editable list; defaults include urgent, hospital, call me, emergency).
+• Greeting collapse: image-only or greeting-only group messages ("Good morning", stickers) are collapsed into one line, e.g. "12 greetings in Family group".
+• Strangers tray (opt-in): notifications matching the enabled phone-number sender filter go to a separate Strangers section. A phone-number title alone does not verify whether a sender is saved.
+• Per-group override: any group can be set to Instant, Batch or Mute.
+F4. Promo vs. transactional filter
+• Applies to apps the user tags as Shopping, Food, Fintech or Travel (pre-tagged list for top Indian apps such as Swiggy, Zomato, Flipkart, Amazon, Myntra, Paytm, PhonePe).
+• Transactional keywords (OTP, debited, credited, delivered, out for delivery, arriving, order placed, booking confirmed) are delivered instantly.
+• Promotional keywords (offer, % off, cashback, sale, deal, coupon, limited time) are muted.
+• Anything unmatched follows the app's mode.
+• Users can mark any held item "this was important" to add its pattern to the transactional list.
+F5. Always-allow safety list
+• Always instant, regardless of any rule: phone calls, alarms, OTP and verification messages, bank and UPI alerts, ride-hailing and navigation, and the default SMS app's messages that match OTP patterns.
+• Shown on the setup screen and editable, but cannot be emptied. Leave credible safety alerts visible when the content is unreadable.
+• A "pause everything" switch restores normal Android behaviour for a set time (30 min, 1 hour, until tomorrow).
+F6. Usage insights
+• Data from UsageStatsManager for all apps; no app is excluded from tracking, but users can hide apps (e.g. music) from totals.
+• Screens: today (total, unlocks, top apps), week and month trends, per-app detail, and an hour-of-day heatmap.
+• Notification stats: received, held, delivered per app and per day.
+• Plain-language insights, generated on device from simple rules. Examples: "You opened Instagram within 5 minutes of unlocking on 6 of 7 days", "Your heaviest hour is 11 PM", "Family group sent 180 messages this week; 3 mentioned you".
+• History kept locally for at least 12 months.
+F7. Onboarding and battery setup guide
+1. One-screen promise: what the app does, that nothing leaves the phone.
+2. Grant notification access, then usage access, each with a one-line reason.
+3. Ask which apps or chats to quiet. Explain Instant (normal delivery), Batch (one digest), and Mute (inbox only). This step is skippable. Offer optional VIP selection.
+4. Offer a choice between scheduled digests and checking the inbox manually. Ask for times and notification permission only if the user chooses digests. Users can change these choices in Settings.
+5. Brand-specific battery guide: detect manufacturer, show only that brand's steps (autostart, no battery restriction, lock in recents, remove from sleeping apps), with deep links to the exact settings page where available. Based on dontkillmyapp.com.
+6. Health check: the app verifies its listener is alive daily and shows a banner if it was killed.
+F8. Weekly share card
+• Every Sunday, an in-app card: notifications held, app with the most held alerts, and screen time trend. The original scope includes an hours-saved estimate. The decision brief proposes omitting it pending confirmation.
+• Shareable as an image with the app's name and download link. Contains no names, contacts or message text.
+F9. Focus Schedules (notification delivery)
+• A schedule specifies a name, days, time window, and which apps’ notifications to hold during that window.
+• Per-app delivery windows, e.g. "Show Instagram notifications only 4–5 AM" or "YouTube only after 8 PM".
+• Presets: Sleep (10 PM–7 AM), Work hours, Study.
+• Uses the notification access already granted for the inbox.
+Functional requirements: v1.1 and v2
+v1.1 adds opt-in Focus Schedules app blocking and Reels and Shorts tracking. v2 adds reach and polish. Both ship only after v1 retention is healthy.
+v1.1 — F9 extension. Focus Schedules app blocking (opt-in)
+• Per app, choose to hold notifications, block opening, or both.
+• Soft block: a pause screen asks the user to wait or type why they are opening the app before continuing.
+• Strict block: blocks opening and locks in-app schedule edits until the window ends. Android controls for disabling the service or uninstalling remain available.
+• Foreground app detection uses the opt-in Accessibility Service.
+v1.1 — F10. Reel and Shorts counter (opt-in)
+• Counts each Reel or Short viewed in Instagram, YouTube and Facebook by detecting the short-video screen and each swipe to a new video.
+• Optional live counter overlay, daily limit, and pause screen at the limit.
+• Counts appear in insights and the weekly share card ("1,240 Reels this week").
+• Requires its own permission flow with a prominent disclosure screen; disabled by default.
+• Per-app detectors are isolated modules so contributors can fix them when Instagram or YouTube change their view IDs.
+v2 — F11. Plain-language rules
+• The user types or says a rule, e.g. "Let Mom's WhatsApp through anytime, batch Instagram to 9 PM, mute Swiggy offers".
+• An LLM converts the sentence into structured rules, shown as a preview for the user to confirm before saving.
+• Only the rule sentence is sent; never notification content. Optional feature with a usage cap.
+v2 — F12. Hindi and Hinglish interface
+• Full UI and insights in Hindi; strings structured for more Indian languages later through community translation.
+v2 — F13. Exam mode
+• Strict study schedules, notification lock, study streaks, and an exam countdown.
+• Designed for JEE, NEET, board and government-exam aspirants; shareable streak cards for study groups.
+Technical architecture
+A native Kotlin app with no backend: every notification is evaluated on device by a rule engine and stored in a local database.
+Stack
+Layer
+Choice
+Why
+Language and UI
+Kotlin, Jetpack Compose, Material 3
+Most of the app is background services; native avoids React Native overhead and battery cost
+Storage
+Room (SQLite), full-text search on notification text
+Local, fast search, easy migrations
+Background work
+WorkManager for batch delivery, daily health check and data pruning
+Survives reboots and Doze
+Charts
+Vico (Compose charts library)
+Native Compose, lightweight
+Architecture
+MVVM, Hilt for DI, Kotlin Flows
+Standard, contributor-friendly
+Build and release
+GitHub Actions; Play Store and F-Droid (reproducible build, no proprietary libraries)
+Open-source distribution
+Components
+1. NotificationCaptureService (NotificationListenerService): receives every posted notification, normalises it, asks the rule engine for a decision, and cancels it from the shade if held.
+2. RuleEngine: a pure Kotlin module with no Android dependencies, so it is unit-testable. Input: normalised notification plus active rules and schedules. Output: Instant, Batch, Mute or Strangers, plus the matching rule ID.
+3. Parsers: app-specific extractors (WhatsApp sender, group, mention detection; promo/transactional keyword classifier; OTP detection).
+4. InboxRepository: stores held notifications in Room with FTS, handles retention pruning.
+5. BatchScheduler: WorkManager jobs that post one summary notification per batch slot.
+6. UsageCollector: reads UsageStatsManager events daily and on app open; aggregates per app per hour.
+7. InsightsEngine: on-device rules over aggregates that produce plain-language insights and the weekly card.
+8. HealthMonitor: detects if the listener was killed or disconnected, requests rebind, and surfaces the battery guide.
+9. AccessibilityService (opt-in): foreground-app detection for Focus Schedules app blocking and per-app reel detectors in v1.1.
+Data model (core tables)
+Table
+Key fields
+notification
+id, package, channelId, title, text, sender, conversation (group), postedAt, decision, ruleId, readAt, contentIntent ref
+rule
+id, scope (app / contact / group / keyword), target, mode, priority, enabled
+schedule
+id, name, days, startMin, endMin, apps, holdNotifications (v1); blockApps and strict (v1.1)
+app_usage_hourly
+date, hour, package, foregroundMs, launches
+device_daily
+date, unlocks, screenOnMs, notificationsReceived, notificationsHeld
+reel_count (v1.1)
+date, package, count
+Rule evaluation order
+1. Safety list (always Instant)
+2. Pause-everything switch
+3. VIP contact match or explicit Always Allow exception
+4. Active Focus Schedule with notification holding enabled
+5. Promo / transactional classifier
+6. Group or contact override
+7. Strangers check
+8. App mode (Instant / Batch / Mute)
+First match wins; the matched rule ID is stored so the inbox can explain why an item was held. While a Focus Schedule holds an alert, it stays in the inbox and is eligible for the next digest after the window ends if its ordinary rule allows summaries. Mute items stay inbox-only. New arrivals after the window ends follow their ordinary rules.
+Privacy, permissions and Play Store compliance
+No notification content, contact name or usage data ever leaves the device; this is the product's main trust promise and is verifiable because the code is open source.
+Permissions
+Permission
+Used for
+Release
+Required
+Notification access (NotificationListenerService)
+Capture, hold and deliver notifications
+v1
+Yes
+Usage access (PACKAGE_USAGE_STATS)
+Screen time, launches, hourly heatmap
+v1
+Yes for insights
+POST_NOTIFICATIONS
+Batch summary notifications
+v1
+Required only for scheduled digests
+Ignore battery optimisations
+Keep the listener alive on aggressive OEM skins
+v1
+Recommended
+QUERY_ALL_PACKAGES or package queries
+List installed apps for rules
+v1
+Prefer scoped queries; declare if needed
+Accessibility Service
+Focus Schedule app blocking and short-video tracking
+v1.1
+Opt-in only
+Display over other apps
+Pause screen and live reel counter
+v1.1
+Opt-in only
+INTERNET
+Plain-language rules (LLM call with rule text only)
+v2
+Opt-in only
+Rules we hold ourselves to
+• No accounts, in-app analytics collection, ads or crash reporters that send data in v1. Usage insights shown to the user are computed and stored locally. Revisit opt-in, aggregate product analytics in a later release.
+• No INTERNET permission in v1 at all, which makes the privacy claim self-evident on the Play Store listing and F-Droid.
+• Export and delete-all-data buttons in settings. Export contains aggregates by default. Inbox and history are opt-in and include a preview.
+Play Store compliance
+• Privacy policy hosted on the project's GitHub Pages.
+• Data safety form: no data collected or shared.
+• Prominent in-app disclosure before requesting notification access in v1. In v1.1, show separate opt-in disclosures for Accessibility-powered app blocking and short-video tracking. Explain what each feature reads and that the data stays on device.
+• Accessibility declaration (v1.1): describe Focus Schedules app blocking and short-video tracking. The service is used for digital wellbeing. Allow time for review in the v1.1 release.
+Non-functional requirements
+Reliability comes first: one swallowed important notification costs more trust than any feature earns.
+Area
+Requirement
+Reliability
+Safety-list notifications are never held; the listener's uptime is checked daily; if the listener is disconnected, the app requests rebind and alerts the user
+Failure mode
+If the rule engine throws, the notification is delivered normally (fail open), never dropped
+Latency
+Rule evaluation under 20 ms per notification on a budget phone
+Battery
+Under 1% of daily battery in v1 with no polling loops; batch delivery and pruning via WorkManager only
+Storage
+Under 100 MB for 90 days of notifications on a heavy user (text only; no images stored)
+APK size
+Under 10 MB
+Device support
+Android 9+ (API 28); tested on Xiaomi/Redmi, Vivo, Oppo/Realme, Samsung and Pixel
+Accessibility
+TalkBack labels, minimum 48 dp touch targets, dynamic font sizes
+Testability
+RuleEngine and parsers at 90%+ unit test coverage, with a fixture set of real-world notification samples
+Open source
+MIT or GPL-3.0 licence, CONTRIBUTING guide, issue templates for broken app detectors
+Success metrics, launch and risks
+The first pilot checks whether users report fewer unwanted interruptions, whether any important alerts are hidden, and whether users keep holding enabled after a week. For launch, target 25% day-28 app-open retention on Google Play.
+Metrics
+Use aggregate Play Console statistics for the Play release and voluntary tester feedback for the pilot. There is no individual user activity reporting, combined active-user count across stores, or inbox-level analytics in v1.
+Metric
+Target
+Why it matters
+D28 app-open retention
+25% or more
+Proves the inbox habit sticks
+D7 retention
+40% or more
+Early signal of setup quality
+Play Store rating
+4.4 or more
+Reliability on OEM phones
+Google Play monthly active users (opened in a rolling 28-day period)
+5,000 within 6 months of launch
+Threshold for adding Pro
+Launch plan
+1. Build in public on X and LinkedIn from week one; share progress and screenshots.
+2. Closed testing with 20–50 friends on different phone brands for two weeks, focused on reliability.
+3. Same-day launch on Play Store, F-Droid and GitHub.
+4. Posts on r/india, r/developersIndia, r/androidapps and r/digitalminimalism.
+5. Product Hunt one week later.
+6. v1.1 (Focus Schedules app blocking and Reels and Shorts counter) as a second launch moment.
+Monetisation
+• GitHub Sponsors and a donate link from day one.
+• One-time Pro unlock (around ₹199) after 5,000 monthly active users: longer history, advanced rules, themes. Core features stay free.
+• Never ads, never data sales.
+Risks
+Risk
+Mitigation
+OEM battery killers stop the listener
+Brand-specific setup guide, daily health check, fail-open design
+Important notification held by mistake
+Safety list, "this was important" learning, rule shown on every held item
+Play Store rejects Accessibility use
+Ship Accessibility-powered features in v1.1 with disclosure and declaration, and allow time for review.
+WhatsApp or Instagram change notification or view formats
+Isolated parsers and detectors, fixture tests, community fixes
+Users drop off after the guilt phase
+Inbox habit, weekly card, useful insights rather than raw totals
+Same-name contacts confuse VIP matching
+Warn on duplicate display names during VIP selection
+Kill or pivot rule
+If D28 app-open retention stays under 15% three months after launch, narrow the product to a WhatsApp group digest only, or stop.
+Open questions
+[ ] Product name and Play Store listing copy
+[ ] Licence: MIT (maximum adoption) or GPL-3.0 (forks must stay open)
+[ ] Minimum Android version: API 28 or API 26
+[ ] Later release: define opt-in aggregate analytics and the minimum events needed.
+[ ] Exact transactional and promotional keyword lists, including Hindi and Hinglish terms
