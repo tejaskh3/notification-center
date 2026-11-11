@@ -26,12 +26,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
@@ -76,6 +82,7 @@ internal fun AccessScreen(
     notificationSettingsUnavailable: Boolean,
     usageSettingsUnavailable: Boolean,
     openNotificationSettings: () -> Unit,
+    reconnectNotificationListener: () -> Boolean,
     openUsageSettings: () -> Unit,
     selectManual: () -> Unit,
     backToInbox: () -> Unit,
@@ -107,7 +114,12 @@ internal fun AccessScreen(
                     style = MaterialTheme.typography.headlineLarge,
                 )
                 Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
-                NotificationAccessCard(notificationStatus, notificationSettingsUnavailable, openNotificationSettings)
+                NotificationAccessCard(
+                    notificationStatus,
+                    notificationSettingsUnavailable,
+                    openNotificationSettings,
+                    reconnectNotificationListener,
+                )
                 UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
 
                 if (manualSelected) {
@@ -147,11 +159,13 @@ internal fun AccessScreen(
 }
 
 @Composable
-private fun NotificationAccessCard(
+internal fun NotificationAccessCard(
     status: NotificationAccessStatus,
     settingsUnavailable: Boolean,
     openSettings: () -> Unit,
+    reconnect: () -> Boolean,
 ) {
+    var reconnectMessage by remember(status) { mutableStateOf<Int?>(null) }
     val statusText =
         when (status) {
             NotificationAccessStatus.OFF -> R.string.setup_notification_off
@@ -177,6 +191,19 @@ private fun NotificationAccessCard(
                 status == NotificationAccessStatus.DISCONNECTED -> stringResource(R.string.setup_notification_recovery)
                 else -> null
             },
+        extraActions = {
+            if (status == NotificationAccessStatus.DISCONNECTED) {
+                TextButton(onClick = {
+                    reconnectMessage =
+                        if (reconnect()) R.string.setup_notification_reconnect_requested else R.string.setup_notification_reconnect_failed
+                }) {
+                    Text(stringResource(R.string.setup_notification_reconnect))
+                }
+                reconnectMessage?.let {
+                    Text(stringResource(it), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+        },
     )
 }
 
@@ -204,6 +231,7 @@ private fun AccessCard(
     action: String,
     openSettings: () -> Unit,
     hint: String?,
+    extraActions: @Composable () -> Unit = {},
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,6 +250,7 @@ private fun AccessCard(
             Text(disclosure, style = MaterialTheme.typography.bodyMedium)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = openSettings) { Text(action) }
+            extraActions()
         }
     }
 }
