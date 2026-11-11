@@ -179,13 +179,13 @@ class InboxStoreTest {
         runBlocking {
             val expired = sample.copy(savedAtMillis = now.minus(7, ChronoUnit.DAYS).toEpochMilli())
             database.writeTransaction {
-                repeat(251) { offset -> store.save(expired.copy(generation = offset + 1L)) }
+                repeat(101) { offset -> store.save(expired.copy(generation = offset + 1L)) }
             }
-            val fresh = requireNotNull(store.save(sample.copy(generation = 252)))
+            val fresh = requireNotNull(store.save(sample.copy(generation = 102)))
             database.fixtureExec(
                 """
                 CREATE TRIGGER fail_expiry_batch BEFORE DELETE ON inbox_entry
-                WHEN OLD.generation = 251 BEGIN
+                WHEN OLD.generation = 101 BEGIN
                     SELECT RAISE(ABORT, 'synthetic expiry failure');
                 END
                 """.trimIndent(),
@@ -193,7 +193,7 @@ class InboxStoreTest {
 
             val failure = runCatching { store.prune(now, retentionDays = 7) }.exceptionOrNull()
             assertTrue(failure is SQLException && failure.message.orEmpty().contains("synthetic expiry failure"))
-            assertEquals(setOf(251L, 252L), store.active(now).map(InboxEntry::generation).toSet())
+            assertEquals(setOf(101L, 102L), store.active(now).map(InboxEntry::generation).toSet())
 
             database.fixtureExec("DROP TRIGGER fail_expiry_batch")
             assertEquals(1, store.prune(now, retentionDays = 7))

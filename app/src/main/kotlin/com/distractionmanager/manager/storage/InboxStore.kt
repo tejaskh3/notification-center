@@ -143,7 +143,7 @@ internal class InboxStore(
     private suspend fun searchQuery(text: String): String = database.useWriterConnection { it.inboxSearchQuery(text) }
 
     private companion object {
-        const val PRUNE_BATCH_SIZE = 250
+        const val PRUNE_BATCH_SIZE = 100
 
         suspend fun List<InboxEntry>.withDecodedPreviews(): List<InboxEntry> =
             if (any { it.compressedPreview != null }) {

@@ -22,9 +22,26 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicLongArray
+import java.util.concurrent.atomic.AtomicReference
 
 class InboxStorageMeasurementTest {
+    private enum class StoragePhase {
+        INSIGHTS,
+        INBOX_WRITE,
+        DIGEST_CLAIM,
+        EXPIRY,
+    }
+
+    private data class StorageSample(
+        val phase: StoragePhase,
+        val databaseBytes: Long,
+        val walBytes: Long,
+        val sharedMemoryBytes: Long,
+    ) {
+        val bytes: Long get() = databaseBytes + walBytes + sharedMemoryBytes
+    }
+
     @Test
     fun measureSyntheticInboxStorage() =
         runBlocking {
@@ -42,10 +59,14 @@ class InboxStorageMeasurementTest {
             val sharedMemory = File(path.path + "-shm")
 
             fun footprint() = path.length() + wal.length() + sharedMemory.length()
-            val peak = AtomicLong()
+            val peak = AtomicReference(StorageSample(StoragePhase.INSIGHTS, 0, 0, 0))
+            val phase = AtomicReference(StoragePhase.INSIGHTS)
+            val phasePeaks = AtomicLongArray(StoragePhase.entries.size)
 
             fun sampleFootprint() {
-                peak.accumulateAndGet(footprint(), ::maxOf)
+                val sample = StorageSample(phase.get(), path.length(), wal.length(), sharedMemory.length())
+                peak.accumulateAndGet(sample) { previous, current -> if (current.bytes > previous.bytes) current else previous }
+                phasePeaks.accumulateAndGet(sample.phase.ordinal, sample.bytes, ::maxOf)
             }
             val sampler =
                 if (turnoverDays > 0 || reduceRetention) {
@@ -73,6 +94,7 @@ class InboxStorageMeasurementTest {
                 val started = SystemClock.elapsedRealtime()
                 val firstDay = now.minus(89, ChronoUnit.DAYS)
                 repeat(90 + turnoverDays) { day ->
+                    phase.set(StoragePhase.INBOX_WRITE)
                     val saved = firstDay.plus(day.toLong(), ChronoUnit.DAYS).toEpochMilli()
                     database.writeTransaction {
                         repeat(1000) { withinDay ->
@@ -105,6 +127,7 @@ class InboxStorageMeasurementTest {
                     }
                     sampleFootprint()
                     if (claims != null) {
+                        phase.set(StoragePhase.DIGEST_CLAIM)
                         database.fixtureExec(
                             """
                             INSERT INTO confirmed_inbox_removal (inboxId)
@@ -122,8 +145,9 @@ class InboxStorageMeasurementTest {
                         assertTrue(claim is DigestClaimResult.Ready && claim.itemCount == 750)
                         sampleFootprint()
                     }
-                    if (day == 89) fillPeak = peak.get()
+                    if (day == 89) fillPeak = peak.get().bytes
                     if (day >= 90) {
+                        phase.set(StoragePhase.EXPIRY)
                         val removed = store.prune(Instant.ofEpochMilli(saved + 1_000))
                         assertEquals(1_000, removed)
                         expiredRows += removed
@@ -136,6 +160,7 @@ class InboxStorageMeasurementTest {
                 val reductionStarted = SystemClock.elapsedRealtime()
                 val removedByReduction =
                     if (reduceRetention) {
+                        phase.set(StoragePhase.EXPIRY)
                         retentionDays = 7
                         // Expired content must already be hidden before its physical deletion.
                         assertEquals(5_250, store.unreadCount(measuredAt))
@@ -189,12 +214,20 @@ class InboxStorageMeasurementTest {
                     assertTrue(rows.step())
                     assertEquals(0, rows.getInt(0))
                 }
+                val peakByPhase =
+                    StoragePhase.entries.joinToString(
+                        " ",
+                    ) { "${it.name.lowercase()}_peak_bytes=${phasePeaks.get(it.ordinal)}" }
+                val maximum = peak.get()
                 val report =
                     "rows=$remainingRows expired_rows=$expiredRows " +
                         "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
                         "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes digest_seeded=$includeDigest " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
-                        "peak_sampled_bytes=${peak.get()} checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
+                        "peak_sampled_bytes=${maximum.bytes} checkpointed_bytes=${footprint()} write_ms=$writeMillis " +
+                        "prefix_search_us=$searchMicros peak_phase=${maximum.phase.name.lowercase()} " +
+                        "peak_database_bytes=${maximum.databaseBytes} peak_wal_bytes=${maximum.walBytes} " +
+                        "peak_shm_bytes=${maximum.sharedMemoryBytes} $peakByPhase"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
             } finally {
                 sampler?.cancelAndJoin()
