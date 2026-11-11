@@ -82,7 +82,7 @@ internal fun InboxRoute(
     openAppRules: () -> Unit,
     openSource: (InboxEntry) -> SourceHandoffResult,
     openInsights: () -> Unit,
-    focusPreview: InboxFocusPreview?,
+    focusPreview: InboxFocusPreview? = null,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
