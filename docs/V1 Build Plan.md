@@ -309,6 +309,17 @@ The upgrade exceeded 100 MB both at its sampled peak and after checkpointing. Ma
 
 A host SQLite 3.51 comparison rebuilt the same 90,000 Inbox previews in one transaction from copies of the same v9 fixture. WAL peaked at 274,601,912 bytes with cache spill either enabled or disabled. Disabling spill deferred WAL writes to commit. A rollback journal in DELETE mode peaked at 272,887,744 bytes. All three copies passed integrity, prefix lookup and the unread-count check. These host results isolate the journal settings. Room's Android migration and the full app workload have separate measurements.
 
+**Upgrade WAL source comparison.** A host SQLite 3.51 run used identical copies of a 153,710,592-byte, 90,000-row v9-shaped fixture. It measured the WAL immediately after the migration transaction committed and verified SQLite integrity, FTS5 integrity, and lookup of the final reference.
+
+| Rebuild variant | WAL at commit |
+| --- | --- |
+| Interleave indexing and preview rewriting | 117,729,032 bytes |
+| Suspend incremental FTS5 merging and raise the crisis-merge threshold | 116,159,312 bytes |
+| Index and rewrite previews in separate passes in the same transaction | 117,729,032 bytes |
+| Index the original preview and leave stored previews in their legacy representation | 11,737,912 bytes |
+
+All four main files remained 153,710,592 bytes after checkpointing. The comparison attributes most of the WAL difference to rewriting Inbox rows. Manual compaction reduced the repacked database to 75,202,560 bytes and the index-only database to 121,491,456 bytes. The Android migration still rebuilds the index and repacks the previews atomically. [SQLite FTS5 merge configuration](https://www.sqlite.org/fts5.html#the_automerge_configuration_option)
+
 **Combined retention measurement.** On API 36, the fresh Room v10 fixture seeded 365 days of Insights history before writing the same 90,000 Inbox entries. It included 2,190 four-hour usage windows and device-day records, 8,760 hourly coverage records, 35,040 app-hour records, and 18,250 notification count records across 25 apps and two profiles. The test checked the last day's aggregates through the app's stores and repeated the Inbox integrity, prefix lookup, preview and unread-count checks.
 
 | Combined measurement | Result |
