@@ -87,6 +87,7 @@ internal fun AccessScreen(
     selectManual: () -> Unit,
     backToInbox: () -> Unit,
     openFocusSchedules: () -> Unit,
+    openAppRules: () -> Unit,
     pauseStore: PauseStore,
     deleteAllData: () -> Unit,
 ) {
@@ -121,6 +122,7 @@ internal fun AccessScreen(
                     reconnectNotificationListener,
                 )
                 UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
+                SafetyCoverageCard(openAppRules.takeIf { manualSelected })
 
                 if (manualSelected) {
                     Row(

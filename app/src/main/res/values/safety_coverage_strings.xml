@@ -1,0 +1,12 @@
+<resources>
+    <string name="safety_coverage_title">Safety exceptions</string>
+    <string name="safety_coverage_show">Show safety categories</string>
+    <string name="safety_coverage_hide">Hide safety categories</string>
+    <string name="safety_coverage_status">Automatic holding is off. Android currently handles delivery.</string>
+    <string name="safety_coverage_calls_alarms">Incoming calls and ringing alarms</string>
+    <string name="safety_coverage_verification">One-time codes and account verification</string>
+    <string name="safety_coverage_payments_security">Bank and UPI activity, fraud and security alerts</string>
+    <string name="safety_coverage_rides_navigation">Active ride updates and turn-by-turn navigation</string>
+    <string name="safety_coverage_policy">When holding is available, these safety exceptions take priority over app modes and Focus. Alerts that might be essential stay with Android when the available details are unclear. Use Always Allow in App rules to exempt another app.</string>
+    <string name="safety_coverage_app_rules">Open App rules</string>
+</resources>
