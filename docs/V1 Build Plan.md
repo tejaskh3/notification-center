@@ -219,6 +219,26 @@ A follow-up used the same 90,000 long previews in a separate emulator database w
 
 Room v9 uses compression for new previews when the compressed bytes and persistent search tokens are smaller than the plain text. Older rows stay readable and searchable without rewriting them during migration. API 28 and 36 tests verified multilingual preview round-trip, prefix search, rollback, deletion, and migration from v8. The 90,000-row fixture repeats a small vocabulary. A representative workload, save and search latency, peak WAL, and total app storage still need release measurements.
 
+**Room v9 storage measurement.** The API 36 emulator wrote 90,000 rows through `InboxStore` in 90 daily transactions, across 25 synthetic apps and two profiles. The multilingual fixture used 88,704,211 UTF-8 preview bytes. One in four rows was moved to history. The measured file footprint included the database, WAL and shared-memory file. The run passed SQLite integrity, exact preview recovery, prefix search, and the unread-count check.
+
+| Measurement | Result |
+| --- | --- |
+| Compressed previews | 42,750 of 90,000 |
+| Stored preview payload and token bytes | 80,526,608 |
+| FTS segment payload bytes | 38,724,386 |
+| Peak sampled footprint | 159,564,104 bytes |
+| Checkpointed footprint | 156,315,648 bytes |
+| Batched writes and history updates | 26,214 ms |
+| One scoped prefix search, including preview decode | 8,488 µs |
+
+The 100 MB storage gate remains open. The varied fixture exceeded the budget before adding usage, digest, and other app data. The timings describe one emulator run with batched commits. Reproduce it with the debug app and test APK on a synthetic device:
+
+```sh
+adb shell am instrument -w -r -e measureInboxStorage true \
+  -e class com.distractionmanager.manager.storage.InboxStorageMeasurementTest \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
