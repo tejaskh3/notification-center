@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     ResetDataStatusScreen(resetStatus == LocalResetStatus.FAILED, retry = ::beginReset)
                 } else if (showingAccess) {
                     BackHandler(enabled = manualSelected) { showingAccess = false }
+                    val generation = managerApplication.resetGeneration
                     AccessScreen(
                         notificationStatus = notificationAccessStatus(notificationGranted, connected),
                         notificationCountsEnabled = notificationCounts.enabled,
@@ -128,6 +129,7 @@ class MainActivity : ComponentActivity() {
                             showingRules = true
                         },
                         pauseStore = managerApplication.pauseStore,
+                        updatePause = { period -> managerApplication.updatePause(generation, period) },
                         deleteAllData = ::beginReset,
                     )
                 } else if (showingFocus) {

@@ -46,6 +46,7 @@ import com.distractionmanager.manager.privacy.AggregateExportControls
 import com.distractionmanager.manager.settings.DigestScheduleControls
 import com.distractionmanager.manager.settings.InboxRetentionControls
 import com.distractionmanager.manager.settings.PauseControls
+import com.distractionmanager.manager.settings.PausePeriod
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.settings.SavedDataControls
 
@@ -91,6 +92,7 @@ internal fun AccessScreen(
     openFocusSchedules: () -> Unit,
     openAppRules: () -> Unit,
     pauseStore: PauseStore,
+    updatePause: suspend (PausePeriod?) -> Boolean,
     deleteAllData: () -> Unit,
 ) {
     Surface(
@@ -149,7 +151,7 @@ internal fun AccessScreen(
                     Text(stringResource(R.string.setup_manual_explanation))
                     TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
-                    PauseControls(pauseStore)
+                    PauseControls(pauseStore, updatePause)
                     InboxRetentionControls()
                     DigestScheduleControls()
                     SavedDataControls(deleteAllData)
