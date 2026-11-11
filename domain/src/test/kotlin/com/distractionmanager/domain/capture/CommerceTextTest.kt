@@ -79,6 +79,26 @@ class CommerceTextTest {
     }
 
     @Test
+    fun prefixedFulfillmentAndBookingUpdatesKeepTheMixedSignalFallback() {
+        val safety = NotificationSafetyInput(SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL, SafetyEvidence.ROUTINE, emptyList(), false)
+        val examples =
+            listOf(
+                "Update: Your parcel is out for delivery. Use coupon SAVE20",
+                "Update: Your package is arriving tomorrow. Get 20% off today",
+                "Update: Your booking has been confirmed. Limited-time offer",
+            )
+        for (body in examples) {
+            val commerce = match(body)
+            assertEquals(body, CommerceMatch(8, CommerceKind.UNCERTAIN_OVERLAP), commerce)
+            val input = CapturePolicyInput(safety, enabledCommerce = commerce, appRule = DeliveryModeRule(9, DeliveryMode.MUTE))
+            assertEquals(
+                CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.BATCH, CaptureReason.COMMERCE_UNCERTAIN_OVERLAP, 8)),
+                evaluateCapturePolicy(input),
+            )
+        }
+    }
+
+    @Test
     fun isolatedKeywordsRedactionAndUnrecognizedTextAreInconclusive() {
         val examples =
             listOf(

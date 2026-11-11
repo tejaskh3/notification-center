@@ -15,6 +15,10 @@ data class CommerceFilterRule(
 private const val CLAUSE_START = """(?:^|[.!?\n])\s*"""
 private const val STATEMENT = """(?![^.!?\n]*\?)"""
 private const val PERCENT_OFF = """(?<![0-9])[0-9]{1,3}\s*%\s*off\b"""
+private const val STATUS_LINK = """(?:(?:is|was|has been)\s+)?"""
+private const val FULFILLMENT_UPDATE =
+    """\b(?:order|parcel|package|shipment)\s+${STATUS_LINK}(?:out for delivery|delivered|placed|arriving)\b"""
+private const val BOOKING_UPDATE = """\b(?:booking|reservation)\s+${STATUS_LINK}confirmed\b"""
 
 private val phraseWhitespace = Regex("""\s+""")
 
@@ -26,7 +30,7 @@ private val unavailableBody =
 
 private val fulfillmentStatus =
     Regex(
-        """$CLAUSE_START(?:your\s+)?(?:order|parcel|package|shipment)\s+(?:(?:is|was|has been)\s+)?(?:out for delivery|delivered|placed|arriving)\b$STATEMENT""",
+        """$CLAUSE_START(?:your\s+)?$FULFILLMENT_UPDATE$STATEMENT""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -35,7 +39,7 @@ private val standaloneDeliveryStatus =
 
 private val bookingStatus =
     Regex(
-        """$CLAUSE_START(?:your\s+)?(?:booking|reservation)\s+(?:(?:is|was|has been)\s+)?confirmed\b$STATEMENT""",
+        """$CLAUSE_START(?:your\s+)?$BOOKING_UPDATE$STATEMENT""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -50,6 +54,7 @@ private val transactionHint =
         """\b(?:otp|verification code|debited|credited|receipt|refund|""" +
             """(?:order|parcel|package|shipment|booking)\s+(?:update|status|confirmed|placed|delivered)|""" +
             """payment\s+(?:update|pending|received|failed|completed|successful))\b|""" +
+            """$FULFILLMENT_UPDATE|$BOOKING_UPDATE|""" +
             """$PERCENT_OFF\s+(?:(?:was|has been)\s+)?(?:applied|redeemed)\b""",
         RegexOption.IGNORE_CASE,
     )
