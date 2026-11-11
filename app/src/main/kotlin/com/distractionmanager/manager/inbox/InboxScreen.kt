@@ -1,0 +1,290 @@
+package com.distractionmanager.manager.inbox
+
+import android.database.sqlite.SQLiteException
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.distractionmanager.manager.R
+import com.distractionmanager.manager.storage.InboxEntry
+import com.distractionmanager.manager.storage.InboxStore
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
+private enum class InboxSection(
+    val title: Int,
+) {
+    ACTIVE(R.string.inbox_active),
+    HISTORY(R.string.inbox_history),
+}
+
+private sealed interface InboxRows {
+    data object Loading : InboxRows
+
+    data object Failed : InboxRows
+
+    data class Loaded(
+        val entries: List<InboxEntry>,
+    ) : InboxRows
+}
+
+@Composable
+internal fun InboxRoute(
+    store: InboxStore,
+    resumeRevision: Int,
+    openAccessSettings: () -> Unit,
+) {
+    var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var reload by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf(false) }
+    var editFailed by remember { mutableStateOf(false) }
+    var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val query = search.trim()
+    // An old request can only update the state allocated for its own inputs.
+    val rows = remember(store, section, query, reload, resumeRevision) { mutableStateOf<InboxRows>(InboxRows.Loading) }
+    LaunchedEffect(rows) {
+        rows.value =
+            try {
+                val now = Instant.now()
+                val entries =
+                    when {
+                        query.isNotEmpty() -> store.search(query, history = section == InboxSection.HISTORY, now = now)
+                        section == InboxSection.HISTORY -> store.history(now)
+                        else -> store.active(now)
+                    }
+                InboxRows.Loaded(entries)
+            } catch (_: SQLiteException) {
+                InboxRows.Failed
+            }
+    }
+
+    fun edit(action: suspend () -> Unit) {
+        if (editing) return
+        editing = true
+        editFailed = false
+        scope.launch {
+            try {
+                action()
+                reload++
+            } catch (_: SQLiteException) {
+                editFailed = true
+            } finally {
+                editing = false
+            }
+        }
+    }
+
+    InboxContent(
+        section = section,
+        selectSection = { section = it },
+        search = search,
+        onSearchChange = { search = it },
+        rows = rows.value,
+        editing = editing,
+        editFailed = editFailed,
+        refresh = { reload++ },
+        openAccessSettings = openAccessSettings,
+        markRead = { id -> edit { store.markRead(id, Instant.now()) } },
+        requestClear = { pendingClear = it },
+    )
+
+    pendingClear?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingClear = null },
+            title = { Text(stringResource(R.string.inbox_clear_title)) },
+            text = { Text(stringResource(R.string.inbox_clear_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingClear = null
+                    edit { store.clear(id) }
+                }) {
+                    Text(stringResource(R.string.inbox_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingClear = null }) {
+                    Text(stringResource(R.string.inbox_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun InboxContent(
+    section: InboxSection,
+    selectSection: (InboxSection) -> Unit,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    rows: InboxRows,
+    editing: Boolean,
+    editFailed: Boolean,
+    refresh: () -> Unit,
+    openAccessSettings: () -> Unit,
+    markRead: (Long) -> Unit,
+    requestClear: (Long) -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    val timestamp =
+        remember(zone, locale) {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).withZone(zone)
+        }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.inbox_title),
+                            modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineLarge,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
+                            TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }
+                        }
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            InboxSection.entries.forEachIndexed { index, option ->
+                                SegmentedButton(
+                                    shape = SegmentedButtonDefaults.itemShape(index, InboxSection.entries.size),
+                                    onClick = { if (option != section) selectSection(option) },
+                                    selected = section == option,
+                                ) {
+                                    Text(stringResource(option.title))
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = onSearchChange,
+                            label = { Text(stringResource(R.string.inbox_search)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                if (editFailed) {
+                    item {
+                        Text(stringResource(R.string.inbox_edit_failed), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+
+                when (rows) {
+                    InboxRows.Loading -> item { Text(stringResource(R.string.inbox_loading)) }
+                    InboxRows.Failed -> item { Text(stringResource(R.string.inbox_load_failed)) }
+                    is InboxRows.Loaded -> {
+                        if (rows.entries.isEmpty()) {
+                            item { InboxEmpty(section, hasSearch = search.isNotBlank()) }
+                        }
+                        items(rows.entries, key = InboxEntry::id) { entry ->
+                            InboxItem(
+                                entry = entry,
+                                formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
+                                canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
+                                actionsEnabled = !editing,
+                                markRead = { markRead(entry.id) },
+                                clear = { requestClear(entry.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InboxEmpty(
+    section: InboxSection,
+    hasSearch: Boolean,
+) {
+    val message =
+        when {
+            hasSearch -> R.string.inbox_no_results
+            section == InboxSection.HISTORY -> R.string.inbox_empty_history
+            else -> R.string.inbox_empty_active
+        }
+    Text(stringResource(message), style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun InboxItem(
+    entry: InboxEntry,
+    formattedTime: String,
+    canMarkRead: Boolean,
+    actionsEnabled: Boolean,
+    markRead: () -> Unit,
+    clear: () -> Unit,
+) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(entry.title.ifBlank { stringResource(R.string.inbox_untitled) }, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.inbox_source_and_time, entry.sourcePackage, formattedTime))
+            if (canMarkRead) Text(stringResource(R.string.inbox_unread), style = MaterialTheme.typography.labelLarge)
+            entry.preview?.takeIf(String::isNotBlank)?.let { Text(it) }
+            if (entry.reason.isNotBlank()) Text(stringResource(R.string.inbox_held_reason, entry.reason))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canMarkRead) {
+                    TextButton(onClick = markRead, enabled = actionsEnabled) {
+                        Text(stringResource(R.string.inbox_mark_read))
+                    }
+                }
+                TextButton(onClick = clear, enabled = actionsEnabled) {
+                    Text(stringResource(R.string.inbox_clear))
+                }
+            }
+        }
+    }
+}

@@ -51,6 +51,11 @@ private val darkColors =
     )
 
 @Composable
+internal fun ManagerTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors, content = content)
+}
+
+@Composable
 internal fun AccessScreen(
     notificationStatus: NotificationAccessStatus,
     usageGranted: Boolean,
@@ -60,42 +65,42 @@ internal fun AccessScreen(
     openNotificationSettings: () -> Unit,
     openUsageSettings: () -> Unit,
     selectManual: () -> Unit,
+    backToInbox: () -> Unit,
 ) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Box(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Box(
-                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                contentAlignment = Alignment.TopCenter,
+            Column(
+                modifier =
+                    Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .widthIn(max = 560.dp)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        stringResource(if (manualSelected) R.string.access_settings_title else R.string.setup_title),
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge,
-                    )
-                    Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
-                    NotificationAccessCard(notificationStatus, notificationSettingsUnavailable, openNotificationSettings)
-                    UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
+                Text(
+                    stringResource(if (manualSelected) R.string.access_settings_title else R.string.setup_title),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
+                NotificationAccessCard(notificationStatus, notificationSettingsUnavailable, openNotificationSettings)
+                UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
 
-                    if (manualSelected) {
-                        Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.setup_manual_explanation))
-                    } else {
-                        Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.setup_manual_action))
-                        }
+                if (manualSelected) {
+                    Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.setup_manual_explanation))
+                    TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
+                } else {
+                    Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.setup_manual_action))
                     }
                 }
             }

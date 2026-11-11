@@ -21,6 +21,7 @@
     <string name="setup_usage_allowed">Allowed</string>
     <string name="setup_usage_settings_unavailable">Android could not open usage access settings on this device.</string>
     <string name="setup_manual_action">Continue with manual checking</string>
+    <string name="setup_back_to_inbox">Back to inbox</string>
     <string name="setup_manual_status">Manual checking selected</string>
     <string name="setup_manual_explanation">Scheduled digests are off. You can change access in Android settings at any time.</string>
 </resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_active">Active</string>
+    <string name="inbox_history">History</string>
+    <string name="inbox_refresh">Refresh</string>
+    <string name="inbox_search">Search app, title, or text</string>
+    <string name="inbox_loading">Loading saved notifications…</string>
+    <string name="inbox_load_failed">Could not load saved notifications. Try refreshing.</string>
+    <string name="inbox_edit_failed">Could not change the saved notification. Try again.</string>
+    <string name="inbox_empty_active">No saved notifications yet.</string>
+    <string name="inbox_empty_history">No handled notifications yet.</string>
+    <string name="inbox_no_results">No notifications match your search.</string>
+    <string name="inbox_unread">Unread</string>
+    <string name="inbox_untitled">Notification</string>
+    <string name="inbox_source_and_time">%1$s · %2$s</string>
+    <string name="inbox_held_reason">Held by %1$s</string>
+    <string name="inbox_mark_read">Mark read</string>
+    <string name="inbox_clear">Clear</string>
+    <string name="inbox_cancel">Cancel</string>
+    <string name="inbox_clear_title">Clear saved notification?</string>
+    <string name="inbox_clear_description">This removes the saved copy from this device.</string>
+</resources>

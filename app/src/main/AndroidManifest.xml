@@ -12,6 +12,7 @@
     </queries>
 
     <application
+        android:name=".DistractionManagerApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/backup_exclusions"
         android:fullBackupContent="@xml/legacy_backup_exclusions"
