@@ -3,6 +3,7 @@ package com.distractionmanager.manager.storage
 import android.database.SQLException
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import kotlinx.coroutines.async
@@ -100,6 +101,24 @@ class DigestClaimStoreTest {
         }
 
     @Test
+    fun claimRequiresStoredOrdinaryBatchHoldKindEvenWithConfirmation() =
+        runBlocking {
+            val ordinary = save(1)
+            val focus = save(2, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH.name)
+            val legacy = save(3, holdKind = null)
+            val unknown = save(4, holdKind = "UNKNOWN")
+            val mismatched = save(5, disposition = "MUTE")
+
+            val result = claims.claim(slot, setOf(ordinary, focus, legacy, unknown, mismatched), nominal, 30)
+
+            assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)
+            database.fixtureQuery("SELECT inboxId FROM digest_item_claim") { rows ->
+                assertTrue(rows.step())
+                assertEquals(ordinary, rows.getLong(0))
+            }
+        }
+
+    @Test
     fun migrationPreservesInboxAndDoesNotBackfillConfirmation() {
         val name = "confirmed-removal-migration-test.db"
         context.deleteDatabase(name)
@@ -159,6 +178,8 @@ class DigestClaimStoreTest {
         generation: Long,
         at: Instant = nominal.minusSeconds(1),
         confirmed: Boolean = true,
+        holdKind: String? = DigestHoldKind.ORDINARY_BATCH.name,
+        disposition: String = "BATCH",
     ): Long {
         val id =
             checkNotNull(
@@ -173,7 +194,8 @@ class DigestClaimStoreTest {
                         title = "Synthetic alert",
                         preview = null,
                         reason = "APP_MODE",
-                        ordinaryDisposition = "BATCH",
+                        ordinaryDisposition = disposition,
+                        digestHoldKind = holdKind,
                     ),
                 ),
             )

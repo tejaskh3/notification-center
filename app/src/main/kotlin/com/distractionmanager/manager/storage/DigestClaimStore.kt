@@ -35,7 +35,7 @@ internal class DigestClaimStore(
      * Resolves one occurrence in the ledger. The caller must supply policy-eligible IDs after
      * checking the nominal/live Focus gate, dismissal evidence and posting permissions under
      * the dispatch coordinator. This transaction rechecks durable confirmed removal for the
-     * saved generation, current inbox state, and uniqueness.
+     * saved generation, the recorded hold kind, current inbox state, and uniqueness.
      * Only Ready authorizes a new posting attempt after commit; the ledger never reissues it.
      */
     suspend fun claim(
