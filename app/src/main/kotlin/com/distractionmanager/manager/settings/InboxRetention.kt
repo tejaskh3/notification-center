@@ -1,12 +1,16 @@
 package com.distractionmanager.manager.settings
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,9 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DEFAULT_INBOX_RETENTION_DAYS
@@ -50,25 +57,35 @@ internal fun InboxRetentionControls() {
     Column {
         Text(stringResource(R.string.inbox_retention_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.inbox_retention_explanation))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            RETENTION_OPTIONS.forEachIndexed { index, choice ->
-                SegmentedButton(
-                    selected = choice == days,
-                    enabled = !saving,
-                    onClick = {
-                        if (!saving && choice != days) {
-                            saving = true
-                            scope.launch {
-                                try {
-                                    if (app.selectInboxRetention(generation, choice)) days = choice
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, RETENTION_OPTIONS.size),
+        Column(modifier = Modifier.selectableGroup()) {
+            for (choice in RETENTION_OPTIONS) {
+                val selected = choice == days
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(
+                                selected = selected,
+                                enabled = !saving,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    if (!saving && !selected) {
+                                        saving = true
+                                        scope.launch {
+                                            try {
+                                                if (app.selectInboxRetention(generation, choice)) days = choice
+                                            } finally {
+                                                saving = false
+                                            }
+                                        }
+                                    }
+                                },
+                            ).padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    RadioButton(selected = selected, onClick = null, enabled = !saving)
                     Text(stringResource(R.string.inbox_retention_days, choice))
                 }
             }
