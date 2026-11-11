@@ -1,8 +1,12 @@
 package com.distractionmanager.manager.storage
 
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BundledInboxSearchTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -145,6 +150,105 @@ class BundledInboxSearchTest {
             } finally {
                 SQLiteDatabase.deleteDatabase(file)
             }
+        }
+
+    @Test
+    fun fullDatabaseDuringFts5UpgradePreservesLegacyRowsAndAllowsRetry() =
+        runBlocking {
+            val context = instrumentation.targetContext
+            val name = "bundled-v9-full-test.db"
+            val file = context.getDatabasePath(name)
+            val saved = Instant.ofEpochMilli(1_000)
+            val now = saved.plusSeconds(1)
+            val count = 200
+
+            fun preview(row: Int) = (1..300).joinToString(" ") { "fixture${row}token$it" }
+            context.deleteDatabase(name)
+            try {
+                migration.createDatabase(name, 9).use { old ->
+                    old.beginTransaction()
+                    try {
+                        repeat(count) { row ->
+                            old.execSQL(
+                                """
+                                INSERT INTO inbox_entry
+                                    (sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                                     title, preview, reason, ordinaryDisposition, compressedPreview)
+                                VALUES ('com.example.synthetic', 0, ?, 1, 1000, 1000,
+                                        'Synthetic alert', 'legacy recovery', 'APP_MODE', 'BATCH', ?)
+                                """.trimIndent(),
+                                arrayOf("legacy-$row", requireNotNull(compressInboxPreview(preview(row)))),
+                            )
+                        }
+                        old.setTransactionSuccessful()
+                    } finally {
+                        old.endTransaction()
+                    }
+                }
+                val driver = BundledSQLiteDriver()
+                val sawDatabaseFull = AtomicBoolean()
+                val cappedDriver =
+                    object : SQLiteDriver {
+                        override fun open(fileName: String): SQLiteConnection {
+                            val connection = driver.open(fileName)
+                            val pages = connection.readInteger("PRAGMA page_count")
+                            assertEquals(pages, connection.readInteger("PRAGMA max_page_count = $pages"))
+                            return object : SQLiteConnection by connection {
+                                override fun prepare(sql: String): SQLiteStatement {
+                                    val statement = connection.prepare(sql)
+                                    return object : SQLiteStatement by statement {
+                                        override fun step(): Boolean =
+                                            try {
+                                                statement.step()
+                                            } catch (error: SQLException) {
+                                                if (error.message.orEmpty().contains("database or disk is full")) sawDatabaseFull.set(true)
+                                                throw error
+                                            }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                val capped =
+                    Room
+                        .databaseBuilder(context, ManagerDatabase::class.java, file.path)
+                        .setDriver(cappedDriver)
+                        .addMigrations(MigrateInboxSearchToFts5)
+                        .build()
+                try {
+                    val failure = runCatching { InboxStore(capped).unreadCount(now) }.exceptionOrNull()
+                    assertTrue("Expected a failed migration, saw $failure", failure is SQLException)
+                    // SQLite can roll back on SQLITE_FULL before Room issues its own rollback.
+                    assertTrue("Expected the driver to report SQLITE_FULL", sawDatabaseFull.get())
+                } finally {
+                    capped.close()
+                }
+
+                driver.open(file.path).use { old ->
+                    assertEquals(9, old.readInteger("PRAGMA user_version"))
+                    assertEquals(count, old.readInteger("SELECT count(*) FROM inbox_search WHERE inbox_search MATCH 'recovery'"))
+                }
+                val recovered = ManagerDatabase.open(context, file)
+                try {
+                    val store = InboxStore(recovered)
+                    assertEquals(count, store.unreadCount(now))
+                    assertEquals(preview(count - 1), store.search("fixture199token300", history = false, now).single().preview)
+                    recovered.fixtureQuery("PRAGMA integrity_check") {
+                        assertTrue(it.step())
+                        assertEquals("ok", it.getText(0))
+                    }
+                } finally {
+                    recovered.close()
+                }
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+
+    private fun SQLiteConnection.readInteger(sql: String): Int =
+        prepare(sql).use {
+            assertTrue(it.step())
+            it.getInt(0)
         }
 
     @Test
