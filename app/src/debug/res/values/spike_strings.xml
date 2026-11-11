@@ -1,0 +1,10 @@
+<resources>
+    <string name="spike_access">Open notification access settings</string>
+    <string name="spike_instant">Instant</string>
+    <string name="spike_hold">Hold</string>
+    <string name="spike_fail_evaluation">Inject evaluation failure</string>
+    <string name="spike_rollback">Inject save rollback</string>
+    <string name="spike_refresh">Refresh saved trials</string>
+    <string name="spike_status">Mode: %1$s\nRecent saved trial IDs:\n%2$s</string>
+    <string name="spike_read_failed">Inbox unavailable</string>
+</resources>
