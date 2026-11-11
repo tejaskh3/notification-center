@@ -1,9 +1,7 @@
 package com.distractionmanager.manager
 
 import android.app.AppOpsManager
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.net.Uri
@@ -11,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -36,7 +33,9 @@ import com.distractionmanager.manager.settings.ResetDataStatusScreen
 import com.distractionmanager.manager.setup.AccessScreen
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
 import com.distractionmanager.manager.setup.ManagerTheme
+import com.distractionmanager.manager.setup.hasNotificationListenerAccess
 import com.distractionmanager.manager.setup.notificationAccessStatus
+import com.distractionmanager.manager.setup.requestNotificationListenerRecovery
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -220,6 +219,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshNotificationGrant()
+        if (managerApplication.writesAllowed() && notificationGranted) requestNotificationListenerRecovery()
         usageGranted = hasUsageAccess()
         resumeRevision++
         refreshLocalData()
@@ -248,22 +248,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun reconnectNotificationListener(): Boolean {
+        val requested = requestNotificationListenerRecovery()
         refreshNotificationGrant()
-        if (!notificationGranted || AccessStatusNotificationListener.connected.value) return false
-        return try {
-            NotificationListenerService.requestRebind(notificationListenerComponent)
-            true
-        } catch (_: SecurityException) {
-            refreshNotificationGrant()
-            false
-        }
+        return requested
     }
 
-    private val notificationListenerComponent get() = ComponentName(this, AccessStatusNotificationListener::class.java)
-
     private fun refreshNotificationGrant() {
-        val manager = getSystemService(NotificationManager::class.java)
-        notificationGranted = manager?.isNotificationListenerAccessGranted(notificationListenerComponent) == true
+        notificationGranted = hasNotificationListenerAccess()
     }
 
     @Suppress("DEPRECATION")
