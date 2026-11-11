@@ -13,6 +13,8 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/backup_exclusions"
+        android:fullBackupContent="@xml/legacy_backup_exclusions"
         android:label="@string/app_name">
         <activity
             android:name=".MainActivity"
