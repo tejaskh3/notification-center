@@ -6,4 +6,6 @@
     <string name="local_privacy_sharing">When you export or share, Android passes the file to the destination you choose. Exports start with usage and notification totals. You can include rules, schedules, and inbox metadata. The weekly image contains summary statistics. Your chosen destination may keep or sync its copy.</string>
     <string name="local_privacy_deletion">Saved Inbox items expire after the retention period you choose. The default is 30 days. Insights totals are kept for at least 12 months unless you clear them. Use Delete all data in Access settings to clear local records and reset setup. Manage exported or shared copies at their destinations.</string>
     <string name="local_privacy_close">Close</string>
+    <string name="local_privacy_open_policy">Open privacy policy</string>
+    <string name="local_privacy_open_failed">Could not open the privacy policy.</string>
 </resources>

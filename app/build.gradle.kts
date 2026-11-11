@@ -27,6 +27,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Distribution builds supply the public download page.
         resValue("string", "weekly_share_download_url", providers.gradleProperty("weeklyShareDownloadUrl").orElse("").get())
+        resValue("string", "privacy_policy_url", providers.gradleProperty("privacyPolicyUrl").orElse("").get())
     }
 
     sourceSets.named("androidTest") { assets.srcDir("schemas") }
