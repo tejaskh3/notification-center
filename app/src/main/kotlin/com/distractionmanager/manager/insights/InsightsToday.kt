@@ -36,12 +36,10 @@ internal fun summarizeRecentUsage(
         (0 until RECENT_USAGE_DAYS).map { offset ->
             val date = today.minusDays(offset.toLong())
             val coverage = coverageByDay[date]?.fold(Duration.ZERO) { sum, entry -> sum.plus(entry.value) }
-            val end = if (date == today) now else date.plusDays(1).atStartOfDay(now.zone)
-            val elapsed = Duration.between(date.atStartOfDay(now.zone), end)
             UsageDay(
                 date,
                 coverage,
-                coverage != null && coverage < elapsed,
+                coverage != null && coverage < expectedCoverage(date, now),
             )
         }
     val topApps =
@@ -54,4 +52,12 @@ internal fun summarizeRecentUsage(
             .take(5)
     val foreground = todayApps.fold(Duration.ZERO) { sum, entry -> sum.plus(entry.foreground) }
     return InsightsToday(days.first(), foreground, topApps, days.drop(1))
+}
+
+internal fun expectedCoverage(
+    date: LocalDate,
+    now: ZonedDateTime,
+): Duration {
+    val end = if (date == now.toLocalDate()) now else date.plusDays(1).atStartOfDay(now.zone)
+    return Duration.between(date.atStartOfDay(now.zone), end)
 }

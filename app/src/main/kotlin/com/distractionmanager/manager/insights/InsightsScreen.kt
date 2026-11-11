@@ -2,6 +2,7 @@ package com.distractionmanager.manager.insights
 
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +16,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,11 +47,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-internal sealed interface InsightsScreenData {
+private enum class InsightsPeriod(
+    val title: Int,
+    val days: Int,
+) {
+    TODAY(R.string.insights_today, RECENT_USAGE_DAYS),
+    WEEK(R.string.insights_week, RECENT_USAGE_DAYS),
+    MONTH(R.string.insights_month, MONTH_USAGE_DAYS),
+}
+
+private sealed interface InsightsScreenData {
     data object Loading : InsightsScreenData
 
     data object Failed : InsightsScreenData
@@ -50,6 +69,8 @@ internal sealed interface InsightsScreenData {
     data class Ready(
         val summary: InsightsToday,
         val appLabels: Map<String, String>,
+        val range: UsageTrendRange,
+        val trends: UsageTrends?,
     ) : InsightsScreenData
 }
 
@@ -63,33 +84,74 @@ internal fun InsightsRoute(
     backToInbox: () -> Unit,
 ) {
     val packages = LocalContext.current.applicationContext.packageManager
-    val data = remember(store, refreshRevision) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
+    var period by rememberSaveable { mutableStateOf(InsightsPeriod.TODAY) }
+    var appPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    val data = remember(store, refreshRevision, period) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
     LaunchedEffect(data) {
         data.value =
             try {
                 withContext(Dispatchers.IO) {
                     val now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault())
                     val today = now.toLocalDate()
-                    val summary = summarizeRecentUsage(store.totals(today.minusDays(RECENT_USAGE_DAYS - 1L), today), now)
-                    val labels = summary.topApps.associate { it.packageName to packages.labelFor(it.packageName) }
-                    InsightsScreenData.Ready(summary, labels)
+                    val totals = store.totals(today.minusDays(period.days - 1L), today)
+                    val summary = summarizeRecentUsage(totals, now)
+                    val range = UsageTrendRange(totals, now, period.days)
+                    val trends = if (period == InsightsPeriod.TODAY) null else range.trends()
+                    val labels = (trends?.apps ?: summary.topApps).associate { it.packageName to packages.labelFor(it.packageName) }
+                    InsightsScreenData.Ready(summary, labels, range, trends)
                 }
             } catch (_: SQLiteException) {
                 InsightsScreenData.Failed
             }
     }
-    InsightsScreen(data.value, usageGranted, usageSettingsUnavailable, openUsageSettings, backToInbox)
+    val closeApp = {
+        appPackage = null
+        selectedDay = null
+    }
+    LaunchedEffect(data.value, appPackage) {
+        val packageName = appPackage
+        val ready = data.value as? InsightsScreenData.Ready
+        if (packageName != null && ready?.range?.hasApp(packageName) == false) closeApp()
+    }
+    BackHandler(enabled = appPackage != null, onBack = closeApp)
+    InsightsScreen(
+        data = data.value,
+        period = period,
+        selectPeriod = { period = it },
+        appPackage = appPackage,
+        selectedDay = selectedDay?.let(LocalDate::ofEpochDay),
+        selectDay = { selectedDay = it.toEpochDay() },
+        openApp = {
+            appPackage = it
+            selectedDay = null
+        },
+        closeApp = closeApp,
+        usageGranted = usageGranted,
+        usageSettingsUnavailable = usageSettingsUnavailable,
+        openUsageSettings = openUsageSettings,
+        backToInbox = backToInbox,
+    )
 }
 
 @Composable
-internal fun InsightsScreen(
+private fun InsightsScreen(
     data: InsightsScreenData,
+    period: InsightsPeriod,
+    selectPeriod: (InsightsPeriod) -> Unit,
+    appPackage: String?,
+    selectedDay: LocalDate?,
+    selectDay: (LocalDate) -> Unit,
+    openApp: (String) -> Unit,
+    closeApp: () -> Unit,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
     openUsageSettings: () -> Unit,
     backToInbox: () -> Unit,
 ) {
     val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+    val overviewScroll = rememberLazyListState()
+    val detailScroll = key(appPackage) { rememberLazyListState() }
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -97,20 +159,36 @@ internal fun InsightsScreen(
     ) {
         Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
+                state = if (appPackage == null) overviewScroll else detailScroll,
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
                 contentPadding = PaddingValues(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
-                    TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
-                    Text(
-                        stringResource(R.string.insights_title),
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge,
-                    )
+                    if (appPackage == null) {
+                        TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
+                        Text(
+                            stringResource(R.string.insights_title),
+                            modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineLarge,
+                        )
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            InsightsPeriod.entries.forEachIndexed { index, option ->
+                                SegmentedButton(
+                                    shape = SegmentedButtonDefaults.itemShape(index, InsightsPeriod.entries.size),
+                                    onClick = { selectPeriod(option) },
+                                    selected = period == option,
+                                ) {
+                                    Text(stringResource(option.title))
+                                }
+                            }
+                        }
+                    } else {
+                        TextButton(onClick = closeApp) { Text(stringResource(R.string.insights_back_to_insights)) }
+                    }
                 }
 
-                if (!usageGranted) {
+                if (!usageGranted && appPackage == null) {
                     item {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -133,27 +211,46 @@ internal fun InsightsScreen(
                 when (data) {
                     InsightsScreenData.Loading -> item { Text(stringResource(R.string.insights_loading)) }
                     InsightsScreenData.Failed -> item { Text(stringResource(R.string.insights_load_failed)) }
-                    is InsightsScreenData.Ready -> {
-                        item {
-                            UsageDayCard(
-                                title = stringResource(R.string.insights_today),
-                                day = data.summary.today,
-                                foreground = data.summary.foreground,
-                                topApps = data.summary.topApps,
-                                labels = data.appLabels,
-                            )
+                    is InsightsScreenData.Ready ->
+                        when {
+                            appPackage != null ->
+                                appDetailItems(
+                                    data.range,
+                                    appPackage,
+                                    data.appLabels[appPackage] ?: appPackage,
+                                    selectedDay,
+                                    selectDay,
+                                )
+                            data.trends != null ->
+                                trendItems(
+                                    data.trends,
+                                    period.days,
+                                    data.appLabels,
+                                    openApp,
+                                )
+                            else -> {
+                                item {
+                                    UsageDayCard(
+                                        title = stringResource(R.string.insights_today),
+                                        day = data.summary.today,
+                                        foreground = data.summary.foreground,
+                                        topApps = data.summary.topApps,
+                                        labels = data.appLabels,
+                                        openApp = openApp,
+                                    )
+                                }
+                                item { InsightsHeading(stringResource(R.string.insights_recent_days)) }
+                                items(data.summary.recentDays, key = { it.date.toEpochDay() }) { day ->
+                                    Text(
+                                        stringResource(
+                                            R.string.insights_recent_coverage,
+                                            dateFormatter.format(day.date),
+                                            coverageLabel(day),
+                                        ),
+                                    )
+                                }
+                            }
                         }
-                        item { InsightsHeading(stringResource(R.string.insights_recent_days)) }
-                        items(data.summary.recentDays, key = { it.date.toEpochDay() }) { day ->
-                            Text(
-                                stringResource(
-                                    R.string.insights_recent_coverage,
-                                    dateFormatter.format(day.date),
-                                    coverageLabel(day),
-                                ),
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -167,6 +264,7 @@ private fun UsageDayCard(
     foreground: Duration,
     topApps: List<AppForeground>,
     labels: Map<String, String>,
+    openApp: (String) -> Unit,
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,13 +277,7 @@ private fun UsageDayCard(
                 if (topApps.isNotEmpty()) {
                     InsightsHeading(stringResource(R.string.insights_top_apps))
                     topApps.forEach { app ->
-                        Text(
-                            stringResource(
-                                R.string.insights_app_time,
-                                labels[app.packageName] ?: app.packageName,
-                                formatUsageDuration(app.duration),
-                            ),
-                        )
+                        UsageAppLink(app, labels[app.packageName] ?: app.packageName, openApp)
                     }
                 }
             }
@@ -201,12 +293,12 @@ private fun coverageLabel(day: UsageDay): String {
 }
 
 @Composable
-private fun InsightsHeading(text: String) {
+internal fun InsightsHeading(text: String) {
     Text(text, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 }
 
 @Composable
-private fun formatUsageDuration(duration: Duration): String {
+internal fun formatUsageDuration(duration: Duration): String {
     val hours = duration.toHours().toInt()
     val minutes = (duration.toMinutes() % 60).toInt()
     val seconds = (duration.seconds % 60).toInt()

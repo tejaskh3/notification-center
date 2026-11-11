@@ -24,4 +24,21 @@
         <item quantity="one">%d s</item>
         <item quantity="other">%d s</item>
     </plurals>
+    <string name="insights_week">Week</string>
+    <string name="insights_month">Month</string>
+    <string name="insights_rolling_period">Last %1$d days</string>
+    <string name="insights_apps">Apps by foreground time</string>
+    <string name="insights_daily_usage">Daily usage</string>
+    <string name="insights_heatmap">Foreground by hour of week</string>
+    <string name="insights_heatmap_legend">Stronger color shows more foreground time per observed hour. Blank cells have no observed data.</string>
+    <string name="insights_heatmap_cell">%1$s %2$s · %3$s</string>
+    <string name="insights_back_to_insights">Back to Insights</string>
+    <string name="insights_app_foreground_time">%1$s foreground time</string>
+    <string name="insights_observed_hours">Observed hours</string>
+    <string name="insights_hour_offset">%1$s (UTC%2$s)</string>
+    <string name="insights_hour_activity">%1$s foreground · %2$s observed</string>
+    <plurals name="insights_launches">
+        <item quantity="one">%d observed launch</item>
+        <item quantity="other">%d observed launches</item>
+    </plurals>
 </resources>
