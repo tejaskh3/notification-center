@@ -80,4 +80,29 @@ class InboxStoreTest {
             assertEquals(1, store.prune(now, retentionDays = 7))
             assertEquals(listOf(fresh), store.active(now).map(InboxEntry::id))
         }
+
+    @Test
+    fun searchUsesLiteralTokensAcrossLabelsAndTextAndExcludesDeletedRows() =
+        runBlocking {
+            val id =
+                checkNotNull(
+                    store.save(
+                        sample.copy(
+                            sourceLabel = "Synthetic Mail",
+                            senderLabel = "Example Sender",
+                            preview = "Quarterly report or memo",
+                        ),
+                    ),
+                )
+            assertEquals(listOf(id), store.search("mail, quart", false, now).map(InboxEntry::id))
+            assertEquals(listOf(id), store.search("sender?", false, now).map(InboxEntry::id))
+            assertEquals(listOf(id), store.search("OR", false, now).map(InboxEntry::id))
+            assertEquals(emptyList<InboxEntry>(), store.search("*", false, now))
+
+            store.markHandled(id, now)
+            assertEquals(emptyList<InboxEntry>(), store.search("report", false, now))
+            assertEquals(listOf(id), store.search("report", true, now).map(InboxEntry::id))
+            store.clear(id)
+            assertEquals(emptyList<InboxEntry>(), store.search("report", true, now))
+        }
 }

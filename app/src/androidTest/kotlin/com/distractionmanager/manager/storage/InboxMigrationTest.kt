@@ -61,4 +61,26 @@ class InboxMigrationTest {
             }
         }
     }
+
+    @Test
+    fun migrationBuildsSearchIndexForExistingRows() {
+        val databaseName = "inbox-search-migration-test.db"
+        instrumentation.targetContext.deleteDatabase(databaseName)
+        helper.createDatabase(databaseName, 3).use { database ->
+            database.execSQL(
+                """
+                INSERT INTO inbox_entry
+                    (sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis, title, reason, ordinaryDisposition)
+                VALUES ('com.example.synthetic', 0, 'test', 1, 1000, 1000, 'Indexed before migration', 'APP_MODE', 'BATCH')
+                """.trimIndent(),
+            )
+        }
+
+        helper.runMigrationsAndValidate(databaseName, 4, true).use { database ->
+            database.query("SELECT rowid FROM inbox_search WHERE inbox_search MATCH 'indexed'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1L, cursor.getLong(0))
+            }
+        }
+    }
 }

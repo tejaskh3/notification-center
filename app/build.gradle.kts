@@ -48,6 +48,8 @@ ksp {
 }
 
 dependencies {
+    // Keep Compose and the Room migration-test runtime on the same serialization version.
+    implementation(platform(libs.kotlinx.serialization.bom))
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     implementation(project(":domain"))
