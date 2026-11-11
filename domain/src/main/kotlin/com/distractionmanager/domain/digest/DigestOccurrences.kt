@@ -1,5 +1,7 @@
 package com.distractionmanager.domain.digest
 
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -36,6 +38,85 @@ fun planDigestOccurrences(
         .filterKeys { it !in terminalInstants }
         .map { (instant, aliases) -> DigestOccurrence(instant, aliases.toSet()) }
         .sortedBy(DigestOccurrence::nominalAt)
+}
+
+data class DigestSlotSchedule(
+    val enabled: Boolean,
+    val weekdayMinutes: Set<Int>,
+    val weekendMinutes: Set<Int>,
+) {
+    init {
+        for (minutes in listOf(weekdayMinutes, weekendMinutes)) {
+            require(minutes.size <= 4) { "A digest day profile permits at most four slots" }
+            require(minutes.all { it in 0 until 24 * 60 }) { "Digest slot must be a minute within the day" }
+        }
+    }
+
+    internal fun minutesOn(date: LocalDate): Set<Int> =
+        when (date.dayOfWeek) {
+            DayOfWeek.SATURDAY, DayOfWeek.SUNDAY -> weekendMinutes
+            else -> weekdayMinutes
+        }
+}
+
+data class DigestDispatchPlan(
+    val due: DigestOccurrence?,
+    val skipped: List<DigestOccurrence>,
+    val nextFuture: DigestOccurrence?,
+)
+
+private val lateGrace: Duration = Duration.ofHours(2)
+
+/**
+ * Reconciles the caller's inclusive local-date horizon. Include dates that can coalesce at its
+ * boundary and extend through a future slot if one is needed. Supply terminal aliases including
+ * removed slots, so a resolved newer due occurrence cannot cause older work to replay.
+ *
+ * Skipped entries contain only unresolved aliases and can be claimed with no items. A partially
+ * resolved occurrence never authorizes dispatch. On recovery, pass the detection time as
+ * [resumeAfter] and retain that anchor so a delayed worker can run its first subsequent slot.
+ */
+fun planDigestDispatch(
+    schedule: DigestSlotSchedule,
+    dates: ClosedRange<LocalDate>,
+    zone: ZoneId,
+    now: Instant,
+    clockEpoch: DigestClockEpoch,
+    terminalAliases: Set<DigestSlotAlias>,
+    resumeAfter: Instant? = null,
+): DigestDispatchPlan {
+    require(!dates.isEmpty()) { "Digest planning dates must be ordered" }
+    if (!schedule.enabled || (schedule.weekdayMinutes.isEmpty() && schedule.weekendMinutes.isEmpty())) {
+        return DigestDispatchPlan(null, emptyList(), null)
+    }
+
+    val configuredAliases =
+        generateSequence(dates.start) { date -> date.takeIf { it < dates.endInclusive }?.plusDays(1) }
+            .flatMap { date -> schedule.minutesOn(date).asSequence().map { DigestSlotAlias(date, it) } }
+            .toSet()
+    val occurrences = planDigestOccurrences(configuredAliases, zone)
+    val terminalInstants = terminalAliases.mapTo(mutableSetOf()) { resolveSlot(it, zone) }
+    val latestTerminalDue = terminalInstants.filter { it <= now }.maxOrNull()
+    val (pastOrPresent, future) = occurrences.partition { it.nominalAt <= now }
+
+    fun canDispatch(occurrence: DigestOccurrence): Boolean =
+        occurrence.nominalAt !in terminalInstants &&
+            occurrence.nominalAt >= clockEpoch.trustworthyCutoffFrom &&
+            (resumeAfter == null || occurrence.nominalAt > resumeAfter)
+
+    val due =
+        pastOrPresent.lastOrNull()?.takeIf {
+            canDispatch(it) &&
+                (latestTerminalDue == null || it.nominalAt > latestTerminalDue) &&
+                Duration.between(it.nominalAt, now) <= lateGrace
+        }
+    val skipped =
+        pastOrPresent.filterNot { it == due }.mapNotNull { occurrence ->
+            val unresolved = occurrence.aliases - terminalAliases
+            occurrence.copy(aliases = unresolved).takeIf { unresolved.isNotEmpty() }
+        }
+
+    return DigestDispatchPlan(due, skipped, future.firstOrNull(::canDispatch))
 }
 
 private fun resolveSlot(
