@@ -1,8 +1,6 @@
 package com.distractionmanager.manager.setup
 
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.database.sqlite.SQLiteException
 import android.os.Process
 import android.os.SystemClock
@@ -153,14 +151,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         if (!listenerConnected || !managerApplication.writesAllowed()) return null
         val preference = managerApplication.setupStore.notificationCounts.value
         if (!preference.enabled) return null
-        val manager = getSystemService(NotificationManager::class.java) ?: return null
-        val granted =
-            try {
-                manager.isNotificationListenerAccessGranted(ComponentName(this, AccessStatusNotificationListener::class.java))
-            } catch (_: SecurityException) {
-                false
-            }
-        if (!granted) return null
+        if (!hasNotificationListenerAccess()) return null
         return SessionIdentity(managerApplication.resetGeneration, preference.revision)
     }
 
