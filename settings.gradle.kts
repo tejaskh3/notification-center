@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DistractionManager"
-include(":app", ":spike-source")
+include(":app", ":domain", ":spike-source")

@@ -22,4 +22,4 @@ jobs:
         with:
           packages: 'platforms;android-36 build-tools;35.0.0'
       - name: Check formatting, lint and tests, and build debug APKs
-        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest assembleDebug
+        run: ./gradlew ktlintCheck lintDebug :domain:test testDebugUnitTest assembleDebug
