@@ -174,6 +174,10 @@ class MainActivity : ComponentActivity() {
                             alwaysAllowApp = { source ->
                                 if (managerApplication.writesAllowed()) managerApplication.appRules.alwaysAllow(source)
                             },
+                            commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
+                            saveCommerceTransaction = { source, text ->
+                                managerApplication.writesAllowed() && managerApplication.appRules.addCommerceTransaction(source, text)
+                            },
                             notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected),
                             focusPreview =
                                 currentInboxFocusPreview(

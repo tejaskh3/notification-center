@@ -40,6 +40,19 @@ internal class AppRuleStore(
         if (!current.alwaysAllow) save(source, current.copy(alwaysAllow = true))
     }
 
+    fun addCommerceTransaction(
+        source: AppSource,
+        text: String,
+    ): Boolean {
+        val phrase = normalizeCommerceTransactionPhrase(text) ?: return false
+        val current = get(source)
+        if (!current.commerceEnabled) return false
+        if (phrase !in current.commerceTransactions) {
+            save(source, current.copy(commerceTransactions = current.commerceTransactions + phrase))
+        }
+        return true
+    }
+
     fun configuredSources(): Set<AppSource> =
         preferences.all.keys.mapNotNullTo(mutableSetOf()) { key ->
             val profileId = key.substringBefore(':').toIntOrNull() ?: return@mapNotNullTo null
