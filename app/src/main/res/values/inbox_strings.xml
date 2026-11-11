@@ -21,6 +21,13 @@
     <string name="inbox_mark_read">Mark read</string>
     <string name="inbox_clear">Clear</string>
     <string name="inbox_cancel">Cancel</string>
+    <string name="inbox_by_time">By time</string>
+    <string name="inbox_by_app">By app</string>
+    <string name="inbox_app_profile">%1$s · Android profile %2$d</string>
+    <string name="inbox_clear_app">Clear this app</string>
+    <string name="inbox_clear_app_title">Clear this app?</string>
+    <string name="inbox_clear_app_active">Remove every saved notification in Active for %1$s in Android profile %2$d, including entries outside your search.</string>
+    <string name="inbox_clear_app_history">Remove every saved notification in History for %1$s in Android profile %2$d, including entries outside your search.</string>
     <string name="inbox_clear_title">Clear saved notification?</string>
     <string name="inbox_clear_description">This removes the saved copy from this device.</string>
     <string name="inbox_open_source">Open source app</string>

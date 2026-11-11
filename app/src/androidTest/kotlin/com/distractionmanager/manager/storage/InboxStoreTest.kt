@@ -35,6 +35,31 @@ class InboxStoreTest {
     }
 
     @Test
+    fun clearAppScopesByPackageProfileAndCurrentSection() =
+        runBlocking {
+            val target = checkNotNull(store.save(sample))
+            val moved = checkNotNull(store.save(sample.copy(sourceKey = "moved")))
+            val otherProfile = checkNotNull(store.save(sample.copy(profileId = 12)))
+            val otherPackage = checkNotNull(store.save(sample.copy(sourcePackage = "com.example.other")))
+            val historyOtherProfile = checkNotNull(store.save(sample.copy(profileId = 12, sourceKey = "handled")))
+            store.markHandled(moved, now)
+            store.markHandled(historyOtherProfile, now)
+
+            store.clearApp(sample.sourcePackage, sample.profileId, history = false)
+
+            assertEquals(setOf(otherProfile, otherPackage), store.active(now).map(InboxEntry::id).toSet())
+            assertEquals(setOf(moved, historyOtherProfile), store.history(now).map(InboxEntry::id).toSet())
+            assertEquals(setOf(otherProfile, otherPackage), store.search("synthetic", history = false, now).map(InboxEntry::id).toSet())
+            assertNull(store.activeEntry(target, now))
+
+            val newActive = checkNotNull(store.save(sample.copy(sourceKey = "new-active")))
+            store.clearApp(sample.sourcePackage, sample.profileId, history = true)
+
+            assertEquals(setOf(otherProfile, otherPackage, newActive), store.active(now).map(InboxEntry::id).toSet())
+            assertEquals(listOf(historyOtherProfile), store.search("synthetic", history = true, now).map(InboxEntry::id))
+        }
+
+    @Test
     fun sameGenerationIsIdempotentWhileOtherGenerationsAndProfilesRemainDistinct() =
         runBlocking {
             val first = store.save(sample)
