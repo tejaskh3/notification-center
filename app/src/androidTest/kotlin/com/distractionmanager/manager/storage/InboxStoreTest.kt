@@ -1,0 +1,83 @@
+package com.distractionmanager.manager.storage
+
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+class InboxStoreTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val store = InboxStore(database.inboxDao())
+    private val now = Instant.parse("2026-11-11T09:00:00Z")
+    private val sample =
+        InboxEntry(
+            sourcePackage = "com.example.synthetic",
+            profileId = 0,
+            sourceKey = "test-key",
+            generation = 1,
+            postedAtMillis = now.toEpochMilli(),
+            savedAtMillis = now.toEpochMilli(),
+            title = "Synthetic notification",
+            preview = null,
+            reason = "APP_MODE",
+            ordinaryDisposition = "BATCH",
+        )
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun sameGenerationIsIdempotentWhileOtherGenerationsAndProfilesRemainDistinct() =
+        runBlocking {
+            val first = store.save(sample)
+            assertNull(store.save(sample.copy(title = "Retry should not overwrite")))
+            val otherGeneration = store.save(sample.copy(generation = 2))
+            val otherProfile = store.save(sample.copy(profileId = 10))
+
+            assertEquals(listOf(otherProfile, otherGeneration, first), store.active(now).map(InboxEntry::id))
+            assertEquals(3, store.unreadCount(now))
+        }
+
+    @Test
+    fun readingAndHandlingAreIdempotentAndKeepHistoryUntilCleared() =
+        runBlocking {
+            val id = checkNotNull(store.save(sample))
+            val readAt = now.plusSeconds(1)
+            val handledAt = now.plusSeconds(2)
+            store.markRead(id, readAt)
+            store.markRead(id, handledAt)
+            assertEquals(0, store.unreadCount(handledAt))
+            assertEquals(id, store.active(handledAt).single().id)
+
+            store.markHandled(id, handledAt)
+            store.markHandled(id, handledAt.plusSeconds(1))
+            assertEquals(emptyList<InboxEntry>(), store.active(handledAt))
+            val historical = store.history(handledAt).single()
+            assertEquals(readAt.toEpochMilli(), historical.readAtMillis)
+            assertEquals(handledAt.toEpochMilli(), historical.handledAtMillis)
+
+            store.clear(id)
+            assertEquals(emptyList<InboxEntry>(), store.history(handledAt))
+        }
+
+    @Test
+    fun retentionHidesAndPrunesRowsAtTheExactCutoff() =
+        runBlocking {
+            val old = now.minus(7, ChronoUnit.DAYS)
+            store.save(sample.copy(savedAtMillis = old.toEpochMilli()))
+            val fresh = store.save(sample.copy(generation = 2))
+
+            assertEquals(listOf(fresh), store.active(now, retentionDays = 7).map(InboxEntry::id))
+            assertEquals(2, store.active(now).size)
+            assertEquals(1, store.prune(now, retentionDays = 7))
+            assertEquals(listOf(fresh), store.active(now).map(InboxEntry::id))
+        }
+}
