@@ -11,7 +11,7 @@ import android.service.notification.StatusBarNotification
 import com.distractionmanager.domain.capture.NotificationSafetyInput
 import com.distractionmanager.domain.capture.SafetyEvidence
 import com.distractionmanager.domain.capture.SourceSafetyContext
-import com.distractionmanager.domain.capture.classifyVerificationText
+import com.distractionmanager.domain.capture.classifyVisibleSafetyText
 
 /**
  * Assesses current-profile alerts using the system's default SMS app. If the SMS role cannot
@@ -56,7 +56,7 @@ internal fun readAndroidSafetyEvidence(
     context: Context,
     notification: Notification,
     sourceContext: SourceSafetyContext,
-    classifyText: (CharSequence) -> SafetyEvidence = ::classifyVerificationText,
+    classifyText: (CharSequence) -> SafetyEvidence = ::classifyVisibleSafetyText,
 ): NotificationSafetyInput {
     val extras = notification.extras ?: Bundle.EMPTY
     val isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0

@@ -8,9 +8,16 @@ import android.provider.Telephony
 import android.service.notification.StatusBarNotification
 import android.widget.RemoteViews
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.CaptureDecision
+import com.distractionmanager.domain.capture.CaptureDisposition
+import com.distractionmanager.domain.capture.CapturePolicyInput
+import com.distractionmanager.domain.capture.CaptureReason
+import com.distractionmanager.domain.capture.CaptureRuleMatch
+import com.distractionmanager.domain.capture.FocusHold
 import com.distractionmanager.domain.capture.SafetyDecision
 import com.distractionmanager.domain.capture.SafetyEvidence
 import com.distractionmanager.domain.capture.SourceSafetyContext
+import com.distractionmanager.domain.capture.evaluateCapturePolicy
 import com.distractionmanager.domain.capture.evaluateNotificationSafety
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeNotNull
@@ -19,6 +26,15 @@ import org.junit.Test
 class AndroidSafetyEvidenceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val sender = Person.Builder().setName("Synthetic sender").build()
+
+    @Test
+    fun debitReceiptWithCashbackBypassesFocusWithoutCommerceOptIn() {
+        val alert = builder().setContentText("₹500 debited from your account. Cashback was applied.").build()
+        val evidence = readAndroidSafetyEvidence(context, alert, SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL)
+        val decision = evaluateCapturePolicy(CapturePolicyInput(evidence, focusHold = FocusHold(1)))
+
+        assertEquals(CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT)), decision)
+    }
 
     @Test
     fun olderProtectedMessageInHistoryProtectsWholeNotification() {

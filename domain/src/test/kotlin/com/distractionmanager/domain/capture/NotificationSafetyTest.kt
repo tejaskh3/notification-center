@@ -5,6 +5,33 @@ import org.junit.Test
 
 class NotificationSafetyTest {
     @Test
+    fun visibleVerificationCodesAreStillProtected() {
+        assertEquals(SafetyEvidence.PROTECTED, classifyVisibleSafetyText("Your verification code is 000000"))
+    }
+
+    @Test
+    fun statementsOfAccountActivityAreProtected() {
+        val receipts =
+            listOf(
+                "₹500 debited from your account. Cashback was applied.",
+                "Transaction completed. INR 1,250.00 was credited to your bank account.",
+                "Rs. 250.00 has been credited to your account.",
+            )
+        for (receipt in receipts) assertEquals(receipt, SafetyEvidence.PROTECTED, classifyVisibleSafetyText(receipt))
+    }
+
+    @Test
+    fun promisesAndQuestionsAreNotAccountReceiptEvidence() {
+        val marketing =
+            listOf(
+                "Get ₹500 credited to your account today.",
+                "₹500 credited to your account? Check this offer.",
+                "Earn cashback on your next payment.",
+            )
+        for (text in marketing) assertEquals(text, SafetyEvidence.INCONCLUSIVE, classifyVisibleSafetyText(text))
+    }
+
+    @Test
     fun olderVerificationMessageProtectsNotificationWithRoutineNewestMessage() {
         val input = ordinary.copy(messageEvidence = listOf(SafetyEvidence.PROTECTED, SafetyEvidence.ROUTINE))
 

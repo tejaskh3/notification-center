@@ -34,7 +34,7 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Device-dependent | M0 remaining physical validation | Samsung only for now. Pixel availability, physical sound/vibration and heads-up/lock-screen observations, plus reboot and OEM power restrictions remain open. Production holding remains disabled. |
 | Done | M1 whole-notification JVM policy | Eight tests cover protected evidence anywhere in the alert, group summaries, and unreadable content from credible sensitive sources. |
 | Done | M1 Android evidence adapter and synthetic fixtures | Instrumented checks cover structured metadata, redacted SMS fixtures, older protected messages, malformed payloads, and group summaries. |
-| Done | M1 initial verification text evidence | Match explicit English verification labels near a standalone numeric code. Missing or unrecognized text remains inconclusive. |
+| Done | M1 initial visible safety text evidence | Match explicit English verification labels near a standalone numeric code and declarative rupee account receipts. A synthetic debit receipt with cashback bypassed Focus without commerce opt-in. Missing or unrecognized text remains inconclusive. |
 | Done | M1 Android default SMS role evidence | Resolve the current profile’s default SMS app with a scoped Android query and keep unreadable content visible. |
 | Ready | M1 other verified source/channel evidence | Add credible source or channel cues for bank, ride and other sensitive alerts from sanitized fixtures. Keep production capture disabled. |
 | Done | M1 dismissal evidence contract | Separate correlated, unmatched and other removals. V1 digest eligibility requires independent proof that this app removed the alert. Correlation alone cannot contribute to the digest or confirmed holds. |
@@ -209,8 +209,8 @@ In a second reboot trial, Android reported the listener bound while no Distracti
 | Kotlin source | Lines | Branches |
 | --- | --- | --- |
 | `CapturePolicy.kt` | 49/49 | 43/45 |
-| `CommerceText.kt` | 45/45 | 48/52 |
-| `NotificationSafety.kt` | 10/10 | 16/16 |
+| `CommerceText.kt` | 42/42 | 48/52 |
+| `NotificationSafety.kt` | 17/17 | 20/20 |
 | `VerificationEvidence.kt` | 4/4 | 2/2 |
 | `VerifiedChatPolicy.kt` | 61/62 | 104/110 |
 
