@@ -106,3 +106,13 @@ The screen-off trials verify processing and active-notification state. Sound, vi
 On the same Samsung, select **Hold with delayed cancellation** in the manager and post from the source. After the first commit marker and within eight seconds, post again without clearing. The delay exists only in the debug manager.
 
 The first request was skipped as stale. The replacement was committed before its own cancellation request and left the active list. Both saved rows remained in the inbox. This exercised replacement before the final generation check. A replacement between that check and Android's key-based cancellation remains a separate race.
+
+## Safety adapter instrumentation
+
+With a device or emulator connected, run the synthetic fixtures through Android's real notification classes.
+
+```sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
+The tests construct notifications in memory. They require no listener grant and post no notifications. They exercise older current and historic messages, unreadable SMS-shaped content, malformed or missing message metadata, group summaries, calls, alarms, ongoing navigation, and routine text. Source trust and text classification use test inputs here. Real app classifications and the minimum supported Android version still need their own fixtures and device checks.

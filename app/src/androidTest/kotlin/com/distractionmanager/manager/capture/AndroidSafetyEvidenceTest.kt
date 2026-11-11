@@ -1,0 +1,121 @@
+package com.distractionmanager.manager.capture
+
+import android.app.Notification
+import android.app.Person
+import android.os.Bundle
+import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.SafetyDecision
+import com.distractionmanager.domain.capture.SafetyEvidence
+import com.distractionmanager.domain.capture.SourceSafetyContext
+import com.distractionmanager.domain.capture.evaluateNotificationSafety
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AndroidSafetyEvidenceTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val sender = Person.Builder().setName("Synthetic sender").build()
+
+    @Test
+    fun olderProtectedMessageInHistoryProtectsWholeNotification() {
+        val style =
+            Notification
+                .MessagingStyle(sender)
+                .addHistoricMessage(Notification.MessagingStyle.Message(VERIFICATION, 10, sender))
+                .addMessage(Notification.MessagingStyle.Message(ROUTINE, 20, sender))
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(builder().setStyle(style).build()))
+    }
+
+    @Test
+    fun olderProtectedMessageAmongCurrentMessagesProtectsWholeNotification() {
+        val style =
+            Notification
+                .MessagingStyle(sender)
+                .addMessage(VERIFICATION, 10, sender)
+                .addMessage(ROUTINE, 20, sender)
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(builder().setStyle(style).build()))
+    }
+
+    @Test
+    fun redactedSmsContentStaysVisibleWhenCallerReportsSensitiveSource() {
+        val alert = builder().setContentTitle("New message").setContentText("Content hidden").build()
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert, SourceSafetyContext.POSSIBLE_SAFETY_ALERT))
+    }
+
+    @Test
+    fun wrongTypeInMessageExtraLeavesOriginalVisible() {
+        val alert = builder().setContentText(ROUTINE).build()
+        alert.extras.putString(Notification.EXTRA_MESSAGES, "Invalid synthetic message metadata")
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert))
+    }
+
+    @Test
+    fun invalidHistoryCannotBeOverriddenByRoutineCurrentMessage() {
+        val style = Notification.MessagingStyle(sender).addMessage(ROUTINE, 20, sender)
+        val alert = builder().setStyle(style).build()
+        alert.extras.putParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES, arrayOf(Bundle()))
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert))
+    }
+
+    @Test
+    fun missingMessageArrayCannotBeOverriddenByRoutineFallbackText() {
+        val style = Notification.MessagingStyle(sender).addMessage(ROUTINE, 20, sender)
+        val alert = builder().setStyle(style).build()
+        alert.extras.remove(Notification.EXTRA_MESSAGES)
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert))
+    }
+
+    @Test
+    fun groupSummaryRemainsVisible() {
+        val alert =
+            builder()
+                .setGroup("fixture")
+                .setGroupSummary(true)
+                .setContentText(ROUTINE)
+                .build()
+
+        assertEquals(SafetyDecision.LEAVE_GROUP_SUMMARY, evaluate(alert))
+    }
+
+    @Test
+    fun callsAlarmsAndOngoingNavigationPassThrough() {
+        for (category in listOf(Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_NAVIGATION)) {
+            val alert = builder().setCategory(category).setOngoing(true).build()
+
+            assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+        }
+    }
+
+    @Test
+    fun verifiedRoutineBodyCanContinueToOtherRules() {
+        val alert = builder().setContentTitle("Synthetic title").setContentText(ROUTINE).build()
+
+        assertEquals(SafetyDecision.EVALUATE_OTHER_RULES, evaluate(alert, SourceSafetyContext.POSSIBLE_SAFETY_ALERT))
+    }
+
+    private fun builder() = Notification.Builder(context, "fixture").setSmallIcon(android.R.drawable.ic_dialog_info)
+
+    private fun evaluate(
+        alert: Notification,
+        sourceContext: SourceSafetyContext = SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL,
+    ): SafetyDecision =
+        evaluateNotificationSafety(
+            readAndroidSafetyEvidence(context, alert, sourceContext) {
+                when (it.toString()) {
+                    VERIFICATION -> SafetyEvidence.PROTECTED
+                    ROUTINE -> SafetyEvidence.ROUTINE
+                    else -> SafetyEvidence.INCONCLUSIVE
+                }
+            },
+        )
+
+    private companion object {
+        const val VERIFICATION = "Your synthetic verification code is 000000"
+        const val ROUTINE = "Synthetic routine message"
+    }
+}
