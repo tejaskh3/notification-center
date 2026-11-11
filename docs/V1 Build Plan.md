@@ -92,6 +92,8 @@ Use the [PRD](Distraction%20Manager%20PRD.txt) for scope, the [feature flows](V1
 
 **Exit.** Record agreed contracts or explicitly deferred defaults in their governing decisions and tests before the affected production slice. Keep any proposed behavior unresolved in product-facing acceptance until agreed.
 
+The JVM safety evaluator in `:domain` now covers the whole-notification precedence. Its future Android adapter must distinguish structured safety evidence from message evidence, include every exposed message, and mark unavailable or truncated relevant messages inconclusive. For a credible sensitive source, a routine newest message cannot override unreadable older content. Group summaries stay visible. Continuing to other rules still requires a rule decision, a durable save, and a current-generation check before removal. The evaluator does not classify raw Android notifications or enable production holding.
+
 ### M2 — Core inbox, access and safe holding
 
 | Slice | Prerequisites and deliverables | Tests and exit |

@@ -4,7 +4,7 @@ Use JDK 17 and the checked-in Gradle wrapper. Install Android SDK Platform 36, B
 
 ```sh
 sdkmanager 'platforms;android-36' 'build-tools;35.0.0' platform-tools
-./gradlew ktlintCheck lintDebug testDebugUnitTest assembleDebug
+./gradlew ktlintCheck lintDebug :domain:test testDebugUnitTest assembleDebug
 ```
 
 Open the repository root in Android Studio. Set its Gradle JDK to 17 and select the installed Android SDK. Command-line builds use `ANDROID_HOME` or the machine-local `sdk.dir` in `local.properties`.
