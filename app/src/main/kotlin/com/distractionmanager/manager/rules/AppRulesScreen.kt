@@ -1,0 +1,245 @@
+package com.distractionmanager.manager.rules
+
+import android.database.sqlite.SQLiteException
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.manager.R
+import com.distractionmanager.manager.storage.InboxStore
+
+@Composable
+internal fun AppRulesScreen(
+    inboxStore: InboxStore,
+    ruleStore: AppRuleStore,
+    resumeRevision: Int,
+    backToInbox: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    var options by remember { mutableStateOf<List<AppRuleOption>?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedProfile by rememberSaveable { mutableIntStateOf(0) }
+    var draftMode by rememberSaveable { mutableStateOf(DeliveryMode.INSTANT) }
+    var draftAllow by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(context, inboxStore, ruleStore, retry, resumeRevision) {
+        loadFailed = false
+        try {
+            options = loadAppRuleOptions(context, inboxStore, ruleStore)
+        } catch (_: SQLiteException) {
+            loadFailed = true
+        }
+    }
+
+    val selected = options?.firstOrNull { it.source.packageName == selectedPackage && it.source.profileId == selectedProfile }
+    val leaveEditor = { selectedPackage = null }
+    BackHandler(enabled = selected != null) { leaveEditor() }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (selected != null) {
+                    item(key = "editor") {
+                        AppRuleEditor(
+                            option = selected,
+                            mode = draftMode,
+                            alwaysAllow = draftAllow,
+                            chooseMode = { draftMode = it },
+                            chooseAlwaysAllow = { draftAllow = it },
+                            goBack = leaveEditor,
+                            save = {
+                                ruleStore.save(selected.source, AppRuleSettings(draftMode, draftAllow))
+                                leaveEditor()
+                                retry++
+                            },
+                        )
+                    }
+                } else {
+                    item(key = "header") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = backToInbox) { Text(stringResource(R.string.app_rules_back_inbox)) }
+                            RulesHeading(stringResource(R.string.app_rules_title))
+                            Text(stringResource(R.string.app_rules_delivery_status))
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                label = { Text(stringResource(R.string.app_rules_search)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    val available = options
+                    when {
+                        loadFailed ->
+                            item {
+                                Text(stringResource(R.string.app_rules_load_failed))
+                                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.app_rules_retry)) }
+                            }
+                        available == null -> item { Text(stringResource(R.string.app_rules_loading)) }
+                        available.isEmpty() -> item { Text(stringResource(R.string.app_rules_empty)) }
+                        else -> {
+                            val query = search.trim()
+                            val matches =
+                                available.filter {
+                                    it.label.contains(query, ignoreCase = true) || it.source.packageName.contains(query, ignoreCase = true)
+                                }
+                            if (matches.isEmpty()) {
+                                item { Text(stringResource(R.string.app_rules_no_matches)) }
+                            }
+                            items(matches, key = { "${it.source.profileId}:${it.source.packageName}" }) { option ->
+                                TextButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        val settings = ruleStore.get(option.source)
+                                        draftMode = settings.mode
+                                        draftAllow = settings.alwaysAllow
+                                        selectedProfile = option.source.profileId
+                                        selectedPackage = option.source.packageName
+                                    },
+                                ) {
+                                    AppRuleLabel(option, modifier = Modifier.fillMaxWidth())
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRuleEditor(
+    option: AppRuleOption,
+    mode: DeliveryMode,
+    alwaysAllow: Boolean,
+    chooseMode: (DeliveryMode) -> Unit,
+    chooseAlwaysAllow: (Boolean) -> Unit,
+    goBack: () -> Unit,
+    save: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = goBack) { Text(stringResource(R.string.app_rules_back_picker)) }
+        RulesHeading(option.label)
+        if (option.label != option.source.packageName || option.otherProfile) {
+            Text(appRuleSubtitle(option))
+        }
+        Column(modifier = Modifier.selectableGroup()) {
+            DeliveryMode.entries.forEach { choice ->
+                val (title, explanation) =
+                    when (choice) {
+                        DeliveryMode.INSTANT -> R.string.app_rules_instant to R.string.app_rules_instant_description
+                        DeliveryMode.BATCH -> R.string.app_rules_batch to R.string.app_rules_batch_description
+                        DeliveryMode.MUTE -> R.string.app_rules_mute to R.string.app_rules_mute_description
+                    }
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = mode == choice, onClick = { chooseMode(choice) }, role = Role.RadioButton)
+                            .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = mode == choice, onClick = null)
+                    Column {
+                        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(explanation), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = alwaysAllow, role = Role.Switch, onValueChange = chooseAlwaysAllow),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.app_rules_always_allow), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.app_rules_always_allow_description), style = MaterialTheme.typography.bodyMedium)
+            }
+            Switch(checked = alwaysAllow, onCheckedChange = null)
+        }
+        Button(onClick = save) {
+            Text(stringResource(R.string.app_rules_save))
+        }
+    }
+}
+
+@Composable
+private fun RulesHeading(title: String) {
+    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+}
+
+@Composable
+private fun AppRuleLabel(
+    option: AppRuleOption,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(option.label, style = MaterialTheme.typography.titleMedium)
+        if (option.label != option.source.packageName || option.otherProfile) {
+            Text(appRuleSubtitle(option), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun appRuleSubtitle(option: AppRuleOption): String =
+    if (option.otherProfile) {
+        stringResource(R.string.app_rules_other_profile, option.source.packageName, option.source.profileId)
+    } else {
+        option.source.packageName
+    }

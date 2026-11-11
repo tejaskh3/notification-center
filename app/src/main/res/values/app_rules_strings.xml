@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_rules_title">App rules</string>
+    <string name="app_rules_back_inbox">Back to inbox</string>
+    <string name="app_rules_back_picker">Back to app rules</string>
+    <string name="app_rules_delivery_status">You can save rules now. Android will keep delivering alerts as usual while automatic holding is unavailable.</string>
+    <string name="app_rules_search">Find an app</string>
+    <string name="app_rules_load_failed">Could not load apps.</string>
+    <string name="app_rules_retry">Try again</string>
+    <string name="app_rules_loading">Loading apps…</string>
+    <string name="app_rules_empty">No apps are available to configure yet.</string>
+    <string name="app_rules_no_matches">No apps match your search.</string>
+    <string name="app_rules_other_profile">%1$s · Android profile %2$d</string>
+    <string name="app_rules_instant">Instant</string>
+    <string name="app_rules_instant_description">Android delivers alerts as usual unless another rule holds them.</string>
+    <string name="app_rules_batch">Batch</string>
+    <string name="app_rules_batch_description">Keep alerts in the inbox and include eligible items in a digest when enabled.</string>
+    <string name="app_rules_mute">Mute</string>
+    <string name="app_rules_mute_description">Keep alerts in the inbox without including them in a digest.</string>
+    <string name="app_rules_always_allow">Always Allow</string>
+    <string name="app_rules_always_allow_description">Let Android deliver alerts even during Focus or when the selected mode would hold them.</string>
+    <string name="app_rules_save">Save rule</string>
+</resources>

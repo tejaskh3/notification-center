@@ -41,6 +41,11 @@ internal class InboxStore(
         return dao.search(query, inboxRetentionCutoff(now, retentionDays), history)
     }
 
+    suspend fun observedSources(
+        now: Instant,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+    ) = dao.observedSources(inboxRetentionCutoff(now, retentionDays))
+
     suspend fun unreadCount(
         now: Instant,
         retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
