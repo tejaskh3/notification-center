@@ -41,7 +41,7 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Done | M1 calendar slot normalization | Resolve skipped and repeated minutes, coalesce aliases, and suppress an occurrence with a terminal alias. The planner is pure Kotlin and unwired. |
 | Done | M1 pure cutoff revision policy | Select the revision effective at the cutoff inside a trusted clock epoch. Skip uncertain cutoffs after rollback. |
 | Done | M1 clock checkpoint transitions | Compare elapsed and wall time, start a new epoch on discontinuity, and retain the trusted cutoff boundary. |
-| Ready | M1 persist the clock checkpoint and Focus baseline | Commit the reading, epoch, and carried-forward revision together. Reconcile before evaluating a planned digest cutoff. |
+| Done | M1 persist the clock checkpoint and Focus baseline | Room commits the reading, epoch, and carried-forward revision together. Samsung instrumentation verified database reopen and transaction rollback. Android clock sampling and worker integration remain separate. |
 | Ready after adapter contract | M2 setup and local inbox foundation | Build grant/recovery UX, Room storage and manual browsing with synthetic fixtures. Connect production removal only after M0 and M1 capture gates. |
 | Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
 
