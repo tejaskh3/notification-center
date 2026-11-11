@@ -39,7 +39,8 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Ready | M1 other verified source/channel evidence | Add credible source or channel cues for bank, ride and other sensitive alerts from sanitized fixtures. Keep production capture disabled. |
 | Done | M1 dismissal evidence contract | Separate correlated, unmatched and other removals. A listener reason carries no actor identity. Production counters and digest eligibility remain open. |
 | Done | M1 calendar slot normalization | Resolve skipped and repeated minutes, coalesce aliases, and suppress an occurrence with a terminal alias. The planner is pure Kotlin and unwired. |
-| Ready | M1 calendar cutoff across clock rollback | Establish the schedule revision at the nominal cutoff and conservatively skip when the ordering cannot be established. |
+| Done | M1 pure cutoff revision policy | Select the revision effective at the cutoff inside a trusted clock epoch. Skip uncertain cutoffs after rollback. |
+| Ready | M1 durable clock checkpoint design | Record clock discontinuities, the trusted cutoff boundary, and the carried-forward revision baseline. No digest dispatch until integrated. |
 | Ready after adapter contract | M2 setup and local inbox foundation | Build grant/recovery UX, Room storage and manual browsing with synthetic fixtures. Connect production removal only after M0 and M1 capture gates. |
 | Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
 
