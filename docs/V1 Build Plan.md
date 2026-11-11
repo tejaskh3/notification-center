@@ -43,9 +43,15 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Done | M1 clock checkpoint transitions | Compare elapsed and wall time, start a new epoch on discontinuity, and retain the trusted cutoff boundary. |
 | Done | M1 persist the clock checkpoint and Focus baseline | Room commits the reading, epoch, and carried-forward revision together. Samsung instrumentation verified database reopen and transaction rollback. Android clock sampling and worker integration remain separate. |
 | Done | M2 Room inbox foundation | Persist each scoped generation once and preserve read, handled, history and retention state. Verified on Samsung including the schema migration. |
-| Ready | M2 manual inbox UI and search | Connect grant/recovery and manual browsing to Room. Keep production removal gated. |
+| Done | M2 manual inbox UI and search | API 36 emulator verified onboarding, scoped Room search, read/clear and restart. Samsung storage tests verified FTS migration and retention. |
+| Done | M2 per-app rules, Pause and source handoff | API 36 emulator verified profile-scoped rules and restart. Samsung verified Pause through force-stop and early resume, and accepted source launch before recording history. |
+| Ready | M2 production observation and holding | Source/profile observation fixtures run on Samsung. Production listener still reports access and connection only. Holding needs the M0 physical evidence and generation safety contract. |
 | Done | M3 atomic digest ledger | Resolve each nominal alias once and claim each item at most once. Samsung tests covered concurrent claims, failure rollback, and migration. Posting remains unwired. |
-| Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
+| In progress | M3 Focus calendar and dispatch | The calendar, next-opening calculator, revision store, and ledger are merged. Samsung verified revision edits at exact cutoffs. The Focus editor and dispatch integration are separate. |
+| In progress | M4 source rules | Commerce and verified-chat policies have JVM fixtures. Sanitized real-source parsing, scoped settings and physical-app evidence remain open. |
+| In progress | M5 usage and weekly share | Samsung verified atomic hourly usage storage and migrations, weekly rendering and restricted URI handoff. Collection runs on app resume when access is granted. Insights, scheduling and weekly preview integration remain open. |
+| In progress | M6 data controls and privacy | Aggregate-only JSON and backup exclusions are merged. Destination picker, optional content preview, delete/reset, and real transfer validation remain open. |
+| In progress | M7 release validation | The locally signed optimized build was 2,202,753 bytes, declared no Internet permission and passed Samsung manual inbox and Pause smoke. Store signing, device matrix, budget measurements and pilot remain open. |
 
 ## Sources and decisions
 
