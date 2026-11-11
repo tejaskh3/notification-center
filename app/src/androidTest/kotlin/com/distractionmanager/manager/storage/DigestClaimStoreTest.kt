@@ -42,6 +42,10 @@ class DigestClaimStoreTest {
     fun claimConsumesEachAliasAndEachItemOnce() =
         runBlocking {
             val id = save(1)
+            val candidate = claims.candidates(slot, nominal, 30).getValue(id)
+            assertEquals(FocusSource("com.example.synthetic", 0), candidate.source)
+            assertEquals(nominal.minusSeconds(1), candidate.item.savedAt)
+            assertEquals(nominal.minusSeconds(1).plus(30, ChronoUnit.DAYS), candidate.item.expiresAt)
             val result = claims.claim(slot, setOf(id), nominal, 30)
             assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)
             assertEquals(
@@ -51,6 +55,7 @@ class DigestClaimStoreTest {
 
             val laterTime = nominal.plusSeconds(60)
             val later = DigestOccurrence(laterTime, setOf(first.copy(minuteOfDay = first.minuteOfDay + 1)))
+            assertTrue(claims.candidates(later, laterTime, 30).isEmpty())
             assertEquals(DigestClaimResult.Empty, claims.claim(later, setOf(id), laterTime, 30))
             assertEquals(DigestClaimResult.AlreadyResolved, claims.claim(later, setOf(id), laterTime, 30))
         }
@@ -82,6 +87,7 @@ class DigestClaimStoreTest {
             inbox.markHandled(handled, nominal)
             inbox.clear(cleared)
 
+            assertEquals(setOf(eligible), claims.candidates(slot, nominal, 7).keys)
             val result = claims.claim(slot, setOf(eligible, read, handled, expired, exactCutoff, cleared), nominal, 7)
 
             assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)
@@ -92,6 +98,7 @@ class DigestClaimStoreTest {
         runBlocking {
             val confirmed = save(1)
             val unconfirmed = save(2, confirmed = false)
+            assertEquals(setOf(confirmed), claims.candidates(slot, nominal, 30).keys)
             val result = claims.claim(slot, setOf(confirmed, unconfirmed), nominal, 30)
             assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)
             database.fixtureQuery("SELECT inboxId FROM digest_item_claim") { rows ->
@@ -109,6 +116,7 @@ class DigestClaimStoreTest {
             val unknown = save(4, holdKind = "UNKNOWN")
             val mismatched = save(5, disposition = "MUTE")
 
+            assertEquals(setOf(ordinary), claims.candidates(slot, nominal, 30).keys)
             val result = claims.claim(slot, setOf(ordinary, focus, legacy, unknown, mismatched), nominal, 30)
 
             assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)

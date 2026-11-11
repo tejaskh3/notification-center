@@ -64,6 +64,21 @@ internal data class ConfirmedInboxRemoval(
     @PrimaryKey val inboxId: Long,
 )
 
+internal data class DigestCandidateRecord(
+    val id: Long,
+    val sourcePackage: String,
+    val profileId: Int,
+    val savedAtMillis: Long,
+)
+
+private const val CLAIMABLE_INBOX_ROWS = """
+    savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
+    AND digestHoldKind = 'ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH'
+    AND readAtMillis IS NULL AND handledAtMillis IS NULL
+    AND EXISTS (SELECT 1 FROM confirmed_inbox_removal WHERE inboxId = inbox_entry.id)
+    AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)
+"""
+
 @Dao
 internal interface DigestClaimDao {
     // Foreign keys also clear the associated slot aliases and item claims.
@@ -82,18 +97,13 @@ internal interface DigestClaimDao {
         minute: Int,
     ): Boolean
 
-    @Query(
-        """
-        SELECT id FROM inbox_entry
-        WHERE id IN (:candidateIds)
-        AND savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
-        AND digestHoldKind = 'ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH'
-        AND readAtMillis IS NULL AND handledAtMillis IS NULL
-        AND EXISTS (SELECT 1 FROM confirmed_inbox_removal WHERE inboxId = inbox_entry.id)
-        AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)
-        ORDER BY id
-        """,
-    )
+    @Query("SELECT id, sourcePackage, profileId, savedAtMillis FROM inbox_entry WHERE $CLAIMABLE_INBOX_ROWS ORDER BY id")
+    suspend fun unclaimedUnreadCandidates(
+        nominalCutoff: Long,
+        retentionCutoff: Long,
+    ): List<DigestCandidateRecord>
+
+    @Query("SELECT id FROM inbox_entry WHERE id IN (:candidateIds) AND $CLAIMABLE_INBOX_ROWS ORDER BY id")
     suspend fun unclaimedUnreadIds(
         candidateIds: List<Long>,
         nominalCutoff: Long,

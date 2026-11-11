@@ -14,6 +14,7 @@ import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.storage.DigestClaimResult
 import com.distractionmanager.manager.storage.DigestFocusGates
 import com.distractionmanager.manager.storage.FocusSource
+import com.distractionmanager.manager.storage.ScopedDigestCandidate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -68,9 +69,10 @@ class DigestDispatchCoordinatorTest {
                 })
 
             val result =
-                coordinator.reconcile({ state }) { due, observedAt ->
+                coordinator.reconcile({ state }) { due, observedAt, retentionDays ->
                     assertEquals(nominalAt, due.nominalAt)
                     assertEquals(state.now, observedAt)
+                    assertEquals(state.retentionDays, retentionDays)
                     mapOf(
                         1L to candidate,
                         2L to
@@ -106,7 +108,7 @@ class DigestDispatchCoordinatorTest {
                     })
                 val backlog = mapOf(1L to ScopedDigestCandidate(source, candidate.copy(expiresAt = nominalAt.plusSeconds(7200))))
                 val blocked =
-                    coordinator.reconcile({ state }) { _, _ ->
+                    coordinator.reconcile({ state }) { _, _, _ ->
                         assertFalse(initialDenial)
                         gate = denied
                         backlog
@@ -118,7 +120,7 @@ class DigestDispatchCoordinatorTest {
                 assertTrue(posted.isEmpty())
 
                 gate = DigestPostingGate.ALLOWED
-                val recovery = coordinator.reconcile({ state }) { _, _ -> error("A skipped slot must not be replayed") }
+                val recovery = coordinator.reconcile({ state }) { _, _, _ -> error("A skipped slot must not be replayed") }
                 assertEquals(DigestDispatchOutcome.NoDueSlot, recovery.outcome)
                 assertTrue(posted.isEmpty())
 
@@ -126,7 +128,7 @@ class DigestDispatchCoordinatorTest {
                     state.copy(
                         clockReading = state.clockReading.copy(wallTime = nominalAt.plusSeconds(3600), elapsedRealtimeMillis = 3_601_000),
                     )
-                val later = coordinator.reconcile({ next }) { _, _ -> backlog }
+                val later = coordinator.reconcile({ next }) { _, _, _ -> backlog }
                 assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), later.outcome)
                 assertEquals(listOf(DigestClaimResult.Ready(3L, 1)), posted)
                 assertEquals(setOf(1L), ledger.claimedItems.last())
@@ -146,7 +148,7 @@ class DigestDispatchCoordinatorTest {
                     throw IOException("Synthetic interruption after claim")
                 })
 
-            suspend fun dispatch() = coordinator.reconcile({ state }) { _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) }
+            suspend fun dispatch() = coordinator.reconcile({ state }) { _, _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) }
 
             val before = runCatching { dispatch() }
             assertTrue(before.exceptionOrNull() is IOException)
@@ -183,11 +185,11 @@ class DigestDispatchCoordinatorTest {
                     operations.add("post")
                     DigestPostResult.Requested
                 })
-            val first = async { coordinator.reconcile({ state }) { _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) } }
+            val first = async { coordinator.reconcile({ state }) { _, _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) } }
             claimEntered.await()
             val duplicate =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    coordinator.reconcile({ state.takeIf { active } }) { _, _ -> error("Duplicate dispatch read candidates") }
+                    coordinator.reconcile({ state.takeIf { active } }) { _, _, _ -> error("Duplicate dispatch read candidates") }
                 }
             val reset =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -206,7 +208,7 @@ class DigestDispatchCoordinatorTest {
             assertEquals(listOf("post", "reset"), operations)
             assertEquals(
                 DigestDispatchOutcome.Inactive,
-                coordinator.reconcile({ state.takeIf { active } }) { _, _ -> error("Stale wakeup read candidates") }.outcome,
+                coordinator.reconcile({ state.takeIf { active } }) { _, _, _ -> error("Stale wakeup read candidates") }.outcome,
             )
         }
 

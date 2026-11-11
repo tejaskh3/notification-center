@@ -1,9 +1,20 @@
 package com.distractionmanager.manager.storage
 
+import com.distractionmanager.domain.digest.DigestDismissalEvidence
+import com.distractionmanager.domain.digest.DigestFocusGate
+import com.distractionmanager.domain.digest.DigestHoldKind
+import com.distractionmanager.domain.digest.DigestInboxState
+import com.distractionmanager.domain.digest.DigestItemCandidate
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+internal data class ScopedDigestCandidate(
+    val source: FocusSource,
+    val item: DigestItemCandidate,
+)
 
 internal sealed interface DigestClaimResult {
     data object AlreadyResolved : DigestClaimResult
@@ -30,6 +41,31 @@ internal class DigestClaimStore(
             DigestSlotAlias(LocalDate.parse(it.localDate), it.minuteOfDay)
         }
     }
+
+    suspend fun candidates(
+        occurrence: DigestOccurrence,
+        dispatchAt: Instant,
+        retentionDays: Int,
+    ): Map<Long, ScopedDigestCandidate> =
+        dao
+            .unclaimedUnreadCandidates(occurrence.nominalAt.toEpochMilli(), inboxRetentionCutoff(dispatchAt, retentionDays))
+            .associate { row ->
+                val saved = Instant.ofEpochMilli(row.savedAtMillis)
+                row.id to
+                    ScopedDigestCandidate(
+                        FocusSource(row.sourcePackage, row.profileId),
+                        DigestItemCandidate(
+                            savedAt = saved,
+                            expiresAt = saved.plus(retentionDays.toLong(), ChronoUnit.DAYS),
+                            inboxState = DigestInboxState.ACTIVE_UNREAD,
+                            alreadyClaimed = false,
+                            holdKind = DigestHoldKind.ORDINARY_BATCH,
+                            focusAtCutoff = DigestFocusGate.UNKNOWN,
+                            focusAtDispatch = DigestFocusGate.UNKNOWN,
+                            dismissal = DigestDismissalEvidence.ConfirmedAppRemoval,
+                        ),
+                    )
+            }
 
     /**
      * Resolves one occurrence in the ledger. The caller must supply policy-eligible IDs after

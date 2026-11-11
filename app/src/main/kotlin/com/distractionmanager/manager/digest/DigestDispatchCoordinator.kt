@@ -3,7 +3,6 @@ package com.distractionmanager.manager.digest
 import com.distractionmanager.domain.digest.DigestClockEpoch
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestEligibilityPolicy
-import com.distractionmanager.domain.digest.DigestItemCandidate
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestRemovalPolicy
 import com.distractionmanager.domain.digest.DigestSlotAlias
@@ -16,6 +15,7 @@ import com.distractionmanager.manager.storage.DigestClaimStore
 import com.distractionmanager.manager.storage.DigestFocusGates
 import com.distractionmanager.manager.storage.FocusScheduleStore
 import com.distractionmanager.manager.storage.FocusSource
+import com.distractionmanager.manager.storage.ScopedDigestCandidate
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -33,11 +33,6 @@ internal data class DigestDispatchState(
 ) {
     val now: Instant get() = clockReading.wallTime
 }
-
-internal data class ScopedDigestCandidate(
-    val source: FocusSource,
-    val item: DigestItemCandidate,
-)
 
 internal sealed interface DigestDispatchOutcome {
     data object Inactive : DigestDispatchOutcome
@@ -96,7 +91,7 @@ internal class DigestDispatchCoordinator(
      */
     suspend fun reconcile(
         readState: suspend () -> DigestDispatchState?,
-        readCandidates: suspend (DigestOccurrence, Instant) -> Map<Long, ScopedDigestCandidate>,
+        readCandidates: suspend (DigestOccurrence, Instant, Int) -> Map<Long, ScopedDigestCandidate>,
     ): DigestDispatchResult =
         mutationMutex.withLock {
             val state = readState() ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.Inactive, null)
@@ -124,7 +119,7 @@ internal class DigestDispatchCoordinator(
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(initialGate), plan.nextFuture)
             }
             val due = plan.due ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.NoDueSlot, plan.nextFuture)
-            val candidates = readCandidates(due, state.now)
+            val candidates = readCandidates(due, state.now, state.retentionDays)
             val gates = if (candidates.isEmpty()) emptyMap() else focusGates(candidates.values.map { it.source }.toSet(), state, due)
             val eligibleIds =
                 candidates
