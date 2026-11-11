@@ -239,6 +239,12 @@ adb shell am instrument -w -r -e measureInboxStorage true \
   com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+**Search storage alternatives.** Narrowing FTS4 update triggers to indexed columns reduced the API 36 fixture's checkpointed size from 156.3 MB to 155.5 MB, and the sampled peak rose to 184.0 MB. The app keeps the existing triggers.
+
+A host SQLite 3.51 comparison used the same 90,000 previews and matched the fixture's 88,704,211 UTF-8 input bytes. FTS4 reached 159,481,696 peak bytes. FTS5 with a contentless-delete index, row-level detail, and compressed previews reached 83,105,360 peak bytes and 77,365,248 checkpointed bytes. Both passed scoped prefix lookup, byte-for-byte preview recovery, deletion, rollback, and integrity checks. The FTS5 prototype indexes the original text and avoids storing a separate plaintext token list. [SQLite FTS5 contentless-delete and detail options](https://www.sqlite.org/fts5.html)
+
+The Android 9 and 16 platform SQLite shells both rejected FTS5 as unavailable. AndroidX SQLite Bundled 2.6.2 has 4,944,844 bytes of native libraries across four Android ABIs before APK packaging. The host result supports testing a bundled driver. Device execution, migration and deletion semantics, final APK size, total app footprint and search performance still require verification. [AndroidX SQLite release notes](https://developer.android.com/jetpack/androidx/releases/sqlite#2.6.2)
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
