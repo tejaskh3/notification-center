@@ -123,6 +123,8 @@ done
     exit 1
 }
 
+python3 "$(dirname "${BASH_SOURCE[0]}")/verify_elf_alignment.py" "$apk"
+
 bytes=$(wc -c < "$apk")
 bytes=${bytes//[[:space:]]/}
 if (( bytes >= 10000000 )); then
@@ -130,4 +132,4 @@ if (( bytes >= 10000000 )); then
     exit 1
 fi
 
-echo "Release APK passed permission, debug component, backup rules, 16 KB ZIP alignment, and size checks ($bytes bytes)"
+echo "Release APK passed permission, debug component, backup rules, 16 KB ZIP and ELF alignment, and size checks ($bytes bytes)"
