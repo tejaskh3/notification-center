@@ -44,6 +44,7 @@ class InsightsRetryTest {
                         store = usage,
                         notificationCounts = counts,
                         notificationRefreshRevision = 0,
+                        notificationCoverageInterrupted = false,
                         prepareWeeklyShare = { null },
                         displayStore = display,
                         saveHidden = { _, _ -> false },

@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             val inboxState = rememberSaveableStateHolder()
             val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
             val notificationCounts by managerApplication.setupStore.notificationCounts.collectAsStateWithLifecycle()
+            val notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected)
             LaunchedEffect(connected) { refreshNotificationGrant() }
             val resetStatus by managerApplication.resetStatus.collectAsStateWithLifecycle()
             LaunchedEffect(resetStatus) {
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         store = managerApplication.usageStore,
                         notificationCounts = managerApplication.notificationCountStore,
                         notificationRefreshRevision = resumeRevision,
+                        notificationCoverageInterrupted = notificationCoverageInterrupted,
                         prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
                         displayStore = managerApplication.insightsDisplay,
                         saveHidden = { packageName, hidden -> managerApplication.setInsightsAppHidden(generation, packageName, hidden) },
@@ -184,7 +186,7 @@ class MainActivity : ComponentActivity() {
                                     managerApplication.appRules.addCommerceTransaction(source, text)
                                 } ?: false
                             },
-                            notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected),
+                            notificationCoverageInterrupted = notificationCoverageInterrupted,
                             focusPreview =
                                 currentInboxFocusPreview(
                                     managerApplication.focusSchedules,
