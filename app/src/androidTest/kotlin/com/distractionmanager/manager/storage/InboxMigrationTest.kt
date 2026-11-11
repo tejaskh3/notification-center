@@ -35,4 +35,30 @@ class InboxMigrationTest {
             }
         }
     }
+
+    @Test
+    fun addsTheLedgerWithoutDiscardingTheInbox() {
+        val databaseName = "digest-ledger-migration-test.db"
+        instrumentation.targetContext.deleteDatabase(databaseName)
+        helper.createDatabase(databaseName, 2).use { database ->
+            database.execSQL(
+                """
+                INSERT INTO inbox_entry
+                    (sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis, title, reason, ordinaryDisposition)
+                VALUES ('com.example.synthetic', 0, 'test', 1, 1000, 1000, 'Synthetic alert', 'APP_MODE', 'BATCH')
+                """.trimIndent(),
+            )
+        }
+
+        helper.runMigrationsAndValidate(databaseName, 3, true).use { database ->
+            database.query("SELECT title FROM inbox_entry").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Synthetic alert", cursor.getString(0))
+            }
+            database.query("SELECT COUNT(*) FROM digest_attempt").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
 }

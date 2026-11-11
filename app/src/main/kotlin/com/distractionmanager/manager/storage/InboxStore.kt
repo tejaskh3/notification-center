@@ -17,17 +17,17 @@ internal class InboxStore(
     suspend fun active(
         now: Instant,
         retentionDays: Int = DEFAULT_RETENTION_DAYS,
-    ) = dao.active(cutoff(now, retentionDays))
+    ) = dao.active(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun history(
         now: Instant,
         retentionDays: Int = DEFAULT_RETENTION_DAYS,
-    ) = dao.history(cutoff(now, retentionDays))
+    ) = dao.history(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun unreadCount(
         now: Instant,
         retentionDays: Int = DEFAULT_RETENTION_DAYS,
-    ) = dao.unreadCount(cutoff(now, retentionDays))
+    ) = dao.unreadCount(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun markRead(
         id: Long,
@@ -44,17 +44,17 @@ internal class InboxStore(
     suspend fun prune(
         now: Instant,
         retentionDays: Int = DEFAULT_RETENTION_DAYS,
-    ) = dao.prune(cutoff(now, retentionDays))
-
-    private fun cutoff(
-        now: Instant,
-        retentionDays: Int,
-    ): Long {
-        require(retentionDays in 7..90) { "Inbox retention must be between 7 and 90 days" }
-        return now.minus(retentionDays.toLong(), ChronoUnit.DAYS).toEpochMilli()
-    }
+    ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
     private companion object {
         const val DEFAULT_RETENTION_DAYS = 30
     }
+}
+
+internal fun inboxRetentionCutoff(
+    now: Instant,
+    retentionDays: Int,
+): Long {
+    require(retentionDays in 7..90) { "Inbox retention must be between 7 and 90 days" }
+    return now.minus(retentionDays.toLong(), ChronoUnit.DAYS).toEpochMilli()
 }

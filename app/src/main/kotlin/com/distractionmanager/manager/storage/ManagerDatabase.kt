@@ -8,14 +8,23 @@ import androidx.room.RoomDatabase
 import java.io.File
 
 @Database(
-    entities = [DigestClockRecord::class, FocusRevisionRecord::class, InboxEntry::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [
+        DigestClockRecord::class,
+        FocusRevisionRecord::class,
+        InboxEntry::class,
+        DigestAttemptRecord::class,
+        DigestAliasClaim::class,
+        DigestItemClaim::class,
+    ],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun digestClockDao(): DigestClockDao
 
     abstract fun inboxDao(): InboxDao
+
+    abstract fun digestClaimDao(): DigestClaimDao
 
     companion object {
         fun open(context: Context): ManagerDatabase {

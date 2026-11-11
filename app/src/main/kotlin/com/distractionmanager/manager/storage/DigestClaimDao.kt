@@ -1,0 +1,94 @@
+package com.distractionmanager.manager.storage
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+
+@Entity(tableName = "digest_attempt")
+internal data class DigestAttemptRecord(
+    val nominalAtMillis: Long,
+    val claimedAtMillis: Long,
+    val itemCount: Int,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+)
+
+@Entity(
+    tableName = "digest_alias_claim",
+    primaryKeys = ["localDate", "minuteOfDay"],
+    foreignKeys = [
+        ForeignKey(
+            entity = DigestAttemptRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["attemptId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("attemptId")],
+)
+internal data class DigestAliasClaim(
+    val localDate: String,
+    val minuteOfDay: Int,
+    val attemptId: Long,
+)
+
+@Entity(
+    tableName = "digest_item_claim",
+    foreignKeys = [
+        ForeignKey(
+            entity = DigestAttemptRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["attemptId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(entity = InboxEntry::class, parentColumns = ["id"], childColumns = ["inboxId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("attemptId")],
+)
+internal data class DigestItemClaim(
+    @PrimaryKey val inboxId: Long,
+    val attemptId: Long,
+)
+
+@Dao
+internal interface DigestClaimDao {
+    @Query("SELECT * FROM digest_alias_claim WHERE localDate BETWEEN :start AND :endInclusive")
+    suspend fun terminalAliases(
+        start: String,
+        endInclusive: String,
+    ): List<DigestAliasClaim>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM digest_alias_claim WHERE localDate = :date AND minuteOfDay = :minute)")
+    suspend fun hasAlias(
+        date: String,
+        minute: Int,
+    ): Boolean
+
+    @Query(
+        """
+        SELECT id FROM inbox_entry
+        WHERE id IN (:candidateIds)
+        AND savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
+        AND readAtMillis IS NULL AND handledAtMillis IS NULL
+        AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)
+        ORDER BY id
+        """,
+    )
+    suspend fun unclaimedUnreadIds(
+        candidateIds: List<Long>,
+        nominalCutoff: Long,
+        retentionCutoff: Long,
+    ): List<Long>
+
+    @Insert
+    suspend fun insertAttempt(attempt: DigestAttemptRecord): Long
+
+    @Insert
+    suspend fun insertAliases(aliases: List<DigestAliasClaim>)
+
+    @Insert
+    suspend fun insertItems(items: List<DigestItemClaim>)
+}
