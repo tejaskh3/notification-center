@@ -25,10 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.distractionmanager.manager.R
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -36,7 +34,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-internal fun PauseControls(store: PauseStore) {
+internal fun PauseControls(
+    store: PauseStore,
+    updatePause: suspend (PausePeriod?) -> Boolean,
+) {
     val scope = rememberCoroutineScope()
     var deadline by remember(store) { mutableStateOf(store.activeUntil(Instant.now())) }
     var saving by remember { mutableStateOf(false) }
@@ -58,13 +59,12 @@ internal fun PauseControls(store: PauseStore) {
         }
     }
 
-    fun save(update: (Long) -> Boolean) {
+    fun save(period: PausePeriod?) {
         if (saving) return
-        val generation = store.generation
         saving = true
         scope.launch {
             try {
-                saveFailed = !withContext(Dispatchers.IO) { update(generation) }
+                saveFailed = !updatePause(period)
                 deadline = store.activeUntil(Instant.now())
             } finally {
                 saving = false
@@ -93,7 +93,7 @@ internal fun PauseControls(store: PauseStore) {
                             PausePeriod.UNTIL_TOMORROW -> R.string.pause_until_tomorrow
                         }
                     TextButton(
-                        onClick = { save { store.activate(period, Instant.now(), ZoneId.systemDefault(), it) } },
+                        onClick = { save(period) },
                         enabled = !saving,
                     ) {
                         Text(stringResource(label))
@@ -109,7 +109,7 @@ internal fun PauseControls(store: PauseStore) {
                     stringResource(R.string.pause_ends_at, formatted),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                TextButton(onClick = { save { store.resume(Instant.now(), it) } }, enabled = !saving) {
+                TextButton(onClick = { save(null) }, enabled = !saving) {
                     Text(stringResource(R.string.pause_resume))
                 }
             }

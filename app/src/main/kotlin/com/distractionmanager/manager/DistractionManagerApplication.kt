@@ -15,6 +15,7 @@ import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.settings.DigestScheduleStore
 import com.distractionmanager.manager.settings.InboxRetention
 import com.distractionmanager.manager.settings.LocalResetStatus
+import com.distractionmanager.manager.settings.PausePeriod
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.setup.SetupStore
 import com.distractionmanager.manager.share.clearWeeklyShareCache
@@ -40,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 class DistractionManagerApplication : Application() {
     internal val database by lazy { ManagerDatabase.open(this) }
@@ -96,6 +98,18 @@ class DistractionManagerApplication : Application() {
             focusSchedules.save(reading, schedules)
             true
         } ?: false
+
+    /** A null period resumes delivery early. Pause changes share the digest policy write lock. */
+    internal suspend fun updatePause(
+        expectedGeneration: Long,
+        period: PausePeriod?,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) {
+                val now = Instant.now()
+                if (period == null) pauseStore.resume(now) else pauseStore.activate(period, now, ZoneId.systemDefault())
+            } == true
+        }
 
     internal suspend fun maintainLocalData(
         expectedGeneration: Long,
