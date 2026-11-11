@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
+import android.widget.RemoteViews
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.SafetyDecision
 import com.distractionmanager.domain.capture.SafetyEvidence
@@ -117,6 +118,24 @@ class AndroidSafetyEvidenceTest {
         val alert = builder().setSubText(ROUTINE).build()
 
         assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert, SourceSafetyContext.POSSIBLE_SAFETY_ALERT))
+    }
+
+    @Test
+    fun opaqueNotificationLayoutsStayVisibleDespiteRoutineFallbackText() {
+        val layout =
+            RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
+                setTextViewText(android.R.id.text1, VERIFICATION)
+            }
+        val alerts =
+            listOf(
+                builder().setContentText(ROUTINE).setCustomContentView(layout).build(),
+                builder().setContentText(ROUTINE).setCustomBigContentView(layout).build(),
+                builder().setContentText(ROUTINE).setCustomHeadsUpContentView(layout).build(),
+            )
+
+        for (alert in alerts) {
+            assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert))
+        }
     }
 
     @Test
