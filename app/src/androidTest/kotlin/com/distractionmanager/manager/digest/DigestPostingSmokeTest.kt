@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.SQLException
 import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
@@ -27,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.time.Duration
@@ -36,7 +38,7 @@ import java.util.UUID
 
 class DigestPostingSmokeTest {
     @Test
-    fun confirmedBatchPostsOnceAndDismissedSummaryDoesNotReplay() =
+    fun rolledBackClaimRetriesOnceAndDismissedSummaryDoesNotReplay() =
         runBlocking {
             assumeTrue(
                 "Run only on a synthetic test device",
@@ -92,6 +94,23 @@ class DigestPostingSmokeTest {
                 val state = DigestDispatchStateReader(digestSchedule, pause, clock)
                 val ledger = DigestClaimStore(database)
                 val coordinator = DigestDispatchCoordinator(Mutex(), ledger, publisher, schedules)
+                database.fixtureExec(
+                    """
+                    CREATE TRIGGER reject_digest_item BEFORE INSERT ON digest_item_claim
+                    BEGIN SELECT RAISE(ABORT, 'synthetic claim failure'); END
+                    """.trimIndent(),
+                )
+                val dispatchDate = nominal.atOffset(ZoneOffset.UTC).toLocalDate()
+                try {
+                    coordinator.reconcile({ state.read(dispatch, ZoneOffset.UTC, 30) }, ledger::candidates)
+                    fail("Expected the digest claim to fail before commit")
+                } catch (_: SQLException) {
+                    assertTrue(ledger.terminalAliases(dispatchDate, dispatchDate).isEmpty())
+                    assertTrue(manager.activeNotifications.none { it.notification.channelId == DIGEST_CHANNEL_ID })
+                    assertEquals(1, inbox.unreadCount(dispatch.wallTime))
+                } finally {
+                    database.fixtureExec("DROP TRIGGER reject_digest_item")
+                }
                 val result = coordinator.reconcile({ state.read(dispatch, ZoneOffset.UTC, 30) }, ledger::candidates)
                 assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
                 val summary =
