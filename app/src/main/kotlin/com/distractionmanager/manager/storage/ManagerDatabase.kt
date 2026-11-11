@@ -18,12 +18,18 @@ import java.io.File
         DigestAttemptRecord::class,
         DigestAliasClaim::class,
         DigestItemClaim::class,
+        UsageWindowRecord::class,
+        UsageHourCoverageRecord::class,
+        UsageAppHourRecord::class,
+        UsageCheckpointRecord::class,
+        UsageCheckpointActivityRecord::class,
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = RebuildInboxSearch::class),
+        AutoMigration(from = 4, to = 5),
     ],
 )
 internal abstract class ManagerDatabase : RoomDatabase() {
@@ -32,6 +38,8 @@ internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao
 
     abstract fun digestClaimDao(): DigestClaimDao
+
+    abstract fun usageDao(): UsageDao
 
     companion object {
         fun open(context: Context): ManagerDatabase {
