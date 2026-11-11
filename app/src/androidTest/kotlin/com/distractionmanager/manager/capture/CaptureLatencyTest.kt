@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.Person
 import android.content.Context
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.CaptureDecision
 import com.distractionmanager.domain.capture.CaptureDisposition
@@ -14,6 +16,7 @@ import com.distractionmanager.domain.capture.CommerceFilterRule
 import com.distractionmanager.domain.capture.CommerceSource
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.DeliveryModeRule
+import com.distractionmanager.domain.capture.NotificationSafetyInput
 import com.distractionmanager.domain.capture.SourceSafetyContext
 import com.distractionmanager.domain.capture.evaluateCapturePolicy
 import com.distractionmanager.domain.capture.matchCommerceText
@@ -49,16 +52,39 @@ class CaptureLatencyTest {
             evaluate(promo, commerceBody = promoText)
         }
         measure("bundled_otp", CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT) { evaluate(chat) }
+
+        @Suppress("DEPRECATION") // The public constructor supplies a synthetic listener fixture.
+        val postedChat =
+            StatusBarNotification(
+                context.packageName,
+                context.packageName,
+                1,
+                null,
+                Process.myUid(),
+                Process.myPid(),
+                0,
+                chat,
+                Process.myUserHandle(),
+                0,
+            )
+        measure("current_profile_bundled_otp", CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT) {
+            evaluate(readCurrentProfileSafetyEvidence(context, postedChat))
+        }
     }
 
     private fun evaluate(
         alert: Notification,
         sourceContext: SourceSafetyContext = SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL,
         commerceBody: String? = null,
+    ): CaptureDecision.Apply = evaluate(readAndroidSafetyEvidence(context, alert, sourceContext), commerceBody)
+
+    private fun evaluate(
+        safety: NotificationSafetyInput,
+        commerceBody: String? = null,
     ): CaptureDecision.Apply =
         evaluateCapturePolicy(
             CapturePolicyInput(
-                safety = readAndroidSafetyEvidence(context, alert, sourceContext),
+                safety = safety,
                 enabledCommerce = commerceBody?.let { matchCommerceText(source, commerceFilter, null, it) },
                 appRule = batchRule,
             ),
