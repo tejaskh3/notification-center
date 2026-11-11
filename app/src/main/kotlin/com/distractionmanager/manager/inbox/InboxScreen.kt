@@ -90,6 +90,7 @@ internal fun InboxRoute(
     openInsights: () -> Unit,
     focusPreview: InboxFocusPreview? = null,
     notificationCoverageInterrupted: Boolean = false,
+    alwaysAllowApp: ((AppSource) -> Unit)? = null,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -99,6 +100,7 @@ internal fun InboxRoute(
     var editError by remember { mutableStateOf<Int?>(null) }
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingAppClear by remember { mutableStateOf<InboxAppClearTarget?>(null) }
+    var pendingAlwaysAllow by remember { mutableStateOf<AppSource?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
     LaunchedEffect(store, reload, resumeRevision) {
@@ -175,6 +177,7 @@ internal fun InboxRoute(
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
         requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
+        requestAlwaysAllow = if (alwaysAllowApp != null) ({ pendingAlwaysAllow = it }) else null,
     )
 
     pendingClear?.let { id ->
@@ -192,6 +195,29 @@ internal fun InboxRoute(
             },
             dismissButton = {
                 TextButton(onClick = { pendingClear = null }) {
+                    Text(stringResource(R.string.inbox_cancel))
+                }
+            },
+        )
+    }
+
+    pendingAlwaysAllow?.let { source ->
+        AlertDialog(
+            onDismissRequest = { pendingAlwaysAllow = null },
+            title = { Text(stringResource(R.string.inbox_always_allow_title)) },
+            text = {
+                Text(stringResource(R.string.inbox_always_allow_description, source.packageName, source.profileId))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingAlwaysAllow = null
+                    alwaysAllowApp?.invoke(source)
+                }) {
+                    Text(stringResource(R.string.app_rules_always_allow))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingAlwaysAllow = null }) {
                     Text(stringResource(R.string.inbox_cancel))
                 }
             },
@@ -254,6 +280,7 @@ private fun InboxContent(
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
     requestClearApp: (AppSource) -> Unit,
+    requestAlwaysAllow: ((AppSource) -> Unit)?,
 ) {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
@@ -380,6 +407,10 @@ private fun InboxContent(
                                     open = if (section == InboxSection.ACTIVE) ({ openItem(entry.id) }) else null,
                                     markRead = { markRead(entry.id) },
                                     clear = { requestClear(entry.id) },
+                                    alwaysAllow =
+                                        requestAlwaysAllow?.takeIf { section == InboxSection.ACTIVE }?.let { request ->
+                                            { request(AppSource(entry.sourcePackage, entry.profileId)) }
+                                        },
                                 )
                             }
                         }
@@ -435,6 +466,7 @@ private fun InboxItem(
     open: (() -> Unit)?,
     markRead: () -> Unit,
     clear: () -> Unit,
+    alwaysAllow: (() -> Unit)?,
 ) {
     val card = Modifier.fillMaxWidth()
     val modifier =
@@ -463,6 +495,11 @@ private fun InboxItem(
                 }
                 TextButton(onClick = clear, enabled = actionsEnabled) {
                     Text(stringResource(R.string.inbox_clear))
+                }
+            }
+            if (alwaysAllow != null) {
+                TextButton(onClick = alwaysAllow, enabled = actionsEnabled) {
+                    Text(stringResource(R.string.inbox_always_allow_app))
                 }
             }
         }

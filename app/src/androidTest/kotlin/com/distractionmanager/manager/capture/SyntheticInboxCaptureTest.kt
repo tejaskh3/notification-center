@@ -13,6 +13,7 @@ import com.distractionmanager.manager.SyntheticTrial
 import com.distractionmanager.manager.captureTrial
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.inbox.SourceHandoffResult
+import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
@@ -61,6 +62,7 @@ class SyntheticInboxCaptureTest {
         assertTrue(commitObserved)
 
         val store = InboxStore(database.inboxDao())
+        val allowedSources = mutableListOf<AppSource>()
         compose.setContent {
             ManagerTheme {
                 InboxRoute(
@@ -70,6 +72,7 @@ class SyntheticInboxCaptureTest {
                     openAppRules = {},
                     openSource = { SourceHandoffResult.UNAVAILABLE },
                     openInsights = {},
+                    alwaysAllowApp = { allowedSources.add(it) },
                 )
             }
         }
@@ -77,6 +80,13 @@ class SyntheticInboxCaptureTest {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("1 unread").assertIsDisplayed()
+        compose.onNodeWithText("Always allow app").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertTrue(allowedSources.isEmpty()) }
+        compose.onNodeWithText("Always allow app").performClick()
+        compose.onNodeWithText("Always Allow").performClick()
+        compose.runOnIdle { assertEquals(listOf(AppSource("com.distractionmanager.spikesource", 0)), allowedSources) }
         compose.onNodeWithText("1 unread").assertIsDisplayed()
         compose.onNodeWithText("Mark read").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {

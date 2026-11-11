@@ -35,6 +35,11 @@ internal class AppRuleStore(
         )
     }
 
+    fun alwaysAllow(source: AppSource) {
+        val current = get(source)
+        if (!current.alwaysAllow) save(source, current.copy(alwaysAllow = true))
+    }
+
     fun configuredSources(): Set<AppSource> =
         preferences.all.keys.mapNotNullTo(mutableSetOf()) { key ->
             val profileId = key.substringBefore(':').toIntOrNull() ?: return@mapNotNullTo null
