@@ -179,6 +179,14 @@ internal class UsageStore(
         }
     }
 
+    suspend fun observedPackages(
+        firstDate: LocalDate,
+        lastDateInclusive: LocalDate,
+    ): List<String> {
+        require(firstDate <= lastDateInclusive)
+        return dao.observedPackages(firstDate.toEpochDay(), lastDateInclusive.toEpochDay())
+    }
+
     private suspend fun insertWindow(
         window: UsageInterval,
         zone: ZoneId,

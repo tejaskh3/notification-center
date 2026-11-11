@@ -226,4 +226,15 @@ internal interface UsageDao {
         firstDay: Long,
         lastDay: Long,
     ): List<UsageAppHourTotal>
+
+    @Query(
+        """
+        SELECT DISTINCT packageName FROM usage_app_hour
+        WHERE epochDay >= :firstDay AND epochDay <= :lastDay
+        """,
+    )
+    suspend fun observedPackages(
+        firstDay: Long,
+        lastDay: Long,
+    ): List<String>
 }

@@ -46,4 +46,9 @@
         <item quantity="one">%d observed launch</item>
         <item quantity="other">%d observed launches</item>
     </plurals>
+    <string name="insights_display_title">Hide apps</string>
+    <string name="insights_display_description">Hidden apps are excluded from app foreground totals, trends, and the heatmap. Their saved usage stays on this device.</string>
+    <string name="insights_display_empty">Apps with recent usage will appear here.</string>
+    <string name="insights_display_load_failed">Couldn’t load apps.</string>
+    <string name="insights_display_save_failed">Couldn’t update app visibility. Try again.</string>
 </resources>

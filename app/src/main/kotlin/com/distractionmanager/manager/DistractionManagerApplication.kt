@@ -8,6 +8,7 @@ import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.inbox.SourceLauncher
+import com.distractionmanager.manager.insights.InsightsDisplayStore
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.settings.InboxRetention
@@ -42,6 +43,7 @@ class DistractionManagerApplication : Application() {
     internal val inboxRetention by lazy { InboxRetention(this) }
     internal val inboxStore by lazy { InboxStore(database.inboxDao(), inboxRetention::days) }
     internal val sourceLauncher = SourceLauncher()
+    internal val insightsDisplay by lazy { InsightsDisplayStore(this) }
     internal val usageStore by lazy { UsageStore(database) }
     internal val usageCollector by lazy { UsageCollector.create(this, usageStore) }
     internal val appRules by lazy { AppRuleStore(this) }
@@ -132,6 +134,15 @@ class DistractionManagerApplication : Application() {
         return chooser?.takeIf { generation == resetGeneration && writesAllowed() }
     }
 
+    internal suspend fun setInsightsAppHidden(
+        expectedGeneration: Long,
+        packageName: String,
+        hidden: Boolean,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) { insightsDisplay.setHidden(packageName, hidden) } ?: false
+        }
+
     internal fun writesAllowed(): Boolean = resetStatus.value == LocalResetStatus.IDLE && setupStore.isConfigured
 
     private suspend fun resetStores(): Boolean {
@@ -143,7 +154,7 @@ class DistractionManagerApplication : Application() {
             AndroidDigestPublisher(this@DistractionManagerApplication).cancelSummaries()
             val pauseCleared = pauseStore.clear()
             val rulesCleared = appRules.clear()
-            val insightsCleared = getSharedPreferences("insights_display", MODE_PRIVATE).edit().clear().commit()
+            val insightsCleared = insightsDisplay.clear()
             val retentionCleared = getSharedPreferences("inbox_retention", MODE_PRIVATE).edit().clear().commit()
             val shareCleared = clearWeeklyShareCache(this@DistractionManagerApplication)
             pauseCleared && rulesCleared && insightsCleared && retentionCleared && shareCleared && setupStore.finishReset()
