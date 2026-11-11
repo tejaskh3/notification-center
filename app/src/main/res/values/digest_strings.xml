@@ -1,0 +1,8 @@
+<resources>
+    <string name="digest_channel_name">Scheduled digests</string>
+    <string name="digest_summary_title">Notification digest</string>
+    <plurals name="digest_waiting_count">
+        <item quantity="one">%d notification waiting</item>
+        <item quantity="other">%d notifications waiting</item>
+    </plurals>
+</resources>

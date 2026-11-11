@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.distractionmanager.manager.digest.ACTION_OPEN_DIGEST_INBOX
 import com.distractionmanager.manager.focus.FocusScheduleScreen
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
         showingFocus = savedInstanceState?.getBoolean(SHOWING_FOCUS_KEY) ?: false
         showingRules = savedInstanceState?.getBoolean(SHOWING_RULES_KEY) ?: false
         showingInsights = savedInstanceState?.getBoolean(SHOWING_INSIGHTS_KEY) == true
+        if (savedInstanceState == null) openInboxFromDigest(intent)
         setContent {
             val inboxState = rememberSaveableStateHolder()
             ManagerTheme {
@@ -131,6 +133,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openInboxFromDigest(intent)
+    }
+
+    private fun openInboxFromDigest(intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_DIGEST_INBOX || !manualSelected) return
+        showingAccess = false
+        showingFocus = false
+        showingRules = false
+        showingInsights = false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
