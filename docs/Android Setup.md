@@ -129,3 +129,17 @@ bash scripts/verify_digest_process_recovery.sh emulator-5554
 ```
 
 Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. Each scenario kills the process after a durable claim. The first kills it before posting. The second posts through Android and then kills the process. The restarted app verifies that the posted summary survived, removes it through NotificationManager, and checks that neither the original slot nor the next slot posts. Both scenarios verify that the item remains active and unread. The script temporarily grants notification permission on API 33 and above when needed. The recovery run deletes its fixture database.
+
+## WorkManager digest claim retry
+
+Use a fresh synthetic emulator with the current debug app and instrumentation APKs installed. The fixture performs manual setup and writes a synthetic Inbox item to the app database. On API 33 and above, grant the debug app notification permission for this check.
+
+```bash
+adb -s emulator-5554 shell pm grant com.distractionmanager.manager android.permission.POST_NOTIFICATIONS
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class com.distractionmanager.manager.digest.DigestWorkerRetryTest \
+  -e runDigestWorkerRetry true \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Skip the permission command on older Android versions. The test aborts the first SQLite claim, removes the injected failure after WorkManager schedules a retry, and waits for the automatic retry to post one summary. It verifies that the Inbox item stays unread throughout.
