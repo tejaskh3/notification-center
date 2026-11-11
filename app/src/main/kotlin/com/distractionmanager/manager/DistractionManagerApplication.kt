@@ -29,6 +29,7 @@ import com.distractionmanager.manager.storage.NotificationCountStore
 import com.distractionmanager.manager.storage.SavedDataStore
 import com.distractionmanager.manager.storage.ScheduledFocusWindow
 import com.distractionmanager.manager.storage.UsageStore
+import com.distractionmanager.manager.storage.pruneInsightsHistory
 import com.distractionmanager.manager.usage.UsageCollector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -96,9 +97,14 @@ class DistractionManagerApplication : Application() {
             true
         } ?: false
 
-    internal suspend fun maintainLocalData(expectedGeneration: Long) {
+    internal suspend fun maintainLocalData(
+        expectedGeneration: Long,
+        pruneAggregateHistory: Boolean = false,
+    ) {
         withLocalDataWrite(expectedGeneration) {
-            inboxStore.prune(Instant.now())
+            val now = Instant.now()
+            inboxStore.prune(now)
+            if (pruneAggregateHistory) database.pruneInsightsHistory(now)
             usageCollector.refresh()
         }
     }

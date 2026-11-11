@@ -153,6 +153,9 @@ internal interface UsageDao {
     @Query("DELETE FROM usage_window")
     suspend fun clearWindows()
 
+    @Query("DELETE FROM usage_window WHERE endMillis <= :cutoffMillis")
+    suspend fun pruneWindows(cutoffMillis: Long)
+
     @Insert
     suspend fun insertCheckpointActivities(activities: List<UsageCheckpointActivityRecord>)
 
