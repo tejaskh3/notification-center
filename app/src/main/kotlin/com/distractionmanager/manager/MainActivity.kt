@@ -119,6 +119,10 @@ class MainActivity : ComponentActivity() {
                             showingAccess = false
                             showingFocus = true
                         },
+                        openAppRules = {
+                            showingAccess = false
+                            showingRules = true
+                        },
                         pauseStore = managerApplication.pauseStore,
                         deleteAllData = ::beginReset,
                     )
