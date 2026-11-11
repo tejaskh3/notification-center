@@ -333,6 +333,16 @@ The API 36 combined turnover fixture measured 99,710,768 bytes at peak and 84,95
 
 **Batched expiry.** Inbox maintenance now deletes at most 250 expired entries per transaction and attempts a checkpoint between commits. Each batch removes its search entries in the same transaction. If a later batch fails, an ordinary retry removes the remaining expired entries. API 28 and 36 tests cover this retry and reader contention. The API 36 combined turnover fixture peaked at 98,679,840 bytes and checkpointed to 85,045,248 bytes. The fixture still excludes other app files and representative source previews.
 
+**Turnover with digest claims.** The API 36 Room v11 fixture added one daily digest claim for all 750 unread rows in each of 120 batches. It used the app's candidate and claim transactions with synthetic confirmed-removal rows. The final database retained 120 attempts and aliases, 67,500 item claims and 67,500 confirmation rows. The 30,000 expired Inbox rows and their dependent records were removed. Search, preview recovery, unread totals and SQLite integrity passed.
+
+| Combined Inbox, Insights and digest measurement | Result |
+| --- | --- |
+| Sampled peak during the initial 90 days | 98,377,736 bytes |
+| Sampled peak including turnover | 102,472,976 bytes |
+| Final checkpointed footprint | 88,838,144 bytes |
+
+Add `-e includeInsightsStorage true -e includeDigestStorage true -e measureInboxTurnover true` to the storage command. The measured peak exceeded the 100 MB target by 2,472,976 bytes. The fixture still excludes WorkManager files, preferences and cache. It uses a fixed preview corpus, a synthetic daily claim, and an emulator.
+
 **Samsung turnover.** The Galaxy A07 (SM-M075F, API 36) completed the combined fixture on the earlier build that checkpoints before and after a single daily expiry transaction. It expired 30,000 rows and kept 90,000 Inbox entries alongside a year of synthetic Insights history. Peak sampled footprint was 99,710,768 bytes and final checkpointed footprint was 84,959,232 bytes. The write and expiry workload took 981,189 ms. The run verified unread totals, preview recovery, removal of an expired search reference and SQLite integrity. It used the fixed synthetic corpus and omitted other app files and digest history. The newer batched implementation has emulator measurements.
 
 **Retention reduction.** The API 36 combined fixture changed Inbox retention from 90 days to 7 after filling the database. Before cleanup, the unread total already reflected only the 5,250 unread items within the new period. One cleanup pass removed 83,000 rows in 15.4 seconds, leaving 7,000 total. The test verified a retained preview, absence of an expired search reference and SQLite integrity. The sampled peak stayed at 94,353,616 bytes and the final checkpointed footprint was 12,656,640 bytes. Add `-e includeInsightsStorage true -e measureRetentionReduction true` to the measurement command to reproduce.
