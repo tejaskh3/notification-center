@@ -231,10 +231,7 @@ private fun InsightsScreen(
                             else -> {
                                 item {
                                     UsageDayCard(
-                                        title = stringResource(R.string.insights_today),
-                                        day = data.summary.today,
-                                        foreground = data.summary.foreground,
-                                        topApps = data.summary.topApps,
+                                        summary = data.summary,
                                         labels = data.appLabels,
                                         openApp = openApp,
                                     )
@@ -259,30 +256,54 @@ private fun InsightsScreen(
 
 @Composable
 private fun UsageDayCard(
-    title: String,
-    day: UsageDay,
-    foreground: Duration,
-    topApps: List<AppForeground>,
+    summary: InsightsToday,
     labels: Map<String, String>,
     openApp: (String) -> Unit,
 ) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            InsightsHeading(title)
-            if (day.coverage == null) {
+            InsightsHeading(stringResource(R.string.insights_today))
+            TodayDeviceMetrics(summary.device)
+            if (summary.today.coverage == null) {
                 Text(stringResource(R.string.insights_no_observed_data))
             } else {
-                Text(stringResource(R.string.insights_foreground_time, formatUsageDuration(foreground)))
-                Text(coverageLabel(day))
-                if (topApps.isNotEmpty()) {
+                Text(stringResource(R.string.insights_foreground_time, formatUsageDuration(summary.foreground)))
+                Text(coverageLabel(summary.today))
+                if (summary.topApps.isNotEmpty()) {
                     InsightsHeading(stringResource(R.string.insights_top_apps))
-                    topApps.forEach { app ->
+                    summary.topApps.forEach { app ->
                         UsageAppLink(app, labels[app.packageName] ?: app.packageName, openApp)
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun TodayDeviceMetrics(device: TodayDeviceUsage?) {
+    val screenOn = device?.screenOn
+    val observedUnlocks = device?.observedUnlocks
+    val screenLabel =
+        if (screenOn == null) {
+            stringResource(R.string.insights_screen_on_unavailable)
+        } else {
+            stringResource(R.string.insights_screen_on, formatUsageDuration(screenOn))
+        }
+    val unlocksLabel =
+        if (observedUnlocks == null) {
+            stringResource(R.string.insights_unlocks_unavailable)
+        } else {
+            stringResource(R.string.insights_observed_unlocks, observedUnlocks)
+        }
+    Text(if (screenOn != null && device.screenPartial) stringResource(R.string.insights_partial_metric, screenLabel) else screenLabel)
+    Text(
+        if (observedUnlocks != null && device.unlocksPartial) {
+            stringResource(R.string.insights_partial_metric, unlocksLabel)
+        } else {
+            unlocksLabel
+        },
+    )
 }
 
 @Composable
