@@ -18,12 +18,13 @@ import java.time.temporal.ChronoUnit
 
 class InboxStorageMeasurementTest {
     @Test
-    fun measureNinetyDaysOfSyntheticInboxStorage() =
+    fun measureSyntheticInboxStorage() =
         runBlocking {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("measureInboxStorage") == "true")
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
+            val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
             val database = ManagerDatabase.open(context, path)
@@ -42,9 +43,12 @@ class InboxStorageMeasurementTest {
                 }
                 val insightsBytes = if (includeInsights) footprint() else 0L
                 var previewBytes = 0L
+                var fillPeak = 0L
+                var expiredRows = 0
                 val started = SystemClock.elapsedRealtime()
-                repeat(90) { day ->
-                    val saved = now.minus((89 - day).toLong(), ChronoUnit.DAYS).toEpochMilli()
+                val firstDay = now.minus(89, ChronoUnit.DAYS)
+                repeat(90 + turnoverDays) { day ->
+                    val saved = firstDay.plus(day.toLong(), ChronoUnit.DAYS).toEpochMilli()
                     database.writeTransaction {
                         repeat(1000) { withinDay ->
                             val row = day * 1000 + withinDay + 1
@@ -74,24 +78,40 @@ class InboxStorageMeasurementTest {
                         }
                     }
                     peak = maxOf(peak, footprint())
+                    if (day == 89) fillPeak = peak
+                    if (day >= 90) {
+                        val removed = store.prune(Instant.ofEpochMilli(saved + 1_000))
+                        assertEquals(1_000, removed)
+                        expiredRows += removed
+                        peak = maxOf(peak, footprint())
+                    }
                 }
                 val writeMillis = SystemClock.elapsedRealtime() - started
+                val measuredAt = now.plus(turnoverDays.toLong(), ChronoUnit.DAYS).plusSeconds(1)
+                val latestUnread = (90 + turnoverDays) * 1_000 - 1
                 val searchStarted = SystemClock.elapsedRealtimeNanos()
-                val item = store.page("reference00089999", history = false, now).entries.single()
+                val item = store.page(reference(latestUnread), history = false, measuredAt).entries.single()
                 val searchMicros = (SystemClock.elapsedRealtimeNanos() - searchStarted) / 1_000
-                assertEquals(fixturePreview(89_999), item.preview)
-                assertEquals(67_500, store.unreadCount(now))
+                assertEquals(fixturePreview(latestUnread), item.preview)
+                assertEquals(67_500, store.unreadCount(measuredAt))
+                assertEquals(turnoverDays * 1_000, expiredRows)
+                if (turnoverDays > 0) {
+                    database.fixtureQuery("SELECT rowid FROM inbox_search WHERE inbox_search MATCH 'reference00000001'") { rows ->
+                        assertTrue("Expired references should be removed from the search index", !rows.step())
+                    }
+                }
 
                 val payload =
                     database.fixtureQuery(
                         """
-                        SELECT count(compressedPreview),
+                        SELECT count(*), count(compressedPreview),
                                sum(coalesce(length(CAST(preview AS BLOB)), 0) + coalesce(length(compressedPreview), 0))
                         FROM inbox_entry
                         """.trimIndent(),
                     ) { rows ->
                         assertTrue(rows.step())
-                        "compressed_rows=${rows.getLong(0)} stored_preview_bytes=${rows.getLong(1)}"
+                        assertEquals(90_000, rows.getInt(0))
+                        "compressed_rows=${rows.getLong(1)} stored_preview_bytes=${rows.getLong(2)}"
                     }
                 val ftsSegmentBytes =
                     database.fixtureQuery("SELECT coalesce(sum(length(block)), 0) FROM inbox_search_data") { rows ->
@@ -107,8 +127,8 @@ class InboxStorageMeasurementTest {
                     assertEquals(0, rows.getInt(0))
                 }
                 val report =
-                    "rows=90000 insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
-                        "original_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes " +
+                    "rows=90000 expired_rows=$expiredRows insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
+                        "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
                         "peak_sampled_bytes=$peak checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
             } finally {
@@ -177,9 +197,11 @@ class InboxStorageMeasurementTest {
         assertEquals(1, lastDayUsage.device.size)
     }
 
+    private fun reference(row: Int): String = "Reference" + row.toString().padStart(8, '0')
+
     private fun fixturePreview(row: Int): String =
         buildString {
-            append("Reference").append(row.toString().padStart(8, '0')).append(' ')
+            append(reference(row)).append(' ')
             val length = 320 + row % 705
             var choice = row
             while (this.length < length) {

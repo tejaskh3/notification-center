@@ -283,6 +283,16 @@ A host SQLite 3.51 comparison rebuilt the same 90,000 Inbox previews in one tran
 
 Add `-e includeInsightsStorage true` to the instrumentation command above to reproduce this run. The fixture uses a fixed preview corpus and a UTC usage schedule. Digest records, WorkManager files, preferences, cache and the APK were outside the measurement. Representative physical workloads and storage during upgrades remain separate release checks.
 
+**Retention turnover.** On API 36, the combined fixture wrote another 30,000 Inbox entries over 30 simulated days and ran the production Inbox prune after each daily batch. The Insights history stayed fixed during turnover. Pruning removed exactly 1,000 old entries per day. At the end, 90,000 rows remained, 67,500 were unread, the expired reference was absent from the search index, and a recent reference returned the exact saved preview.
+
+| Turnover measurement | Result |
+| --- | --- |
+| Sampled peak in the initial 90 days | 94,353,616 bytes |
+| Sampled peak including turnover | 103,758,832 bytes |
+| After the final checkpoint | 84,992,000 bytes |
+
+Add `-e includeInsightsStorage true -e measureInboxTurnover true` to reproduce. This synthetic workload crosses the 100 MB target during turnover even though its final checkpointed footprint stays below it.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
