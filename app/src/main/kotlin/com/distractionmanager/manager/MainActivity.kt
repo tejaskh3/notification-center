@@ -21,6 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.distractionmanager.manager.inbox.InboxRoute
+import com.distractionmanager.manager.rules.AppRuleStore
+import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.setup.AccessScreen
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
 import com.distractionmanager.manager.setup.ManagerTheme
@@ -31,6 +33,8 @@ class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val managerApplication get() = application as DistractionManagerApplication
     private val inboxStore by lazy { InboxStore(managerApplication.database.inboxDao()) }
+    private val appRules by lazy { AppRuleStore(applicationContext) }
+    private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
     private var resumeRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
@@ -44,6 +48,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         manualSelected = preferences.getBoolean(MANUAL_CHECKING_KEY, false)
         showingAccess = savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY, !manualSelected) ?: !manualSelected
+        showingRules = savedInstanceState?.getBoolean(SHOWING_RULES_KEY) ?: false
         setContent {
             val inboxState = rememberSaveableStateHolder()
             ManagerTheme {
@@ -72,6 +77,9 @@ class MainActivity : ComponentActivity() {
                         },
                         backToInbox = { showingAccess = false },
                     )
+                } else if (showingRules) {
+                    BackHandler { showingRules = false }
+                    AppRulesScreen(inboxStore, appRules, resumeRevision, backToInbox = { showingRules = false })
                 } else {
                     inboxState.SaveableStateProvider("inbox") {
                         InboxRoute(
@@ -79,6 +87,7 @@ class MainActivity : ComponentActivity() {
                             resumeRevision = resumeRevision,
                             openAccessSettings = { showingAccess = true },
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
+                            openAppRules = { showingRules = true },
                         )
                     }
                 }
@@ -88,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(SHOWING_ACCESS_KEY, showingAccess)
+        outState.putBoolean(SHOWING_RULES_KEY, showingRules)
         super.onSaveInstanceState(outState)
     }
 
@@ -129,6 +139,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MANUAL_CHECKING_KEY = "manual_checking"
+        const val SHOWING_RULES_KEY = "showing_rules"
         const val SHOWING_ACCESS_KEY = "showing_access"
     }
 }

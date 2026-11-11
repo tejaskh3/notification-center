@@ -76,6 +76,7 @@ internal fun InboxRoute(
     store: InboxStore,
     resumeRevision: Int,
     openAccessSettings: () -> Unit,
+    openAppRules: () -> Unit,
     openSource: (InboxEntry) -> SourceHandoffResult,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
@@ -131,6 +132,7 @@ internal fun InboxRoute(
         editError = editError,
         refresh = { reload++ },
         openAccessSettings = openAccessSettings,
+        openAppRules = openAppRules,
         openItem = { id ->
             edit {
                 editError =
@@ -178,6 +180,7 @@ private fun InboxContent(
     editError: Int?,
     refresh: () -> Unit,
     openAccessSettings: () -> Unit,
+    openAppRules: () -> Unit,
     openItem: (Long) -> Unit,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
@@ -206,6 +209,7 @@ private fun InboxContent(
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineLarge,
                         )
+                        TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }

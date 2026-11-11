@@ -45,6 +45,12 @@ internal data class InboxSearchEntry(
     val preview: String?,
 )
 
+internal data class InboxSource(
+    val sourcePackage: String,
+    val profileId: Int,
+    val sourceLabel: String?,
+)
+
 @Dao
 internal interface InboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -64,6 +70,15 @@ internal interface InboxDao {
         id: Long,
         cutoff: Long,
     ): InboxEntry?
+
+    @Query(
+        """
+        SELECT sourcePackage, profileId, MAX(sourceLabel) AS sourceLabel FROM inbox_entry
+        WHERE savedAtMillis > :cutoff
+        GROUP BY sourcePackage, profileId
+        """,
+    )
+    suspend fun observedSources(cutoff: Long): List<InboxSource>
 
     @Query(
         """
