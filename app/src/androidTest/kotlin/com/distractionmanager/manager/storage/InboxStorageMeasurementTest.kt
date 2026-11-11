@@ -30,6 +30,7 @@ class InboxStorageMeasurementTest {
             assumeTrue(arguments.getString("measureInboxStorage") == "true")
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
             val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
+            val reduceRetention = arguments.getString("measureRetentionReduction") == "true"
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
             val database = ManagerDatabase.open(context, path)
@@ -43,7 +44,7 @@ class InboxStorageMeasurementTest {
                 peak.accumulateAndGet(footprint(), ::maxOf)
             }
             val sampler =
-                if (turnoverDays > 0) {
+                if (turnoverDays > 0 || reduceRetention) {
                     launch(Dispatchers.IO) {
                         while (true) {
                             sampleFootprint()
@@ -54,7 +55,8 @@ class InboxStorageMeasurementTest {
                     null
                 }
             try {
-                val store = InboxStore(database) { 90 }
+                var retentionDays = 90
+                val store = InboxStore(database) { retentionDays }
                 val now = Instant.parse("2026-11-11T10:00:00Z")
                 if (includeInsights) {
                     seedInsightsHistory(database, now.atOffset(ZoneOffset.UTC).toLocalDate(), ::sampleFootprint)
@@ -106,14 +108,26 @@ class InboxStorageMeasurementTest {
                 }
                 val writeMillis = SystemClock.elapsedRealtime() - started
                 val measuredAt = now.plus(turnoverDays.toLong(), ChronoUnit.DAYS).plusSeconds(1)
+                assertEquals(turnoverDays * 1_000, expiredRows)
+                val reductionStarted = SystemClock.elapsedRealtime()
+                val removedByReduction =
+                    if (reduceRetention) {
+                        retentionDays = 7
+                        // Expired content must already be hidden before its physical deletion.
+                        assertEquals(5_250, store.unreadCount(measuredAt))
+                        store.prune(measuredAt).also { assertEquals(83_000, it) }
+                    } else {
+                        0
+                    }
+                val reductionMillis = if (reduceRetention) SystemClock.elapsedRealtime() - reductionStarted else 0L
+                val remainingRows = 90_000 - removedByReduction
                 val latestUnread = (90 + turnoverDays) * 1_000 - 1
                 val searchStarted = SystemClock.elapsedRealtimeNanos()
                 val item = store.page(reference(latestUnread), history = false, measuredAt).entries.single()
                 val searchMicros = (SystemClock.elapsedRealtimeNanos() - searchStarted) / 1_000
                 assertEquals(fixturePreview(latestUnread), item.preview)
-                assertEquals(67_500, store.unreadCount(measuredAt))
-                assertEquals(turnoverDays * 1_000, expiredRows)
-                if (turnoverDays > 0) {
+                assertEquals(remainingRows * 3 / 4, store.unreadCount(measuredAt))
+                if (expiredRows + removedByReduction > 0) {
                     database.fixtureQuery("SELECT rowid FROM inbox_search WHERE inbox_search MATCH 'reference00000001'") { rows ->
                         assertTrue("Expired references should be removed from the search index", !rows.step())
                     }
@@ -128,7 +142,7 @@ class InboxStorageMeasurementTest {
                         """.trimIndent(),
                     ) { rows ->
                         assertTrue(rows.step())
-                        assertEquals(90_000, rows.getInt(0))
+                        assertEquals(remainingRows, rows.getInt(0))
                         "compressed_rows=${rows.getLong(1)} stored_preview_bytes=${rows.getLong(2)}"
                     }
                 val ftsSegmentBytes =
@@ -146,7 +160,9 @@ class InboxStorageMeasurementTest {
                     assertEquals(0, rows.getInt(0))
                 }
                 val report =
-                    "rows=90000 expired_rows=$expiredRows insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
+                    "rows=$remainingRows expired_rows=$expiredRows " +
+                        "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
+                        "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
                         "peak_sampled_bytes=${peak.get()} checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
