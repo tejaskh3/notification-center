@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
@@ -106,6 +108,38 @@ class SyntheticInboxCaptureTest {
         assertTrue(entries.isEmpty())
     }
 
+    @Test
+    fun importantActionReviewsTextAndSavesOnlyAfterConfirmation() {
+        assertTrue(captureTrial(trial, SpikeMode.HOLD, ::save) {})
+        val store = InboxStore(database.inboxDao())
+        val source = AppSource("com.distractionmanager.spikesource", 0)
+        val saved = mutableListOf<Pair<AppSource, String>>()
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                    commerceEnabled = { it == source },
+                    saveCommerceTransaction = { app, text -> saved.add(app to text) },
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("This was important").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("This was important").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertTrue(saved.isEmpty()) }
+        compose.onNodeWithText("This was important").performClick()
+        compose.onNodeWithText("Full notification text").performTextReplacement("Order delivered. Coupon saved.")
+        compose.onNodeWithText("Save exact text").performClick()
+        compose.runOnIdle { assertEquals(listOf(source to "Order delivered. Coupon saved."), saved) }
+    }
+
     private fun save(
         item: SyntheticTrial,
         rollback: Boolean,
@@ -121,7 +155,7 @@ class SyntheticInboxCaptureTest {
                         postedAtMillis = item.postedAt,
                         savedAtMillis = now.toEpochMilli(),
                         title = "Synthetic trial ${item.id}",
-                        preview = null,
+                        preview = "Order delivered.",
                         reason = "Synthetic capture",
                         ordinaryDisposition = "BATCH",
                     ),

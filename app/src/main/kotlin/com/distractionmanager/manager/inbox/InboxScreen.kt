@@ -91,6 +91,8 @@ internal fun InboxRoute(
     focusPreview: InboxFocusPreview? = null,
     notificationCoverageInterrupted: Boolean = false,
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
+    commerceEnabled: (AppSource) -> Boolean = { false },
+    saveCommerceTransaction: (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -101,6 +103,7 @@ internal fun InboxRoute(
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingAppClear by remember { mutableStateOf<InboxAppClearTarget?>(null) }
     var pendingAlwaysAllow by remember { mutableStateOf<AppSource?>(null) }
+    var importantEntry by remember { mutableStateOf<InboxEntry?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
     LaunchedEffect(store, reload, resumeRevision) {
@@ -178,7 +181,19 @@ internal fun InboxRoute(
         requestClear = { pendingClear = it },
         requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
         requestAlwaysAllow = if (alwaysAllowApp != null) ({ pendingAlwaysAllow = it }) else null,
+        commerceEnabled = commerceEnabled,
+        requestImportant = { importantEntry = it },
     )
+
+    importantEntry?.let { entry ->
+        val source = AppSource(entry.sourcePackage, entry.profileId)
+        ImportantTransactionDialog(
+            source = source,
+            preview = checkNotNull(entry.preview),
+            dismiss = { importantEntry = null },
+            save = { saveCommerceTransaction(source, it) },
+        )
+    }
 
     pendingClear?.let { id ->
         AlertDialog(
@@ -281,6 +296,8 @@ private fun InboxContent(
     requestClear: (Long) -> Unit,
     requestClearApp: (AppSource) -> Unit,
     requestAlwaysAllow: ((AppSource) -> Unit)?,
+    commerceEnabled: (AppSource) -> Boolean,
+    requestImportant: (InboxEntry) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
@@ -399,6 +416,7 @@ private fun InboxContent(
                                 }
                             }
                             items(entries, key = InboxEntry::id) { entry ->
+                                val source = AppSource(entry.sourcePackage, entry.profileId)
                                 InboxItem(
                                     entry = entry,
                                     formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
@@ -409,7 +427,13 @@ private fun InboxContent(
                                     clear = { requestClear(entry.id) },
                                     alwaysAllow =
                                         requestAlwaysAllow?.takeIf { section == InboxSection.ACTIVE }?.let { request ->
-                                            { request(AppSource(entry.sourcePackage, entry.profileId)) }
+                                            { request(source) }
+                                        },
+                                    markImportant =
+                                        if (!entry.preview.isNullOrBlank() && commerceEnabled(source)) {
+                                            { requestImportant(entry) }
+                                        } else {
+                                            null
                                         },
                                 )
                             }
@@ -467,6 +491,7 @@ private fun InboxItem(
     markRead: () -> Unit,
     clear: () -> Unit,
     alwaysAllow: (() -> Unit)?,
+    markImportant: (() -> Unit)?,
 ) {
     val card = Modifier.fillMaxWidth()
     val modifier =
@@ -500,6 +525,11 @@ private fun InboxItem(
             if (alwaysAllow != null) {
                 TextButton(onClick = alwaysAllow, enabled = actionsEnabled) {
                     Text(stringResource(R.string.inbox_always_allow_app))
+                }
+            }
+            if (markImportant != null) {
+                TextButton(onClick = markImportant, enabled = actionsEnabled) {
+                    Text(stringResource(R.string.inbox_mark_important))
                 }
             }
         }

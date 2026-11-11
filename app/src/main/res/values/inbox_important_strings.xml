@@ -1,0 +1,8 @@
+<resources>
+    <string name="inbox_mark_important">This was important</string>
+    <string name="inbox_important_scope">%1$s · Android profile %2$d</string>
+    <string name="inbox_important_help">Check the saved preview and enter the full notification text. Future commerce alerts with the same text can count as transactions. Focus still applies. Remove this text any time in App rules.</string>
+    <string name="inbox_important_text">Full notification text</string>
+    <string name="inbox_important_save">Save exact text</string>
+    <string name="inbox_important_failed">Couldn’t save this text. Check that commerce filtering is still on in App rules.</string>
+</resources>
