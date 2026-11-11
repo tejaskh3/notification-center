@@ -11,6 +11,7 @@ internal class SavedDataStore(
             database.digestClockDao().clearCheckpoint()
             database.digestClaimDao().clearAttempts()
             database.inboxDao().clearAll()
+            NotificationCountStore(database).clearForReset()
             val usage = database.usageDao()
             val revision = usage.checkpoint()?.revision ?: 0
             usage.clearWindows()
