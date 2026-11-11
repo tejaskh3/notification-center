@@ -50,3 +50,16 @@ Open notification access settings from the manager and enable Distraction Manage
 | Inject save rollback | The original stays visible. No committed row or cancellation request for the ID. |
 
 Use a new trial ID for each run. A removal callback records Android's reason and does not by itself identify which listener made the request. Record sound, vibration, heads-up and shade outcomes separately using the physical-device matrix in the [build plan](V1%20Build%20Plan.md).
+
+## Emulator smoke results
+
+On 11 November 2026, the debug APKs from commit `7d92d36` passed the following smoke cases on an ARM64 Android 16 (API 36) emulator. Both apps were exercised through their launcher activities. The shade checks used Android's active notification list, and the saved-state checks used the manager's refresh action.
+
+| Mode | Observed result |
+| --- | --- |
+| Instant | Listener callback observed. The alert stayed active, with no saved row or cancellation request. |
+| Hold | Callback → commit → cancellation request → removal callback. The alert left the active list. The saved trial was still visible after a force-stop and relaunch. |
+| Inject evaluation failure | Alert stayed active, with no saved row, commit marker, or cancellation request. |
+| Inject save rollback | Alert stayed active, with no saved row, commit marker, or cancellation request. |
+
+This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md#m01--notification-feasibility-spike) for that gate.
