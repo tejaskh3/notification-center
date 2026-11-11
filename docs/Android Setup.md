@@ -62,4 +62,4 @@ On 11 November 2026, the debug APKs from commit `7d92d36` passed the following s
 | Inject evaluation failure | Alert stayed active, with no saved row, commit marker, or cancellation request. |
 | Inject save rollback | Alert stayed active, with no saved row, commit marker, or cancellation request. |
 
-This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md#m01--notification-feasibility-spike) for that gate.
+This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md) for that gate.
