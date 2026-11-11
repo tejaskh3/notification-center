@@ -59,6 +59,12 @@ internal interface InboxDao {
     )
     suspend fun active(cutoff: Long): List<InboxEntry>
 
+    @Query("SELECT * FROM inbox_entry WHERE id = :id AND savedAtMillis > :cutoff AND handledAtMillis IS NULL")
+    suspend fun activeEntry(
+        id: Long,
+        cutoff: Long,
+    ): InboxEntry?
+
     @Query(
         """
         SELECT * FROM inbox_entry

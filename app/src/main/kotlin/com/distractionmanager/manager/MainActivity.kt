@@ -29,9 +29,8 @@ import com.distractionmanager.manager.storage.InboxStore
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
-    private val inboxStore by lazy {
-        InboxStore((application as DistractionManagerApplication).database.inboxDao())
-    }
+    private val managerApplication get() = application as DistractionManagerApplication
+    private val inboxStore by lazy { InboxStore(managerApplication.database.inboxDao()) }
     private var showingAccess by mutableStateOf(true)
     private var resumeRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
@@ -75,7 +74,12 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     inboxState.SaveableStateProvider("inbox") {
-                        InboxRoute(inboxStore, resumeRevision, openAccessSettings = { showingAccess = true })
+                        InboxRoute(
+                            store = inboxStore,
+                            resumeRevision = resumeRevision,
+                            openAccessSettings = { showingAccess = true },
+                            openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
+                        )
                     }
                 }
             }

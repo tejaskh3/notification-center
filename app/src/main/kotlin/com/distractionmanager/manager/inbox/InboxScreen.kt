@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.inbox
 
 import android.database.sqlite.SQLiteException
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
@@ -72,12 +76,13 @@ internal fun InboxRoute(
     store: InboxStore,
     resumeRevision: Int,
     openAccessSettings: () -> Unit,
+    openSource: (InboxEntry) -> SourceHandoffResult,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
-    var editFailed by remember { mutableStateOf(false) }
+    var editError by remember { mutableStateOf<Int?>(null) }
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -103,13 +108,13 @@ internal fun InboxRoute(
     fun edit(action: suspend () -> Unit) {
         if (editing) return
         editing = true
-        editFailed = false
+        editError = null
         scope.launch {
             try {
                 action()
                 reload++
             } catch (_: SQLiteException) {
-                editFailed = true
+                editError = R.string.inbox_edit_failed
             } finally {
                 editing = false
             }
@@ -123,9 +128,19 @@ internal fun InboxRoute(
         onSearchChange = { search = it },
         rows = rows.value,
         editing = editing,
-        editFailed = editFailed,
+        editError = editError,
         refresh = { reload++ },
         openAccessSettings = openAccessSettings,
+        openItem = { id ->
+            edit {
+                editError =
+                    when (openActiveInboxEntry(store, id, openSource = openSource)) {
+                        InboxOpenResult.OPENED -> null
+                        InboxOpenResult.UNAVAILABLE -> R.string.inbox_source_unavailable
+                        InboxOpenResult.INACTIVE -> R.string.inbox_source_inactive
+                    }
+            }
+        },
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
     )
@@ -160,9 +175,10 @@ private fun InboxContent(
     onSearchChange: (String) -> Unit,
     rows: InboxRows,
     editing: Boolean,
-    editFailed: Boolean,
+    editError: Int?,
     refresh: () -> Unit,
     openAccessSettings: () -> Unit,
+    openItem: (Long) -> Unit,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
 ) {
@@ -215,9 +231,13 @@ private fun InboxContent(
                     }
                 }
 
-                if (editFailed) {
+                if (editError != null) {
                     item {
-                        Text(stringResource(R.string.inbox_edit_failed), color = MaterialTheme.colorScheme.error)
+                        Text(
+                            stringResource(editError),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
 
@@ -234,6 +254,7 @@ private fun InboxContent(
                                 formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
                                 canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
                                 actionsEnabled = !editing,
+                                open = if (section == InboxSection.ACTIVE) ({ openItem(entry.id) }) else null,
                                 markRead = { markRead(entry.id) },
                                 clear = { requestClear(entry.id) },
                             )
@@ -265,10 +286,23 @@ private fun InboxItem(
     formattedTime: String,
     canMarkRead: Boolean,
     actionsEnabled: Boolean,
+    open: (() -> Unit)?,
     markRead: () -> Unit,
     clear: () -> Unit,
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    val card = Modifier.fillMaxWidth()
+    val modifier =
+        if (open == null) {
+            card
+        } else {
+            card.clickable(
+                enabled = actionsEnabled,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.inbox_open_source),
+                onClick = open,
+            )
+        }
+    OutlinedCard(modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(entry.title.ifBlank { stringResource(R.string.inbox_untitled) }, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.inbox_source_and_time, entry.sourcePackage, formattedTime))
