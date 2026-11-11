@@ -88,3 +88,15 @@ On 11 November 2026, the debug APKs from commit `3eca931` passed the unlocked ca
 | Listener access revoked and restored | An alert posted during revocation stayed active and out of the inbox. A fresh Hold trial was saved and removed after regrant. |
 
 The run did not verify audible sound, vibration, heads-up or lock-screen presentation. The Pixel run and the remaining reboot, update-race and OEM power checks are pending. These results support shade removal on the tested Samsung in the recorded cases.
+
+### Samsung follow-up
+
+The same Samsung passed three additional checks on 11 November 2026.
+
+| Case | Observed result |
+| --- | --- |
+| Same-key update in Instant | Two distinct trial callbacks reached the listener while Android kept one unchanged active notification key. Both were left to Android. |
+| Screen-off Instant | The delayed synthetic post reached the listener while the device was dozing. The original stayed active. |
+| Screen-off Hold | The delayed post reached the listener while dozing. Commit preceded the cancellation request, Android reported removal, and the source key was absent from the active list. |
+
+The screen-off trials verify processing and active-notification state. Sound, vibration, heads-up, lock-screen rendering, the Pixel run, and the remaining reboot, cancellation-race and OEM restriction cases are still open. The debug listener's access was revoked after the run.
