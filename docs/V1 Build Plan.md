@@ -184,6 +184,8 @@ adb shell am instrument -w -r -e runDigestPostingSmoke true \
 
 The [privacy policy and Play submission draft](V1%20Privacy%20Release%20Draft.md) records the current release behavior and the publisher details needed before publication.
 
+**Privacy policy link recovery.** In fresh API 28 and 36 emulator users, the locally debug-signed optimized APK from `7d40ef4` used a reserved test HTTPS URL. With the available browser disabled in the test user, “Open privacy policy” showed an error and left the disclosure open. After installing a separate receiver without Internet permission, retrying handed Android the exact configured URL, including both query parameters. Returning to the disclosure showed the error cleared. This covers the on-device handoff and retry. Verify the published policy from the store-delivered build.
+
 **Delete all database cleanup.** API 28 and 36 tests verified that reset clears the Inbox search segments, compacts the database, and truncates the WAL. Synthetic markers covered a previously cleared notification in the main file and a saved notification in the WAL. A pinned reader kept WAL cleanup incomplete until a retry. The durable reset marker stays active until cleanup succeeds. This verifies the app-visible database files on the emulators. [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [SQLite FTS5 delete-all](https://sqlite.org/fts5.html#the_delete_all_command)
 
 The same release slice passed 17 focused debug instrumentation tests on the Samsung Galaxy A07 (SM-M075F, API 36) across Inbox storage, FTS5 upgrade and rollback, and reset cleanup and retry. These tests used synthetic records.
