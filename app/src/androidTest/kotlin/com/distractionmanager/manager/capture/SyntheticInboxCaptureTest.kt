@@ -1,0 +1,118 @@
+package com.distractionmanager.manager.capture
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.room.Room
+import androidx.room.withTransaction
+import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.manager.SpikeMode
+import com.distractionmanager.manager.SyntheticTrial
+import com.distractionmanager.manager.captureTrial
+import com.distractionmanager.manager.inbox.InboxRoute
+import com.distractionmanager.manager.inbox.SourceHandoffResult
+import com.distractionmanager.manager.setup.ManagerTheme
+import com.distractionmanager.manager.storage.InboxEntry
+import com.distractionmanager.manager.storage.InboxStore
+import com.distractionmanager.manager.storage.ManagerDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Instant
+import java.util.UUID
+
+/** The spike's save contract with an isolated Room database and the real inbox renderer. */
+class SyntheticInboxCaptureTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val databaseName = "synthetic-inbox-${UUID.randomUUID()}.db"
+    private var database = openDatabase()
+    private val now = Instant.now()
+    private val trial = SyntheticTrial(42, now.toEpochMilli())
+    private val title = "Synthetic trial 42"
+
+    @After
+    fun deleteFixtureDatabase() {
+        database.close()
+        context.deleteDatabase(databaseName)
+    }
+
+    @Test
+    fun committedTrialSurvivesReopenAndAppearsInActiveInbox() {
+        var commitObserved = false
+        val captured =
+            captureTrial(trial, SpikeMode.HOLD, ::save) {
+                // The capture callback must see the transaction after it is committed.
+                database.close()
+                database = openDatabase()
+                val titles = runBlocking { InboxStore(database.inboxDao()).active(now).map(InboxEntry::title) }
+                assertEquals(listOf(title), titles)
+                commitObserved = true
+            }
+        assertTrue(captured)
+        assertTrue(commitObserved)
+
+        val store = InboxStore(database.inboxDao())
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun rolledBackTrialNeverReachesTheSavedCallbackOrInbox() {
+        val captured =
+            captureTrial(trial, SpikeMode.ROLLBACK_SAVE, ::save) {
+                error("Rolled-back trial reached the saved callback")
+            }
+        assertFalse(captured)
+        val entries = runBlocking { InboxStore(database.inboxDao()).active(now) }
+        assertTrue(entries.isEmpty())
+    }
+
+    private fun save(
+        item: SyntheticTrial,
+        rollback: Boolean,
+    ) = runBlocking {
+        database.withTransaction {
+            checkNotNull(
+                InboxStore(database.inboxDao()).save(
+                    InboxEntry(
+                        sourcePackage = "com.distractionmanager.spikesource",
+                        profileId = 0,
+                        sourceKey = "synthetic-${item.id}",
+                        generation = 1,
+                        postedAtMillis = item.postedAt,
+                        savedAtMillis = now.toEpochMilli(),
+                        title = "Synthetic trial ${item.id}",
+                        preview = null,
+                        reason = "Synthetic capture",
+                        ordinaryDisposition = "BATCH",
+                    ),
+                ),
+            )
+            check(!rollback) { "Injected fixture rollback" }
+        }
+    }
+
+    private fun openDatabase(): ManagerDatabase = Room.databaseBuilder(context, ManagerDatabase::class.java, databaseName).build()
+}
