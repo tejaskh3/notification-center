@@ -1,0 +1,10 @@
+<resources>
+    <string name="digest_schedule_title">Digest schedule</string>
+    <string name="digest_schedule_availability">Save local delivery times for future summaries. Automatic summaries are currently off.</string>
+    <string name="digest_schedule_enable">Use this schedule when summaries are available</string>
+    <string name="digest_schedule_weekdays">Weekdays</string>
+    <string name="digest_schedule_weekends">Weekends</string>
+    <string name="digest_schedule_add_time">Add time for %1$s</string>
+    <string name="digest_schedule_remove_time">Remove %1$s</string>
+    <string name="digest_schedule_save_failed">Couldn’t save the digest schedule. Try again.</string>
+</resources>

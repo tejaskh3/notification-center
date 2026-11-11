@@ -11,6 +11,7 @@ import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.insights.InsightsDisplayStore
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRuleStore
+import com.distractionmanager.manager.settings.DigestScheduleStore
 import com.distractionmanager.manager.settings.InboxRetention
 import com.distractionmanager.manager.settings.LocalResetStatus
 import com.distractionmanager.manager.settings.PauseStore
@@ -40,6 +41,7 @@ import java.time.Instant
 
 class DistractionManagerApplication : Application() {
     internal val database by lazy { ManagerDatabase.open(this) }
+    internal val digestScheduleStore by lazy { DigestScheduleStore(this) }
     internal val inboxRetention by lazy { InboxRetention(this) }
     internal val inboxStore by lazy { InboxStore(database.inboxDao(), inboxRetention::days) }
     internal val sourceLauncher = SourceLauncher()
@@ -154,10 +156,17 @@ class DistractionManagerApplication : Application() {
             AndroidDigestPublisher(this@DistractionManagerApplication).cancelSummaries()
             val pauseCleared = pauseStore.clear()
             val rulesCleared = appRules.clear()
+            val digestScheduleCleared = digestScheduleStore.clear()
             val insightsCleared = insightsDisplay.clear()
             val retentionCleared = getSharedPreferences("inbox_retention", MODE_PRIVATE).edit().clear().commit()
             val shareCleared = clearWeeklyShareCache(this@DistractionManagerApplication)
-            pauseCleared && rulesCleared && insightsCleared && retentionCleared && shareCleared && setupStore.finishReset()
+            pauseCleared &&
+                rulesCleared &&
+                digestScheduleCleared &&
+                insightsCleared &&
+                retentionCleared &&
+                shareCleared &&
+                setupStore.finishReset()
         }
     }
 }
