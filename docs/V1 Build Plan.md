@@ -293,6 +293,10 @@ Add `-e includeInsightsStorage true` to the instrumentation command above to rep
 
 Add `-e includeInsightsStorage true -e measureInboxTurnover true` to reproduce. This synthetic workload crosses the 100 MB target during turnover even though its final checkpointed footprint stays below it.
 
+**Inbox expiry checkpoints.** The app now attempts to truncate SQLite's WAL before and after an expiry write when expired rows exist. A busy reader can defer the checkpoint while expiry proceeds. API 28 and 36 instrumentation verified expiry with an active reader, truncation when the WAL becomes available, and restoration of the writer's busy timeout. [SQLite WAL checkpoint behavior](https://sqlite.org/pragma.html#pragma_wal_checkpoint)
+
+The API 36 combined turnover fixture measured 99,710,768 bytes at peak and 84,959,232 bytes after the final checkpoint. The test sampled the database and sidecars every 5 ms during turnover so it could observe writes before truncation. The 100 MB target has 289,232 bytes of headroom in this run. Concurrent use on a physical device, other app files, representative previews and upgrade storage remain outside this result.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
