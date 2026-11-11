@@ -3,7 +3,6 @@ package com.distractionmanager.manager.storage
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.room.Room
-import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -39,7 +38,7 @@ class InboxStorageMeasurementTest {
                 val started = SystemClock.elapsedRealtime()
                 repeat(90) { day ->
                     val saved = now.minus((89 - day).toLong(), ChronoUnit.DAYS).toEpochMilli()
-                    database.withTransaction {
+                    database.writeTransaction {
                         repeat(1000) { withinDay ->
                             val row = day * 1000 + withinDay + 1
                             val preview = fixturePreview(row)

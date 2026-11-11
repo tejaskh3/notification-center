@@ -1,12 +1,10 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
-
 internal class SavedDataStore(
     private val database: ManagerDatabase,
 ) {
     suspend fun delete() {
-        database.withTransaction {
+        database.writeTransaction {
             database.digestClockDao().clearRevisions()
             database.digestClockDao().clearCheckpoint()
             database.digestClaimDao().clearAttempts()

@@ -2,21 +2,29 @@ package com.distractionmanager.manager.storage
 
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.time.Instant
 
 class BundledInboxSearchTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @get:Rule
+    val migration = MigrationTestHelper(instrumentation, ManagerDatabase::class.java)
+
     @Test
     fun bundledRoomReadsAndUpdatesExistingPlatformInbox() =
         runBlocking {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val context = instrumentation.targetContext
             val file = File.createTempFile("bundled-inbox-", ".db", context.noBackupFilesDir)
 
             fun builder() = Room.databaseBuilder(context, ManagerDatabase::class.java, file.path)
@@ -50,13 +58,59 @@ class BundledInboxSearchTest {
                 try {
                     val store = InboxStore(bundled)
                     assertEquals(preview, store.search("caf pick", history = false, now).single().preview)
+                    val entry = requireNotNull(store.activeEntry(id, now))
+                    val rollback =
+                        runCatching {
+                            bundled.writeTransaction {
+                                store.save(entry.copy(id = 0, generation = 2, preview = "Synthetic rollback marker. ".repeat(40)))
+                                error("Synthetic rollback")
+                            }
+                        }
+                    assertEquals("Synthetic rollback", rollback.exceptionOrNull()?.message)
+                    assertTrue(store.search("rollback", history = false, now).isEmpty())
+                    val newPreview = "Synthetic confirmed pickup. ".repeat(40)
+                    val newId = requireNotNull(store.save(entry.copy(id = 0, generation = 2, preview = newPreview)))
+                    assertEquals(newPreview, store.search("confirm", history = false, now).single().preview)
+                    store.clear(newId)
                     store.markHandled(id, now)
                     assertEquals(id, store.history(now).single().id)
+                    SavedDataStore(bundled).delete()
+                    assertTrue(store.history(now).isEmpty())
                 } finally {
                     bundled.close()
                 }
             } finally {
                 SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+
+    @Test
+    fun bundledMigrationRebuildsLegacyInboxSearch() =
+        runBlocking {
+            val context = instrumentation.targetContext
+            val name = "bundled-legacy-inbox-test.db"
+            context.deleteDatabase(name)
+            try {
+                migration.createDatabase(name, 3).use { old ->
+                    old.execSQL(
+                        """
+                        INSERT INTO inbox_entry
+                            (sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                             title, preview, reason, ordinaryDisposition)
+                        VALUES ('com.example.synthetic', 0, 'legacy', 1, 1000, 1000, 'Legacy alert',
+                                'Indexed during upgrade', 'APP_MODE', 'BATCH')
+                        """.trimIndent(),
+                    )
+                }
+                val database = Room.databaseBuilder(context, ManagerDatabase::class.java, name).setDriver(BundledSQLiteDriver()).build()
+                try {
+                    val result = InboxStore(database).search("upgrade", history = false, Instant.ofEpochMilli(2000))
+                    assertEquals("Indexed during upgrade", result.single().preview)
+                } finally {
+                    database.close()
+                }
+            } finally {
+                context.deleteDatabase(name)
             }
         }
 

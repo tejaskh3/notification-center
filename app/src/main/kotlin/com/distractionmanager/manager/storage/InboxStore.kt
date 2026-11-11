@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -27,8 +26,8 @@ internal class InboxStore(
             if (compressed == null) {
                 dao.insert(entry)
             } else {
-                database.withTransaction {
-                    dao.insert(entry.withCompressedPreview(database.openHelper.writableDatabase, compressed))
+                database.writeTransaction {
+                    dao.insert(entry.withCompressedPreview(this, compressed))
                 }
             }
         return id.takeUnless { it == -1L }

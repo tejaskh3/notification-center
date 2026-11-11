@@ -6,7 +6,9 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.execSQL
 import java.io.File
 
 @Database(
@@ -61,6 +63,14 @@ internal abstract class ManagerDatabase : RoomDatabase() {
 
 internal class RebuildInboxSearch : AutoMigrationSpec {
     override fun onPostMigrate(db: SupportSQLiteDatabase) {
-        db.execSQL("INSERT INTO inbox_search(inbox_search) VALUES('rebuild')")
+        db.execSQL(REBUILD_SEARCH)
+    }
+
+    override fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL(REBUILD_SEARCH)
+    }
+
+    private companion object {
+        const val REBUILD_SEARCH = "INSERT INTO inbox_search(inbox_search) VALUES('rebuild')"
     }
 }

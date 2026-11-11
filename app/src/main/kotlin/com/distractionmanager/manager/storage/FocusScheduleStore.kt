@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestFocusGate
 import com.distractionmanager.domain.focus.FocusGate
@@ -71,7 +70,7 @@ internal class FocusScheduleStore(
         plannedClockEpochId: Long,
         zone: ZoneId,
     ): Map<FocusSource, DigestFocusGates> =
-        database.withTransaction {
+        database.writeTransaction {
             val cutoff = atCutoff(reading, nominalAt, plannedClockEpochId)
             val live = current()
             sources.associateWith { source ->

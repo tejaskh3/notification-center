@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
-import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.manager.SpikeMode
 import com.distractionmanager.manager.SyntheticTrial
@@ -24,6 +23,7 @@ import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
+import com.distractionmanager.manager.storage.writeTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -190,7 +190,7 @@ class SyntheticInboxCaptureTest {
         item: SyntheticTrial,
         rollback: Boolean,
     ) = runBlocking {
-        database.withTransaction {
+        database.writeTransaction {
             checkNotNull(
                 InboxStore(database).save(
                     InboxEntry(

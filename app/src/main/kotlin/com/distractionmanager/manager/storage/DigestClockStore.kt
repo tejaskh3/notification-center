@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import com.distractionmanager.domain.digest.DigestClockCheckpoint
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.advanceDigestClockCheckpoint
@@ -18,20 +17,20 @@ internal class DigestClockStore(
         reading: DigestClockReading,
         snapshot: String?,
     ) {
-        database.withTransaction {
+        database.writeTransaction {
             val checkpoint = reconcile(reading)
             dao.insertRevision(FocusRevisionRecord(checkpoint.epoch.id, reading.wallTime.toString(), snapshot))
         }
     }
 
-    suspend fun checkpoint(reading: DigestClockReading): DigestClockCheckpoint = database.withTransaction { reconcile(reading) }
+    suspend fun checkpoint(reading: DigestClockReading): DigestClockCheckpoint = database.writeTransaction { reconcile(reading) }
 
     suspend fun revisionAtCutoff(
         reading: DigestClockReading,
         nominalAt: Instant,
         plannedClockEpochId: Long,
     ): FocusRevisionRecord? =
-        database.withTransaction {
+        database.writeTransaction {
             val checkpoint = reconcile(reading)
             val revisions = dao.revisionsInEpoch(checkpoint.epoch.id)
             val revision =
