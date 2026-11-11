@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Granted explicitly on synthetic test devices for the digest posting smoke. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <activity android:name=".SpikeActivity" android:exported="true" android:label="@string/spike_launcher_label">
             <intent-filter>

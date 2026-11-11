@@ -142,6 +142,14 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 | M3.2 · Ledger and eligibility | M2 dismissal state, M3.1 and M1 alias/evidence decisions. Add Room claims with unique aliases and per-item membership, nominal cutoff/live gates, next-future resume and provisional late grace. | Verify clock/alias cases, exact cutoff, empty slot, two-worker race, read/open/clear/Pause races, and known posting denial without consuming items. Cover Focus-held ordinary Instant/Batch only after the product decision. |
 | M3.3 · Posting and recovery | M3.2. Wire WorkManager, weekday/weekend slots, posting opt-in and channel checks, and the immutable inbox summary. Reconcile after reboot, relaunch and clock/settings changes. | Pre-commit failure retries once. Kill after claim before post produces zero posts and intact inbox. Kill after post and dismiss produces zero retries. Measure late/missed slots under Doze and OEM restrictions before any timing promise. |
 
+**Debug Android posting smoke.** On a synthetic API 33+ device with the debug app and test APK installed, temporarily grant `android.permission.POST_NOTIFICATIONS` to `com.distractionmanager.manager`. Run the following, then revoke the temporary permission. The API 36 emulator posted one generic count from a synthetic, test-confirmed Room row. Canceling the Android summary and rerunning the same and next slots produced no duplicate, while the item stayed unread. The release APK does not declare the posting permission. This smoke uses a supplied clock and explicit test invocation. WorkManager timing and production removal evidence remain open.
+
+```sh
+adb shell am instrument -w -r -e runDigestPostingSmoke true \
+  -e class com.distractionmanager.manager.digest.DigestPostingSmokeTest \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ### M4 — Source-specific rule slices
 
 - **M4.1 WhatsApp and Business.** Start synthetic fixtures alongside M1. After M2, wire observed identifiers, VIPs, group modes and Batch exceptions, expandable greetings and opt-in phone-number sender routing. Collect sanitized fixtures from both real variants across duplicate names, renamed groups, DM/group identity, repeated history, captions, stickers and redaction. Exit when each enabled identity/payload behavior has fixture and physical-app evidence. Leave ambiguous chats on broader rules.
