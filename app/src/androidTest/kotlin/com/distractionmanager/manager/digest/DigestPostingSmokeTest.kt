@@ -3,6 +3,7 @@ package com.distractionmanager.manager.digest
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +11,8 @@ import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.settings.DigestScheduleStore
+import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.storage.DigestClaimStore
 import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
@@ -29,6 +32,7 @@ import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.UUID
 
 class DigestPostingSmokeTest {
     @Test
@@ -49,6 +53,8 @@ class DigestPostingSmokeTest {
             val hadChannel = manager.getNotificationChannel(DIGEST_CHANNEL_ID) != null
             assumeTrue(manager.activeNotifications.none { it.notification.channelId == DIGEST_CHANNEL_ID })
             val database = ManagerDatabase.inMemory(context)
+            val schedulePreferences = "digest-posting-schedule-${UUID.randomUUID()}"
+            val pausePreferences = "digest-posting-pause-${UUID.randomUUID()}"
             try {
                 publisher.createChannelForOptIn()
                 assumeTrue(publisher.canPost() == DigestPostingGate.ALLOWED)
@@ -58,7 +64,7 @@ class DigestPostingSmokeTest {
                 val dispatch = reading.copy(wallTime = nominal, elapsedRealtimeMillis = 11_000)
                 val clock = DigestClockStore(database, Duration.ZERO)
                 val schedules = FocusScheduleStore(database, clock)
-                val epoch = clock.checkpoint(reading).epoch
+                clock.checkpoint(reading)
                 val source = FocusSource("com.example.synthetic", 0)
                 val inbox = InboxStore(database)
                 val id =
@@ -80,20 +86,13 @@ class DigestPostingSmokeTest {
                         ),
                     )
                 database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
-                val date = nominal.atOffset(ZoneOffset.UTC).toLocalDate()
-                val state =
-                    DigestDispatchState(
-                        DigestSlotSchedule(true, setOf(9 * 60, 10 * 60), emptySet()),
-                        date..date,
-                        ZoneOffset.UTC,
-                        dispatch,
-                        epoch,
-                        null,
-                        30,
-                    )
+                val digestSchedule = DigestScheduleStore(context.getSharedPreferences(schedulePreferences, Context.MODE_PRIVATE))
+                val pause = PauseStore(context.getSharedPreferences(pausePreferences, Context.MODE_PRIVATE))
+                assertTrue(digestSchedule.save(DigestSlotSchedule(true, setOf(9 * 60, 10 * 60), emptySet()), saved))
+                val state = DigestDispatchStateReader(digestSchedule, pause, clock)
                 val ledger = DigestClaimStore(database)
                 val coordinator = DigestDispatchCoordinator(Mutex(), ledger, publisher, schedules)
-                val result = coordinator.reconcile({ state }, ledger::candidates)
+                val result = coordinator.reconcile({ state.read(dispatch, ZoneOffset.UTC, 30) }, ledger::candidates)
                 assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
                 val summary =
                     withTimeout(5_000) {
@@ -115,15 +114,24 @@ class DigestPostingSmokeTest {
                     while (manager.activeNotifications.any { it.key == summary.key }) delay(50)
                 }
 
-                assertEquals(DigestDispatchOutcome.NoDueSlot, coordinator.reconcile({ state }, ledger::candidates).outcome)
+                assertEquals(
+                    DigestDispatchOutcome.NoDueSlot,
+                    coordinator
+                        .reconcile({
+                            state.read(dispatch, ZoneOffset.UTC, 30)
+                        }, ledger::candidates)
+                        .outcome,
+                )
                 val nextReading = dispatch.copy(wallTime = nominal.plusSeconds(3600), elapsedRealtimeMillis = 3_611_000)
-                val next = coordinator.reconcile({ state.copy(clockReading = nextReading) }, ledger::candidates)
+                val next = coordinator.reconcile({ state.read(nextReading, ZoneOffset.UTC, 30) }, ledger::candidates)
                 assertEquals(DigestDispatchOutcome.Empty, next.outcome)
                 assertTrue(manager.activeNotifications.none { it.notification.channelId == DIGEST_CHANNEL_ID })
                 assertEquals(1, inbox.unreadCount(nextReading.wallTime))
             } finally {
                 publisher.cancelSummaries()
                 if (!hadChannel) manager.deleteNotificationChannel(DIGEST_CHANNEL_ID)
+                context.deleteSharedPreferences(schedulePreferences)
+                context.deleteSharedPreferences(pausePreferences)
                 database.close()
             }
         }
