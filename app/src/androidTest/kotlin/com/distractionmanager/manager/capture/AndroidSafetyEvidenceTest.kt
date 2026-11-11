@@ -38,6 +38,23 @@ class AndroidSafetyEvidenceTest {
     }
 
     @Test
+    fun defaultClassifierProtectsVerificationInAnOlderMessage() {
+        val style =
+            Notification
+                .MessagingStyle(sender)
+                .addMessage(VERIFICATION, 10, sender)
+                .addMessage(ROUTINE, 20, sender)
+        val evidence =
+            readAndroidSafetyEvidence(
+                context,
+                builder().setStyle(style).build(),
+                SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL,
+            )
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluateNotificationSafety(evidence))
+    }
+
+    @Test
     fun redactedSmsContentStaysVisibleWhenCallerReportsSensitiveSource() {
         val alert = builder().setContentTitle("New message").setContentText("Content hidden").build()
 

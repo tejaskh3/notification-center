@@ -7,6 +7,7 @@ import android.os.Bundle
 import com.distractionmanager.domain.capture.NotificationSafetyInput
 import com.distractionmanager.domain.capture.SafetyEvidence
 import com.distractionmanager.domain.capture.SourceSafetyContext
+import com.distractionmanager.domain.capture.classifyVerificationText
 
 /**
  * Reads the whole Android alert without logging, storing, or dereferencing message content URIs.
@@ -17,7 +18,7 @@ internal fun readAndroidSafetyEvidence(
     context: Context,
     notification: Notification,
     sourceContext: SourceSafetyContext,
-    classifyText: (CharSequence) -> SafetyEvidence,
+    classifyText: (CharSequence) -> SafetyEvidence = ::classifyVerificationText,
 ): NotificationSafetyInput {
     val extras = notification.extras ?: Bundle.EMPTY
     val isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
