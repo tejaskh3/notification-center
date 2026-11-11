@@ -1,4 +1,5 @@
 <resources>
+    <string name="spike_launcher_label">Notification Spike</string>
     <string name="spike_access">Open notification access settings</string>
     <string name="spike_instant">Instant</string>
     <string name="spike_hold">Hold</string>
