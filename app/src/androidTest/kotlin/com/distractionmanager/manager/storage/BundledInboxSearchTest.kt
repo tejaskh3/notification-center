@@ -80,6 +80,72 @@ class BundledInboxSearchTest {
         }
 
     @Test
+    fun failedFts5RebuildKeepsTheLegacyIndexAndCanBeRetried() =
+        runBlocking {
+            val context = instrumentation.targetContext
+            val name = "bundled-v9-rollback-test.db"
+            val file = context.getDatabasePath(name)
+            val original = "Synthetic recovery reference. ".repeat(40)
+            val now = Instant.ofEpochMilli(2000)
+            context.deleteDatabase(name)
+            try {
+                migration.createDatabase(name, 9).use { old ->
+                    old.execSQL(
+                        """
+                        INSERT INTO inbox_entry
+                            (id, sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                             title, preview, reason, ordinaryDisposition, compressedPreview)
+                        VALUES (1, 'com.example.synthetic', 0, 'first', 1, 1000, 1000,
+                                'First alert', ?, 'APP_MODE', 'BATCH', NULL),
+                               (2, 'com.example.synthetic', 0, 'second', 1, 1000, 1000,
+                                'Second alert', 'Legacy text', 'APP_MODE', 'BATCH', X'00')
+                        """.trimIndent(),
+                        arrayOf(original),
+                    )
+                }
+                val upgrading = ManagerDatabase.open(context, file)
+                try {
+                    val failure =
+                        runCatching { InboxStore(upgrading).search("recovery", history = false, now) }.exceptionOrNull()
+                    assertEquals("Could not decode saved notification preview", failure?.message)
+                } finally {
+                    upgrading.close()
+                }
+                BundledSQLiteDriver().open(file.path).use { old ->
+                    old.prepare("PRAGMA user_version").use { version ->
+                        assertTrue(version.step())
+                        assertEquals(9, version.getInt(0))
+                    }
+                    old
+                        .prepare(
+                            "SELECT inbox_entry.preview, compressedPreview FROM inbox_entry " +
+                                "JOIN inbox_search ON inbox_search.docid = inbox_entry.id " +
+                                "WHERE inbox_search MATCH 'recovery'",
+                        ).use { rows ->
+                            assertTrue(rows.step())
+                            assertEquals(original, rows.getText(0))
+                            assertTrue(rows.isNull(1))
+                        }
+                    old.execSQL("UPDATE inbox_entry SET preview = 'Repaired preview', compressedPreview = NULL WHERE id = 2")
+                    old.prepare("SELECT docid FROM inbox_search WHERE inbox_search MATCH 'repaired'").use { rows ->
+                        assertTrue(rows.step())
+                        assertEquals(2L, rows.getLong(0))
+                    }
+                }
+                val recovered = ManagerDatabase.open(context, file)
+                try {
+                    val store = InboxStore(recovered)
+                    assertEquals(original, store.search("recovery", history = false, now).single().preview)
+                    assertEquals("Repaired preview", store.search("repaired", history = false, now).single().preview)
+                } finally {
+                    recovered.close()
+                }
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+
+    @Test
     fun bundledMigrationRebuildsLegacyInboxSearch() =
         runBlocking {
             val context = instrumentation.targetContext
