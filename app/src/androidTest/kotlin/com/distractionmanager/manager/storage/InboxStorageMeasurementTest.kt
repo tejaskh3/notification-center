@@ -5,6 +5,9 @@ import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
+import com.distractionmanager.domain.digest.DigestHoldKind
+import com.distractionmanager.domain.digest.DigestOccurrence
+import com.distractionmanager.domain.digest.DigestSlotAlias
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -28,6 +31,7 @@ class InboxStorageMeasurementTest {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("measureInboxStorage") == "true")
+            val includeDigest = arguments.getString("includeDigestStorage") == "true"
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
             val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
             val reduceRetention = arguments.getString("measureRetentionReduction") == "true"
@@ -57,6 +61,7 @@ class InboxStorageMeasurementTest {
             try {
                 var retentionDays = 90
                 val store = InboxStore(database) { retentionDays }
+                val claims = if (includeDigest) DigestClaimStore(database) else null
                 val now = Instant.parse("2026-11-11T10:00:00Z")
                 if (includeInsights) {
                     seedInsightsHistory(database, now.atOffset(ZoneOffset.UTC).toLocalDate(), ::sampleFootprint)
@@ -88,6 +93,7 @@ class InboxStorageMeasurementTest {
                                             preview = preview,
                                             reason = "APP_MODE",
                                             ordinaryDisposition = "BATCH",
+                                            digestHoldKind = if (includeDigest) DigestHoldKind.ORDINARY_BATCH.name else null,
                                             sourceLabel = "Fixture ${row % 25}",
                                             senderLabel = "Synthetic sender ${row % 100}",
                                         ),
@@ -98,6 +104,24 @@ class InboxStorageMeasurementTest {
                         }
                     }
                     sampleFootprint()
+                    if (claims != null) {
+                        database.fixtureExec(
+                            """
+                            INSERT INTO confirmed_inbox_removal (inboxId)
+                            SELECT id FROM inbox_entry WHERE savedAtMillis BETWEEN ? AND ? AND handledAtMillis IS NULL
+                            """.trimIndent(),
+                            saved,
+                            saved + 999,
+                        )
+                        val nominal = Instant.ofEpochMilli(saved).plusSeconds(10)
+                        val date = nominal.atOffset(ZoneOffset.UTC).toLocalDate()
+                        val slot = DigestOccurrence(nominal, setOf(DigestSlotAlias(date, 600)))
+                        val candidates = claims.candidates(slot, nominal, retentionDays)
+                        assertEquals(750, candidates.size)
+                        val claim = claims.claim(slot, candidates.keys, nominal, retentionDays)
+                        assertTrue(claim is DigestClaimResult.Ready && claim.itemCount == 750)
+                        sampleFootprint()
+                    }
                     if (day == 89) fillPeak = peak.get()
                     if (day >= 90) {
                         val removed = store.prune(Instant.ofEpochMilli(saved + 1_000))
@@ -145,6 +169,12 @@ class InboxStorageMeasurementTest {
                         assertEquals(remainingRows, rows.getInt(0))
                         "compressed_rows=${rows.getLong(1)} stored_preview_bytes=${rows.getLong(2)}"
                     }
+                if (includeDigest) {
+                    assertRowCount(database, "digest_attempt", 90 + turnoverDays)
+                    assertRowCount(database, "digest_alias_claim", 90 + turnoverDays)
+                    assertRowCount(database, "digest_item_claim", remainingRows * 3 / 4)
+                    assertRowCount(database, "confirmed_inbox_removal", remainingRows * 3 / 4)
+                }
                 val ftsSegmentBytes =
                     database.fixtureQuery("SELECT coalesce(sum(length(block)), 0) FROM inbox_search_data") { rows ->
                         assertTrue(rows.step())
@@ -162,7 +192,7 @@ class InboxStorageMeasurementTest {
                 val report =
                     "rows=$remainingRows expired_rows=$expiredRows " +
                         "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
-                        "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
+                        "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes digest_seeded=$includeDigest " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
                         "peak_sampled_bytes=${peak.get()} checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
@@ -173,6 +203,17 @@ class InboxStorageMeasurementTest {
                     .deleteDatabase(path)
             }
         }
+
+    private suspend fun assertRowCount(
+        database: ManagerDatabase,
+        table: String,
+        expected: Int,
+    ) {
+        database.fixtureQuery("SELECT count(*) FROM $table") { rows ->
+            assertTrue(rows.step())
+            assertEquals(table, expected, rows.getInt(0))
+        }
+    }
 
     private suspend fun seedInsightsHistory(
         database: ManagerDatabase,
