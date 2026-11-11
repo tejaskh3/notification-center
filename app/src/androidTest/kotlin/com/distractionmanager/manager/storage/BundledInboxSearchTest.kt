@@ -54,7 +54,7 @@ class BundledInboxSearchTest {
                         platform.close()
                     }
 
-                val bundled = builder().setDriver(BundledSQLiteDriver()).build()
+                val bundled = ManagerDatabase.open(context, file)
                 try {
                     val store = InboxStore(bundled)
                     assertEquals(preview, store.search("caf pick", history = false, now).single().preview)
@@ -102,7 +102,7 @@ class BundledInboxSearchTest {
                         """.trimIndent(),
                     )
                 }
-                val database = Room.databaseBuilder(context, ManagerDatabase::class.java, name).setDriver(BundledSQLiteDriver()).build()
+                val database = ManagerDatabase.open(context, context.getDatabasePath(name))
                 try {
                     val result = InboxStore(database).search("upgrade", history = false, Instant.ofEpochMilli(2000))
                     assertEquals("Indexed during upgrade", result.single().preview)

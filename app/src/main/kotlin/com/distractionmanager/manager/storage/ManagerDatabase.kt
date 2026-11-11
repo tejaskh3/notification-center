@@ -8,6 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import java.io.File
 
@@ -54,10 +55,14 @@ internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun notificationCountDao(): NotificationCountDao
 
     companion object {
-        fun open(context: Context): ManagerDatabase {
-            val databaseFile = File(context.noBackupFilesDir, "distraction-manager.db")
-            return Room.databaseBuilder(context, ManagerDatabase::class.java, databaseFile.path).build()
-        }
+        fun open(
+            context: Context,
+            databaseFile: File = File(context.noBackupFilesDir, "distraction-manager.db"),
+        ): ManagerDatabase =
+            Room
+                .databaseBuilder(context, ManagerDatabase::class.java, databaseFile.path)
+                .setDriver(BundledSQLiteDriver())
+                .build()
     }
 }
 
