@@ -1,8 +1,8 @@
 package com.distractionmanager.manager.storage
 
 import android.database.sqlite.SQLiteException
-import androidx.sqlite.db.SimpleSQLiteQuery
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.PooledConnection
+import androidx.room.execSQL
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.DeflaterOutputStream
@@ -20,8 +20,8 @@ internal fun compressInboxPreview(preview: String): ByteArray? {
 }
 
 /** Call on the same SQLite connection and transaction as the Inbox insert. */
-internal fun InboxEntry.withCompressedPreview(
-    database: SupportSQLiteDatabase,
+internal suspend fun InboxEntry.withCompressedPreview(
+    database: PooledConnection,
     compressed: ByteArray,
 ): InboxEntry {
     val original = checkNotNull(preview)
@@ -34,19 +34,16 @@ internal fun InboxEntry.withCompressedPreview(
     // Inbox searches are conjunctions of single-token prefixes. Removing repeated tokens
     // retains those matches and leaves FTS4 with persistent content for updates and deletes.
     val tokens =
-        database
-            .query(
-                SimpleSQLiteQuery(
-                    """
-                    SELECT group_concat(token, ' ')
-                    FROM (SELECT DISTINCT token FROM temp.inbox_tokenizer WHERE input = ?)
-                    """.trimIndent(),
-                    arrayOf(original),
-                ),
-            ).use { cursor ->
-                check(cursor.moveToFirst())
-                cursor.getString(0).orEmpty()
-            }
+        database.usePrepared(
+            """
+            SELECT group_concat(token, ' ')
+            FROM (SELECT DISTINCT token FROM temp.inbox_tokenizer WHERE input = ?)
+            """.trimIndent(),
+        ) { statement ->
+            statement.bindText(1, original)
+            check(statement.step())
+            if (statement.isNull(0)) "" else statement.getText(0)
+        }
     return if (compressed.size.toLong() + tokens.toByteArray().size < original.toByteArray().size) {
         copy(preview = tokens, compressedPreview = compressed)
     } else {

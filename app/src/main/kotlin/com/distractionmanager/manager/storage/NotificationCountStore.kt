@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
 import com.distractionmanager.domain.digest.DigestDismissalEvidence
@@ -46,7 +45,7 @@ internal class NotificationCountStore(
         endExclusive: LocalDate,
     ): NotificationCountSnapshot {
         require(startInclusive < endExclusive) { "Notification count dates must be ordered" }
-        return database.withTransaction {
+        return database.writeTransaction {
             NotificationCountSnapshot(revision(), dao.counts(startInclusive.toEpochDay(), endExclusive.toEpochDay()))
         }
     }
@@ -64,9 +63,9 @@ internal class NotificationCountStore(
         observed: List<ObservedNotificationCount>,
         outcomes: List<NotificationCountOutcomeIncrement> = emptyList(),
     ): NotificationCountWriteResult =
-        database.withTransaction {
+        database.writeTransaction {
             val currentRevision = revision()
-            if (currentRevision != expectedRevision) return@withTransaction NotificationCountWriteResult.STALE
+            if (currentRevision != expectedRevision) return@writeTransaction NotificationCountWriteResult.STALE
             val pending = mutableMapOf<CountDay, DailyNotificationCountRecord>()
 
             suspend fun current(day: CountDay): DailyNotificationCountRecord =
@@ -101,7 +100,7 @@ internal class NotificationCountStore(
         }
 
     suspend fun clearForReset() {
-        database.withTransaction {
+        database.writeTransaction {
             val currentRevision = revision()
             dao.clearCounts()
             advanceRevision(currentRevision)

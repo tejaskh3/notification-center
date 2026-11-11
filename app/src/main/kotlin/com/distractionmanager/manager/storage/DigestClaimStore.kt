@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import java.time.Instant
@@ -50,9 +49,9 @@ internal class DigestClaimStore(
         val nominalMillis = occurrence.nominalAt.toEpochMilli()
         val retentionCutoff = inboxRetentionCutoff(dispatchAt, retentionDays)
 
-        return database.withTransaction {
+        return database.writeTransaction {
             for (alias in occurrence.aliases) {
-                if (dao.hasAlias(alias.date.toString(), alias.minuteOfDay)) return@withTransaction DigestClaimResult.AlreadyResolved
+                if (dao.hasAlias(alias.date.toString(), alias.minuteOfDay)) return@writeTransaction DigestClaimResult.AlreadyResolved
             }
             val items =
                 eligibleIds.chunked(CANDIDATE_QUERY_SIZE).flatMap { ids ->

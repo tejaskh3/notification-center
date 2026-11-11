@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.withTransaction
 import com.distractionmanager.domain.usage.DeviceDailyUsage
 import com.distractionmanager.domain.usage.DeviceUsageCheckpoint
 import com.distractionmanager.domain.usage.DeviceUsageSessions
@@ -48,7 +47,7 @@ internal class UsageStore(
     private val dao = database.usageDao()
 
     suspend fun readState(): UsageStoreState =
-        database.withTransaction {
+        database.writeTransaction {
             val record = dao.checkpoint()
             val observation = record?.observation()
             val foreground =
@@ -80,9 +79,9 @@ internal class UsageStore(
         sessions: ForegroundSessions? = null,
         deviceSessions: DeviceUsageSessions? = null,
     ): UsageWriteResult =
-        database.withTransaction {
+        database.writeTransaction {
             val current = dao.checkpoint()
-            if ((current?.revision ?: 0) != expectedRevision) return@withTransaction UsageWriteResult.STALE
+            if ((current?.revision ?: 0) != expectedRevision) return@writeTransaction UsageWriteResult.STALE
 
             val checkpoint = result.checkpoint
             val window = result.coveredWindow
@@ -97,7 +96,7 @@ internal class UsageStore(
 
                 val startMillis = window.start.exactEpochMillis()
                 val endMillis = window.endExclusive.exactEpochMillis()
-                if (dao.overlaps(startMillis, endMillis)) return@withTransaction UsageWriteResult.OVERLAP
+                if (dao.overlaps(startMillis, endMillis)) return@writeTransaction UsageWriteResult.OVERLAP
                 insertWindow(window, checkpoint.zone, sessions, startMillis, endMillis)
                 if (deviceSessions != null) {
                     val days = aggregateDeviceUsageDays(window, deviceSessions, checkpoint.zone)
@@ -143,7 +142,7 @@ internal class UsageStore(
         lastDateInclusive: LocalDate,
         zone: ZoneId? = null,
     ): UsageHourTotals =
-        database.withTransaction {
+        database.writeTransaction {
             require(firstDate <= lastDateInclusive)
             val firstDay = firstDate.toEpochDay()
             val lastDay = lastDateInclusive.toEpochDay()

@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
 import androidx.room.Room
-import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -112,7 +111,7 @@ class InboxStoreTest {
 
             val rolledBack =
                 runCatching {
-                    database.withTransaction {
+                    database.writeTransaction {
                         store.save(sample.copy(generation = 2, preview = "Rollback marker. ".repeat(40)))
                         error("Synthetic rollback")
                     }
