@@ -134,9 +134,12 @@ class MainActivity : ComponentActivity() {
                     AppRulesScreen(inboxStore, managerApplication.appRules, resumeRevision, backToInbox = { showingRules = false })
                 } else if (showingInsights) {
                     BackHandler { showingInsights = false }
+                    val generation = managerApplication.resetGeneration
                     InsightsRoute(
                         store = managerApplication.usageStore,
                         prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
+                        displayStore = managerApplication.insightsDisplay,
+                        saveHidden = { packageName, hidden -> managerApplication.setInsightsAppHidden(generation, packageName, hidden) },
                         refreshRevision = usageRevision,
                         usageGranted = usageGranted,
                         usageSettingsUnavailable = usageSettingsUnavailable,

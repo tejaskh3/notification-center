@@ -81,6 +81,8 @@ private sealed interface InsightsScreenData {
 internal fun InsightsRoute(
     store: UsageStore,
     prepareWeeklyShare: suspend (WeeklyShareCard) -> Intent?,
+    displayStore: InsightsDisplayStore,
+    saveHidden: suspend (String, Boolean) -> Boolean,
     refreshRevision: Int,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
@@ -92,19 +94,25 @@ internal fun InsightsRoute(
     var appPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var showingWeekly by rememberSaveable { mutableStateOf(false) }
+    var showingDisplay by rememberSaveable { mutableStateOf(false) }
     if (showingWeekly) {
         BackHandler { showingWeekly = false }
         WeeklyPreviewRoute(store, refreshRevision, prepareWeeklyShare, backToInsights = { showingWeekly = false })
         return
     }
-    val data = remember(store, refreshRevision, period) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
+    if (showingDisplay) {
+        BackHandler { showingDisplay = false }
+        InsightsDisplayRoute(store, displayStore, refreshRevision, saveHidden, back = { showingDisplay = false })
+        return
+    }
+    val data = remember(store, displayStore, refreshRevision, period) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
     LaunchedEffect(data) {
         data.value =
             try {
                 withContext(Dispatchers.IO) {
                     val now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault())
                     val today = now.toLocalDate()
-                    val totals = store.totals(today.minusDays(period.days - 1L), today)
+                    val totals = store.totals(today.minusDays(period.days - 1L), today).showingApps(displayStore.hiddenPackages())
                     val summary = summarizeRecentUsage(totals, now)
                     val range = UsageTrendRange(totals, now, period.days)
                     val trends = if (period == InsightsPeriod.TODAY) null else range.trends()
@@ -138,6 +146,7 @@ internal fun InsightsRoute(
         },
         closeApp = closeApp,
         openWeekly = { showingWeekly = true },
+        openDisplay = { showingDisplay = true },
         usageGranted = usageGranted,
         usageSettingsUnavailable = usageSettingsUnavailable,
         openUsageSettings = openUsageSettings,
@@ -156,6 +165,7 @@ private fun InsightsScreen(
     openApp: (String) -> Unit,
     closeApp: () -> Unit,
     openWeekly: () -> Unit,
+    openDisplay: () -> Unit,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
     openUsageSettings: () -> Unit,
@@ -196,6 +206,7 @@ private fun InsightsScreen(
                                 }
                             }
                         }
+                        TextButton(onClick = openDisplay) { Text(stringResource(R.string.insights_display_title)) }
                     } else {
                         TextButton(onClick = closeApp) { Text(stringResource(R.string.insights_back_to_insights)) }
                     }
@@ -346,7 +357,7 @@ internal fun formatUsageDuration(duration: Duration): String {
 }
 
 @Suppress("DEPRECATION") // The flags overload requires API 33.
-private fun PackageManager.labelFor(packageName: String): String =
+internal fun PackageManager.labelFor(packageName: String): String =
     try {
         getApplicationLabel(getApplicationInfo(packageName, 0)).toString().ifBlank { packageName }
     } catch (_: PackageManager.NameNotFoundException) {
