@@ -1,0 +1,218 @@
+package com.distractionmanager.manager.digest
+
+import com.distractionmanager.domain.capture.RemovalEvidence
+import com.distractionmanager.domain.digest.DigestClockEpoch
+import com.distractionmanager.domain.digest.DigestDismissalEvidence
+import com.distractionmanager.domain.digest.DigestFocusGate
+import com.distractionmanager.domain.digest.DigestHoldKind
+import com.distractionmanager.domain.digest.DigestInboxState
+import com.distractionmanager.domain.digest.DigestItemCandidate
+import com.distractionmanager.domain.digest.DigestOccurrence
+import com.distractionmanager.domain.digest.DigestSlotAlias
+import com.distractionmanager.domain.digest.DigestSlotSchedule
+import com.distractionmanager.manager.storage.DigestClaimResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class DigestDispatchCoordinatorTest {
+    private val date = LocalDate.of(2026, 11, 9)
+    private val nominalAt = date.atTime(10, 0).toInstant(ZoneOffset.UTC)
+    private val state =
+        DigestDispatchState(
+            schedule = DigestSlotSchedule(true, setOf(9 * 60, 10 * 60, 11 * 60), emptySet()),
+            dates = date..date,
+            zone = ZoneOffset.UTC,
+            now = nominalAt,
+            clockEpoch = DigestClockEpoch(1, Instant.EPOCH),
+            resumeAfter = null,
+            retentionDays = 30,
+        )
+    private val candidate =
+        DigestItemCandidate(
+            savedAt = nominalAt.minusSeconds(60),
+            expiresAt = nominalAt.plusSeconds(60),
+            inboxState = DigestInboxState.ACTIVE_UNREAD,
+            alreadyClaimed = false,
+            holdKind = DigestHoldKind.ORDINARY_BATCH,
+            focusAtCutoff = DigestFocusGate.OPEN,
+            focusAtDispatch = DigestFocusGate.OPEN,
+            dismissal = DigestDismissalEvidence.ConfirmedAppRemoval,
+        )
+
+    @Test
+    fun skipsEarlierSlotAndClaimsOnlyIndependentlyConfirmedOrdinaryBatchItems() =
+        runBlocking {
+            val ledger = FakeLedger()
+            val posted = mutableListOf<DigestClaimResult.Ready>()
+            val coordinator =
+                ledger.coordinator(post = {
+                    posted.add(it)
+                    DigestPostResult.Requested
+                })
+
+            val result =
+                coordinator.reconcile({ state }) { due, observedAt ->
+                    assertEquals(nominalAt, due.nominalAt)
+                    assertEquals(state.now, observedAt)
+                    mapOf(
+                        1L to candidate,
+                        2L to
+                            candidate.copy(
+                                dismissal = DigestDismissalEvidence.Observed(RemovalEvidence.LISTENER_REMOVAL_MATCHED_REQUEST),
+                            ),
+                        3L to candidate.copy(holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH),
+                        4L to candidate.copy(savedAt = due.nominalAt),
+                        5L to candidate.copy(focusAtDispatch = DigestFocusGate.CLOSED),
+                        6L to candidate.copy(dismissal = DigestDismissalEvidence.Unavailable),
+                    )
+                }
+
+            assertEquals(listOf(emptySet<Long>(), setOf(1L)), ledger.claimedItems)
+            assertEquals(setOf(DigestSlotAlias(date, 9 * 60), DigestSlotAlias(date, 10 * 60)), ledger.aliases)
+            assertEquals(listOf(DigestClaimResult.Ready(2L, 1)), posted)
+            assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
+            assertEquals(nominalAt.plusSeconds(3600), result.nextFuture?.nominalAt)
+        }
+
+    @Test
+    fun blockedBeforeClaimLeavesItemsAndTheDueSlotUnconsumed() =
+        runBlocking {
+            val ledger = FakeLedger()
+            var gate = DigestPostingGate.CHANNEL_BLOCKED
+            val coordinator = ledger.coordinator(canPost = { gate })
+
+            val initiallyBlocked = coordinator.reconcile({ state }) { _, _ -> error("Denied dispatch read candidates") }
+            assertEquals(DigestDispatchOutcome.Blocked(DigestPostingGate.CHANNEL_BLOCKED), initiallyBlocked.outcome)
+            assertTrue(ledger.aliases.isEmpty())
+
+            gate = DigestPostingGate.ALLOWED
+            val blockedDuringRead =
+                coordinator.reconcile({ state }) { _, _ ->
+                    gate = DigestPostingGate.PERMISSION_DENIED
+                    mapOf(1L to candidate)
+                }
+            assertEquals(DigestDispatchOutcome.Blocked(DigestPostingGate.PERMISSION_DENIED), blockedDuringRead.outcome)
+            assertEquals(setOf(DigestSlotAlias(date, 9 * 60)), ledger.aliases)
+            assertEquals(listOf(emptySet<Long>()), ledger.claimedItems)
+        }
+
+    @Test
+    fun failureBeforeCommitRetriesButFailureAfterCommitDoesNotRepost() =
+        runBlocking {
+            val ledger = FakeLedger()
+            var failBeforeCommit = true
+            var postCalls = 0
+            ledger.beforeCommit = { ids -> if (ids.isNotEmpty() && failBeforeCommit) throw IOException("Synthetic claim failure") }
+            val coordinator =
+                ledger.coordinator(post = {
+                    postCalls++
+                    throw IOException("Synthetic interruption after claim")
+                })
+
+            suspend fun dispatch() = coordinator.reconcile({ state }) { _, _ -> mapOf(1L to candidate) }
+
+            val before = runCatching { dispatch() }
+            assertTrue(before.exceptionOrNull() is IOException)
+            assertFalse(DigestSlotAlias(date, 10 * 60) in ledger.aliases)
+            assertEquals(0, postCalls)
+
+            failBeforeCommit = false
+            val after = runCatching { dispatch() }
+            assertTrue(after.exceptionOrNull() is IOException)
+            assertTrue(DigestSlotAlias(date, 10 * 60) in ledger.aliases)
+            assertEquals(1, postCalls)
+
+            assertEquals(DigestDispatchOutcome.NoDueSlot, dispatch().outcome)
+            assertEquals(1, postCalls)
+        }
+
+    @Test
+    fun concurrentWakeupsAndResetObserveTheSameClaimAndPostBoundary() =
+        runBlocking {
+            val mutex = Mutex()
+            val ledger = FakeLedger()
+            val claimEntered = CompletableDeferred<Unit>()
+            val releaseClaim = CompletableDeferred<Unit>()
+            ledger.beforeCommit = { ids ->
+                if (ids.isNotEmpty()) {
+                    claimEntered.complete(Unit)
+                    releaseClaim.await()
+                }
+            }
+            val operations = mutableListOf<String>()
+            var active = true
+            val coordinator =
+                ledger.coordinator(mutex, post = {
+                    operations.add("post")
+                    DigestPostResult.Requested
+                })
+            val first = async { coordinator.reconcile({ state }) { _, _ -> mapOf(1L to candidate) } }
+            claimEntered.await()
+            val duplicate =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.reconcile({ state.takeIf { active } }) { _, _ -> error("Duplicate dispatch read candidates") }
+                }
+            val reset =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    mutex.withLock {
+                        active = false
+                        ledger.aliases.clear()
+                        operations.add("reset")
+                    }
+                }
+
+            assertFalse(reset.isCompleted)
+            releaseClaim.complete(Unit)
+            assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), first.await().outcome)
+            assertEquals(DigestDispatchOutcome.NoDueSlot, duplicate.await().outcome)
+            reset.await()
+            assertEquals(listOf("post", "reset"), operations)
+            assertEquals(
+                DigestDispatchOutcome.Inactive,
+                coordinator.reconcile({ state.takeIf { active } }) { _, _ -> error("Stale wakeup read candidates") }.outcome,
+            )
+        }
+
+    private class FakeLedger {
+        val aliases = mutableSetOf<DigestSlotAlias>()
+        val claimedItems = mutableListOf<Set<Long>>()
+        var beforeCommit: suspend (Set<Long>) -> Unit = {}
+
+        fun coordinator(
+            mutex: Mutex = Mutex(),
+            canPost: () -> DigestPostingGate = { DigestPostingGate.ALLOWED },
+            post: (DigestClaimResult.Ready) -> DigestPostResult = { error("Unexpected post") },
+        ) = DigestDispatchCoordinator(mutex, { _, _ -> aliases.toSet() }, ::claim, canPost, post)
+
+        private suspend fun claim(
+            occurrence: DigestOccurrence,
+            itemIds: Set<Long>,
+            dispatchAt: Instant,
+            retentionDays: Int,
+        ): DigestClaimResult {
+            assertTrue(dispatchAt >= occurrence.nominalAt)
+            assertEquals(30, retentionDays)
+            if (occurrence.aliases.any { it in aliases }) return DigestClaimResult.AlreadyResolved
+            beforeCommit(itemIds)
+            aliases.addAll(occurrence.aliases)
+            claimedItems.add(itemIds)
+            return if (itemIds.isEmpty()) {
+                DigestClaimResult.Empty
+            } else {
+                DigestClaimResult.Ready(claimedItems.size.toLong(), itemIds.size)
+            }
+        }
+    }
+}
