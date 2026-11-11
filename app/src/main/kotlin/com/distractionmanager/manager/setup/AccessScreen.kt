@@ -1,0 +1,184 @@
+package com.distractionmanager.manager.setup
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.distractionmanager.manager.R
+
+private val lightColors =
+    lightColorScheme(
+        primary = Color(0xFF0B4F46),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE3F2EF),
+        onPrimaryContainer = Color(0xFF0A4F45),
+        background = Color(0xFFFAF9F5),
+        onBackground = Color(0xFF14161B),
+        surface = Color.White,
+        onSurface = Color(0xFF14161B),
+    )
+private val darkColors =
+    darkColorScheme(
+        primary = Color(0xFF9FE3D6),
+        onPrimary = Color(0xFF073A33),
+        primaryContainer = Color(0xFF0B4F46),
+        onPrimaryContainer = Color(0xFFBFE6DF),
+    )
+
+@Composable
+internal fun AccessScreen(
+    notificationStatus: NotificationAccessStatus,
+    usageGranted: Boolean,
+    manualSelected: Boolean,
+    notificationSettingsUnavailable: Boolean,
+    usageSettingsUnavailable: Boolean,
+    openNotificationSettings: () -> Unit,
+    openUsageSettings: () -> Unit,
+    selectManual: () -> Unit,
+) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            Box(
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        stringResource(if (manualSelected) R.string.access_settings_title else R.string.setup_title),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
+                    NotificationAccessCard(notificationStatus, notificationSettingsUnavailable, openNotificationSettings)
+                    UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
+
+                    if (manualSelected) {
+                        Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.setup_manual_explanation))
+                    } else {
+                        Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.setup_manual_action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationAccessCard(
+    status: NotificationAccessStatus,
+    settingsUnavailable: Boolean,
+    openSettings: () -> Unit,
+) {
+    val statusText =
+        when (status) {
+            NotificationAccessStatus.OFF -> R.string.setup_notification_off
+            NotificationAccessStatus.DISCONNECTED -> R.string.setup_notification_disconnected
+            NotificationAccessStatus.CONNECTED -> R.string.setup_notification_connected
+        }
+    AccessCard(
+        title = stringResource(R.string.setup_notification_title),
+        status = stringResource(statusText),
+        disclosure = stringResource(R.string.setup_notification_disclosure),
+        action =
+            stringResource(
+                if (status == NotificationAccessStatus.OFF) {
+                    R.string.setup_notification_open_settings
+                } else {
+                    R.string.setup_notification_manage
+                },
+            ),
+        openSettings = openSettings,
+        hint =
+            when {
+                settingsUnavailable -> stringResource(R.string.setup_notification_settings_unavailable)
+                status == NotificationAccessStatus.DISCONNECTED -> stringResource(R.string.setup_notification_recovery)
+                else -> null
+            },
+    )
+}
+
+@Composable
+private fun UsageAccessCard(
+    granted: Boolean,
+    settingsUnavailable: Boolean,
+    openSettings: () -> Unit,
+) {
+    AccessCard(
+        title = stringResource(R.string.setup_usage_title),
+        status = stringResource(if (granted) R.string.setup_usage_allowed else R.string.setup_usage_off),
+        disclosure = stringResource(R.string.setup_usage_disclosure),
+        action = stringResource(if (granted) R.string.setup_usage_manage else R.string.setup_usage_open_settings),
+        openSettings = openSettings,
+        hint = if (settingsUnavailable) stringResource(R.string.setup_usage_settings_unavailable) else null,
+    )
+}
+
+@Composable
+private fun AccessCard(
+    title: String,
+    status: String,
+    disclosure: String,
+    action: String,
+    openSettings: () -> Unit,
+    hint: String?,
+) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Text(
+                    status,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Text(disclosure, style = MaterialTheme.typography.bodyMedium)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = openSettings) { Text(action) }
+        }
+    }
+}
