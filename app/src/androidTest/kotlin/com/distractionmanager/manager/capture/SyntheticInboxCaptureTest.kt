@@ -22,6 +22,7 @@ import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
+import com.distractionmanager.manager.storage.fixtureExec
 import com.distractionmanager.manager.storage.writeTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -183,6 +184,39 @@ class SyntheticInboxCaptureTest {
         }
         list.performScrollToKey(1L)
         compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun retryLoadingRecoversTheInboxAfterAStorageError() {
+        save(trial, rollback = false)
+        runBlocking {
+            database.fixtureExec("UPDATE inbox_entry SET compressedPreview = X'00'")
+        }
+        val store = InboxStore(database)
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            runCatching { compose.onNode(hasScrollAction()).performScrollToKey("inbox-load-error") }.isSuccess
+        }
+        compose.onNodeWithText("Could not load saved notifications.").assertIsDisplayed()
+        runBlocking {
+            database.fixtureExec("UPDATE inbox_entry SET compressedPreview = NULL")
+        }
+        compose.onNodeWithText("Retry loading notifications").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     }
 
     private fun save(

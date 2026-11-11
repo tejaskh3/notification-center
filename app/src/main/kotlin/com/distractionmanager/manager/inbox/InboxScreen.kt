@@ -416,7 +416,19 @@ private fun InboxContent(
 
                 when (rows) {
                     InboxRows.Loading -> item { Text(stringResource(R.string.inbox_loading)) }
-                    InboxRows.Failed -> item { Text(stringResource(R.string.inbox_load_failed)) }
+                    InboxRows.Failed ->
+                        item(key = "inbox-load-error") {
+                            Column {
+                                Text(
+                                    stringResource(R.string.inbox_load_failed),
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                TextButton(onClick = refresh, enabled = !editing) {
+                                    Text(stringResource(R.string.inbox_retry_loading))
+                                }
+                            }
+                        }
                     is InboxRows.Loaded -> {
                         if (rows.entries.isEmpty()) {
                             item { InboxEmpty(section, hasSearch = search.isNotBlank()) }
