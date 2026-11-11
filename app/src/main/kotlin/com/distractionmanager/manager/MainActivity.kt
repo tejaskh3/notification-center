@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.distractionmanager.manager.digest.ACTION_OPEN_DIGEST_INBOX
 import com.distractionmanager.manager.focus.FocusScheduleScreen
+import com.distractionmanager.manager.focus.currentInboxFocusPreview
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
@@ -154,6 +155,13 @@ class MainActivity : ComponentActivity() {
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
                             openAppRules = { showingRules = true },
                             openInsights = { showingInsights = true },
+                            focusPreview =
+                                currentInboxFocusPreview(
+                                    managerApplication.focusSchedules,
+                                    inboxStore,
+                                    managerApplication.appRules,
+                                    resumeRevision,
+                                ),
                         )
                     }
                 }

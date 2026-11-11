@@ -45,6 +45,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.focus.InboxFocusPreview
+import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import kotlinx.coroutines.launch
@@ -79,6 +81,7 @@ internal fun InboxRoute(
     openAppRules: () -> Unit,
     openSource: (InboxEntry) -> SourceHandoffResult,
     openInsights: () -> Unit,
+    focusPreview: InboxFocusPreview?,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -145,6 +148,7 @@ internal fun InboxRoute(
             }
         },
         openInsights = openInsights,
+        focusPreview = focusPreview,
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
     )
@@ -185,6 +189,7 @@ private fun InboxContent(
     openAppRules: () -> Unit,
     openItem: (Long) -> Unit,
     openInsights: () -> Unit,
+    focusPreview: InboxFocusPreview?,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
 ) {
@@ -237,6 +242,10 @@ private fun InboxContent(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                }
+
+                if (focusPreview != null) {
+                    item(key = "focus-preview") { InboxFocusStatusCard(focusPreview) }
                 }
 
                 if (editError != null) {
