@@ -26,6 +26,7 @@ import com.distractionmanager.manager.digest.ACTION_OPEN_DIGEST_INBOX
 import com.distractionmanager.manager.focus.FocusScheduleScreen
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
+import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.settings.LocalResetStatus
 import com.distractionmanager.manager.settings.ResetDataStatusScreen
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val managerApplication get() = application as DistractionManagerApplication
     private val inboxStore get() = managerApplication.inboxStore
-    private var usageRefreshJob: Job? = null
+    private var localRefreshJob: Job? = null
     private var showingFocus by mutableStateOf(false)
     private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
                             managerApplication.setupStore.completeManualSetup()
                             manualSelected = true
                             showingAccess = false
-                            refreshUsage()
+                            refreshLocalData()
                         },
                         backToInbox = { showingAccess = false },
                         openFocusSchedules = {
@@ -185,23 +186,25 @@ class MainActivity : ComponentActivity() {
         refreshNotificationGrant()
         usageGranted = hasUsageAccess()
         resumeRevision++
-        refreshUsage()
+        refreshLocalData()
     }
 
     private fun beginReset() {
-        usageRefreshJob?.cancel()
+        localRefreshJob?.cancel()
         lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { managerApplication.deleteAllData() }
     }
 
-    private fun refreshUsage() {
+    private fun refreshLocalData() {
         if (!managerApplication.writesAllowed()) return
-        usageRefreshJob?.cancel()
-        usageRefreshJob =
+        LocalMaintenanceSchedule.ensureScheduled(this)
+        val generation = managerApplication.resetGeneration
+        localRefreshJob?.cancel()
+        localRefreshJob =
             lifecycleScope.launch {
                 try {
-                    managerApplication.usageCollector.refresh()
+                    managerApplication.maintainLocalData(generation)
                 } catch (_: SQLiteException) {
-                    // Usage is optional. A failed refresh must not prevent opening the inbox.
+                    // A failed maintenance pass can retry on resume or through periodic work.
                 } finally {
                     usageRevision++
                 }

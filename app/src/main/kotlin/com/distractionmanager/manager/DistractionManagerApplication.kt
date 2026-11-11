@@ -2,9 +2,11 @@ package com.distractionmanager.manager
 
 import android.app.Application
 import android.database.sqlite.SQLiteException
+import androidx.work.await
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.inbox.SourceLauncher
+import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.settings.InboxRetention
 import com.distractionmanager.manager.settings.LocalResetStatus
@@ -27,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.time.Instant
 
 class DistractionManagerApplication : Application() {
     internal val database by lazy { ManagerDatabase.open(this) }
@@ -40,8 +43,7 @@ class DistractionManagerApplication : Application() {
     internal val setupStore by lazy { SetupStore(this) }
     internal val focusSchedules by lazy { FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(2))) }
 
-    // Focus edits can already be in flight on a previous screen when reset starts.
-    private val focusWriteMutex = Mutex()
+    private val dataWriteMutex = Mutex()
 
     @Volatile
     internal var resetGeneration = 0L
@@ -77,17 +79,33 @@ class DistractionManagerApplication : Application() {
         reading: DigestClockReading,
         schedules: List<ScheduledFocusWindow>,
     ): Boolean =
-        focusWriteMutex.withLock {
-            if (resetGeneration != expectedGeneration || !writesAllowed()) return@withLock false
+        withLocalDataWrite(expectedGeneration) {
             focusSchedules.save(reading, schedules)
             true
+        } ?: false
+
+    internal suspend fun maintainLocalData(expectedGeneration: Long) {
+        withLocalDataWrite(expectedGeneration) {
+            inboxStore.prune(Instant.now())
+            usageCollector.refresh()
+        }
+    }
+
+    internal suspend fun <T> withLocalDataWrite(
+        expectedGeneration: Long,
+        write: suspend () -> T,
+    ): T? =
+        dataWriteMutex.withLock {
+            if (resetGeneration != expectedGeneration || !writesAllowed()) return@withLock null
+            write()
         }
 
     internal fun writesAllowed(): Boolean = resetStatus.value == LocalResetStatus.IDLE && setupStore.isConfigured
 
     private suspend fun resetStores(): Boolean {
         if (!withContext(Dispatchers.IO) { setupStore.beginReset() }) return false
-        focusWriteMutex.withLock { SavedDataStore(database).delete() }
+        LocalMaintenanceSchedule.cancel(this).await()
+        dataWriteMutex.withLock { SavedDataStore(database).delete() }
         sourceLauncher.clear()
         return withContext(Dispatchers.IO) {
             AndroidDigestPublisher(this@DistractionManagerApplication).cancelSummaries()
