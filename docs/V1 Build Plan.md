@@ -170,6 +170,16 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 **Tests and exit.** Run schema migrations, real-world listener/WorkManager recovery and source-action regressions, backup/restore and transfer, Play disclosure and Data safety checks, accessibility with TalkBack and large text, and the PRD budgets for latency, battery, size, storage and rules/parser coverage. Run the 20–50 tester two-week pilot with voluntary baseline and day 7/14 reports. Record denominators and missing responses. Investigate every credible important-alert miss before expansion. Keep aggregate Play Console retention separate from pilot feedback. Record the final go/no-go decision and known device limitations.
 
+**Inbox storage measurement.** On the API 36 emulator, a separate SQLite database used the exported Room v7 schema, including its inbox indexes and FTS4 sync triggers. Each fixture inserted 90 daily batches across 25 synthetic apps and two profiles, with distinct notification keys and text references. After truncating the WAL, each database passed integrity and an indexed lookup for the last row's unique reference.
+
+| Alerts per day | Rows | ASCII preview bytes per row | Database bytes |
+| --- | --- | --- | --- |
+| 500 | 45,000 | 320 | 35,463,168 |
+| 1,000 | 90,000 | 320 | 70,606,848 |
+| 1,000 | 90,000 | 1,024 | 158,068,736 |
+
+These measurements cover the checkpointed database with synthetic Inbox rows. Peak WAL, usage data, digest records and other app files were outside the workload. The 1,024-byte case exceeds the 100 MB target on its own. The release storage gate remains open until the expected distribution of retained alert volume and text size is measured and the total on-device footprint passes against that workload.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
