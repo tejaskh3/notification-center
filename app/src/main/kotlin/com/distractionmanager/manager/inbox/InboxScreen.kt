@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
+import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import kotlinx.coroutines.launch
@@ -63,6 +64,11 @@ private enum class InboxSection(
     ACTIVE(R.string.inbox_active),
     HISTORY(R.string.inbox_history),
 }
+
+private data class InboxAppClearTarget(
+    val source: AppSource,
+    val section: InboxSection,
+)
 
 private sealed interface InboxRows {
     data object Loading : InboxRows
@@ -86,10 +92,12 @@ internal fun InboxRoute(
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
+    var byApp by rememberSaveable { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
     var editError by remember { mutableStateOf<Int?>(null) }
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingAppClear by remember { mutableStateOf<InboxAppClearTarget?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
     LaunchedEffect(store, reload, resumeRevision) {
@@ -140,6 +148,8 @@ internal fun InboxRoute(
         section = section,
         unreadCount = unreadCount,
         selectSection = { section = it },
+        byApp = byApp,
+        selectByApp = { byApp = it },
         search = search,
         onSearchChange = { search = it },
         rows = rows.value,
@@ -162,6 +172,7 @@ internal fun InboxRoute(
         focusPreview = focusPreview,
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
+        requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
     )
 
     pendingClear?.let { id ->
@@ -184,6 +195,39 @@ internal fun InboxRoute(
             },
         )
     }
+
+    pendingAppClear?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingAppClear = null },
+            title = { Text(stringResource(R.string.inbox_clear_app_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (target.section == InboxSection.ACTIVE) {
+                            R.string.inbox_clear_app_active
+                        } else {
+                            R.string.inbox_clear_app_history
+                        },
+                        target.source.packageName,
+                        target.source.profileId,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingAppClear = null
+                    edit { store.clearApp(target.source.packageName, target.source.profileId, target.section == InboxSection.HISTORY) }
+                }) {
+                    Text(stringResource(R.string.inbox_clear_app))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingAppClear = null }) {
+                    Text(stringResource(R.string.inbox_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -191,6 +235,8 @@ private fun InboxContent(
     section: InboxSection,
     unreadCount: Int?,
     selectSection: (InboxSection) -> Unit,
+    byApp: Boolean,
+    selectByApp: (Boolean) -> Unit,
     search: String,
     onSearchChange: (String) -> Unit,
     rows: InboxRows,
@@ -204,6 +250,7 @@ private fun InboxContent(
     focusPreview: InboxFocusPreview?,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
+    requestClearApp: (AppSource) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
@@ -252,6 +299,22 @@ private fun InboxContent(
                                 }
                             }
                         }
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                onClick = { selectByApp(false) },
+                                selected = !byApp,
+                            ) {
+                                Text(stringResource(R.string.inbox_by_time))
+                            }
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                onClick = { selectByApp(true) },
+                                selected = byApp,
+                            ) {
+                                Text(stringResource(R.string.inbox_by_app))
+                            }
+                        }
                         OutlinedTextField(
                             value = search,
                             onValueChange = onSearchChange,
@@ -283,20 +346,56 @@ private fun InboxContent(
                         if (rows.entries.isEmpty()) {
                             item { InboxEmpty(section, hasSearch = search.isNotBlank()) }
                         }
-                        items(rows.entries, key = InboxEntry::id) { entry ->
-                            InboxItem(
-                                entry = entry,
-                                formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
-                                canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
-                                actionsEnabled = !editing,
-                                open = if (section == InboxSection.ACTIVE) ({ openItem(entry.id) }) else null,
-                                markRead = { markRead(entry.id) },
-                                clear = { requestClear(entry.id) },
-                            )
+                        val groups =
+                            if (byApp) {
+                                rows.entries.groupBy { AppSource(it.sourcePackage, it.profileId) }.toList()
+                            } else {
+                                listOf(null to rows.entries)
+                            }
+                        for ((source, entries) in groups) {
+                            if (source != null) {
+                                item(key = "app:${source.profileId}:${source.packageName}") {
+                                    val label = entries.firstNotNullOfOrNull { it.sourceLabel?.takeIf(String::isNotBlank) }
+                                    InboxAppHeader(source, label, !editing, clear = { requestClearApp(source) })
+                                }
+                            }
+                            items(entries, key = InboxEntry::id) { entry ->
+                                InboxItem(
+                                    entry = entry,
+                                    formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
+                                    canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
+                                    actionsEnabled = !editing,
+                                    open = if (section == InboxSection.ACTIVE) ({ openItem(entry.id) }) else null,
+                                    markRead = { markRead(entry.id) },
+                                    clear = { requestClear(entry.id) },
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InboxAppHeader(
+    source: AppSource,
+    label: String?,
+    actionsEnabled: Boolean,
+    clear: () -> Unit,
+) {
+    val scope = stringResource(R.string.inbox_app_profile, source.packageName, source.profileId)
+    val displayName = label?.takeUnless { it == source.packageName }
+    Column {
+        Text(
+            displayName ?: scope,
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (displayName != null) Text(scope, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = clear, enabled = actionsEnabled) {
+            Text(stringResource(R.string.inbox_clear_app))
         }
     }
 }

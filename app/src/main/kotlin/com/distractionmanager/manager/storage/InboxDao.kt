@@ -153,6 +153,19 @@ internal interface InboxDao {
     @Query("DELETE FROM inbox_entry WHERE id = :id")
     suspend fun clear(id: Long)
 
+    @Query(
+        """
+        DELETE FROM inbox_entry
+        WHERE sourcePackage = :sourcePackage AND profileId = :profileId
+          AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
+        """,
+    )
+    suspend fun clearApp(
+        sourcePackage: String,
+        profileId: Int,
+        history: Boolean,
+    )
+
     @Query("DELETE FROM inbox_entry")
     suspend fun clearAll()
 

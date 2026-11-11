@@ -69,6 +69,12 @@ internal class InboxStore(
 
     suspend fun clear(id: Long) = dao.clear(id)
 
+    suspend fun clearApp(
+        sourcePackage: String,
+        profileId: Int,
+        history: Boolean,
+    ) = dao.clearApp(sourcePackage, profileId, history)
+
     suspend fun prune(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
