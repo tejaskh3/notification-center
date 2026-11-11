@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
 import android.os.UserManager
+import com.distractionmanager.domain.usage.DeviceUsageEvent
 import com.distractionmanager.domain.usage.ForegroundEvent
+import com.distractionmanager.domain.usage.ScreenState
 import com.distractionmanager.domain.usage.UsageActivity
 import com.distractionmanager.domain.usage.UsageCollectionObservation
 import com.distractionmanager.domain.usage.UsageInterval
@@ -21,6 +23,7 @@ internal sealed interface UsageEventRead {
     /** A successful query can still return partial history. This result carries no coverage claim. */
     data class Observed(
         val events: List<ForegroundEvent>,
+        val deviceEvents: List<DeviceUsageEvent> = emptyList(),
     ) : UsageEventRead
 
     enum class Unavailable : UsageEventRead {
@@ -76,17 +79,21 @@ internal class AndroidUsageEventReader(
             // Android also uses an empty cursor for certain service failures.
             if (!cursor.hasNextEvent()) return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
             val event = UsageEvents.Event()
-            val observed =
-                buildList {
-                    while (cursor.hasNextEvent()) {
-                        if (!cursor.getNextEvent(event)) return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
-                        normalizeForegroundEvent(event.eventType, event.timeStamp, event.packageName, event.className)?.let(::add)
-                    }
+            val foreground = mutableListOf<ForegroundEvent>()
+            val device = mutableListOf<DeviceUsageEvent>()
+            while (cursor.hasNextEvent()) {
+                if (!cursor.getNextEvent(event)) return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
+                val deviceEvent = normalizeDeviceUsageEvent(event.eventType, event.timeStamp)
+                if (deviceEvent != null) {
+                    device.add(deviceEvent)
+                } else {
+                    normalizeForegroundEvent(event.eventType, event.timeStamp, event.packageName, event.className)?.let(foreground::add)
                 }
+            }
             when {
                 !users.isUserUnlocked -> UsageEventRead.Unavailable.USER_LOCKED
                 !hasUsageAccess(ops) -> UsageEventRead.Unavailable.ACCESS_DENIED
-                else -> UsageEventRead.Observed(observed)
+                else -> UsageEventRead.Observed(foreground, device)
             }
         } catch (_: SecurityException) {
             UsageEventRead.Unavailable.ACCESS_DENIED
@@ -132,3 +139,16 @@ internal fun normalizeForegroundEvent(
         else -> null
     }
 }
+
+internal fun normalizeDeviceUsageEvent(
+    eventType: Int,
+    timestampMillis: Long,
+): DeviceUsageEvent? =
+    when (eventType) {
+        UsageEvents.Event.SCREEN_INTERACTIVE ->
+            DeviceUsageEvent.ScreenChanged(Instant.ofEpochMilli(timestampMillis), ScreenState.INTERACTIVE)
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE ->
+            DeviceUsageEvent.ScreenChanged(Instant.ofEpochMilli(timestampMillis), ScreenState.NON_INTERACTIVE)
+        UsageEvents.Event.KEYGUARD_HIDDEN -> DeviceUsageEvent.KeyguardHidden(Instant.ofEpochMilli(timestampMillis))
+        else -> null
+    }
