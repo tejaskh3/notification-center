@@ -16,19 +16,25 @@ internal class InboxStore(
 
     suspend fun active(
         now: Instant,
-        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
     ) = dao.active(inboxRetentionCutoff(now, retentionDays))
+
+    suspend fun activeEntry(
+        id: Long,
+        now: Instant,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
+    ) = dao.activeEntry(id, inboxRetentionCutoff(now, retentionDays))
 
     suspend fun history(
         now: Instant,
-        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
     ) = dao.history(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun search(
         text: String,
         history: Boolean,
         now: Instant,
-        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
     ): List<InboxEntry> {
         val query = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
         if (query.isEmpty()) return emptyList()
@@ -37,7 +43,7 @@ internal class InboxStore(
 
     suspend fun unreadCount(
         now: Instant,
-        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
     ) = dao.unreadCount(inboxRetentionCutoff(now, retentionDays))
 
     suspend fun markRead(
@@ -54,14 +60,15 @@ internal class InboxStore(
 
     suspend fun prune(
         now: Instant,
-        retentionDays: Int = DEFAULT_RETENTION_DAYS,
+        retentionDays: Int = DEFAULT_INBOX_RETENTION_DAYS,
     ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
     private companion object {
-        const val DEFAULT_RETENTION_DAYS = 30
         val SEARCH_TOKEN = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
     }
 }
+
+internal const val DEFAULT_INBOX_RETENTION_DAYS = 30
 
 internal fun inboxRetentionCutoff(
     now: Instant,

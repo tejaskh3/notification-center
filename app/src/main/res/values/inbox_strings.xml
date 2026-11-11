@@ -19,4 +19,7 @@
     <string name="inbox_cancel">Cancel</string>
     <string name="inbox_clear_title">Clear saved notification?</string>
     <string name="inbox_clear_description">This removes the saved copy from this device.</string>
+    <string name="inbox_open_source">Open source app</string>
+    <string name="inbox_source_unavailable">The source app could not be opened. This notification is still in your inbox.</string>
+    <string name="inbox_source_inactive">This notification is no longer in your active inbox.</string>
 </resources>
