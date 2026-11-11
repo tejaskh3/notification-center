@@ -45,11 +45,14 @@ class SpikeNotificationListener : NotificationListenerService() {
                         },
                         saved = {
                             mark("commit", trial.id)
-                            main.post {
-                                if (connection === connectedSession && currentMode() == SpikeMode.HOLD) {
-                                    cancelIfCurrent(key, trial)
-                                }
-                            }
+                            main.postDelayed(
+                                {
+                                    if (connection === connectedSession && currentMode() == mode) {
+                                        cancelIfCurrent(key, trial)
+                                    }
+                                },
+                                mode.cancellationDelayMillis,
+                            )
                         },
                     )
                 if (!saved) mark("left_to_android", trial.id)

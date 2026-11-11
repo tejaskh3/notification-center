@@ -100,3 +100,9 @@ The same Samsung passed three additional checks on 11 November 2026.
 | Screen-off Hold | The delayed post reached the listener while dozing. Commit preceded the cancellation request, Android reported removal, and the source key was absent from the active list. |
 
 The screen-off trials verify processing and active-notification state. Sound, vibration, heads-up, lock-screen rendering, the Pixel run, and the remaining reboot, cancellation-race and OEM restriction cases are still open. The debug listener's access was revoked after the run.
+
+### Controlled same-key cancellation race
+
+On the same Samsung, select **Hold with delayed cancellation** in the manager and post from the source. After the first commit marker and within eight seconds, post again without clearing. The delay exists only in the debug manager.
+
+The first request was skipped as stale. The replacement was committed before its own cancellation request and left the active list. Both saved rows remained in the inbox. This exercised replacement before the final generation check. A replacement between that check and Android's key-based cancellation remains a separate race.

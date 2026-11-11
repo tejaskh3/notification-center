@@ -28,6 +28,7 @@ class SpikeActivity : Activity() {
         }
         controls.addButton(R.string.spike_instant) { select(SpikeMode.INSTANT) }
         controls.addButton(R.string.spike_hold) { select(SpikeMode.HOLD) }
+        controls.addButton(R.string.spike_delayed_hold) { select(SpikeMode.HOLD_WITH_DELAY) }
         controls.addButton(R.string.spike_fail_evaluation) { select(SpikeMode.FAIL_EVALUATION) }
         controls.addButton(R.string.spike_rollback) { select(SpikeMode.ROLLBACK_SAVE) }
         controls.addButton(R.string.spike_refresh) { refresh() }
