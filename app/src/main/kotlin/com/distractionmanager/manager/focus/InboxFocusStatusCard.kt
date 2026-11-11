@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.focus
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,14 +63,14 @@ internal fun currentInboxFocusPreview(
             val configured =
                 try {
                     schedules.current().filter { it.window.enabled }
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     return@repeatOnLifecycle
                 }
             if (configured.isEmpty()) return@repeatOnLifecycle
             val apps =
                 try {
                     loadAppRuleOptions(context, inbox, rules).associateBy(AppRuleOption::source)
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     emptyMap()
                 }
             while (true) {

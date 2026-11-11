@@ -1,7 +1,7 @@
 package com.distractionmanager.manager.maintenance
 
 import android.content.Context
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.distractionmanager.manager.DistractionManagerApplication
@@ -17,7 +17,7 @@ class LocalMaintenanceWorker(
         return try {
             app.maintainLocalData(app.resetGeneration, pruneAggregateHistory = true)
             Result.success()
-        } catch (_: SQLiteException) {
+        } catch (_: SQLException) {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
     }

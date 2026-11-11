@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestFocusGate
@@ -20,7 +19,7 @@ class FocusScheduleStoreTest {
     fun digestGatesUseExactCutoffAndLiveRevisionsForEachProfile() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+            val database = ManagerDatabase.inMemory(context)
             try {
                 val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ZERO))
                 val personal = FocusSource("com.example.synthetic", 0)
@@ -57,7 +56,7 @@ class FocusScheduleStoreTest {
     fun editsAndDeletionAreEffectiveAtTheirExactCutoff() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+            val database = ManagerDatabase.inMemory(context)
             try {
                 val clock = DigestClockStore(database, Duration.ZERO)
                 val store = FocusScheduleStore(database, clock)

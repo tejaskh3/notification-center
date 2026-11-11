@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.rules
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +73,7 @@ internal fun AppRulesScreen(
         loadFailed = false
         try {
             options = loadAppRuleOptions(context, inboxStore, ruleStore)
-        } catch (_: SQLiteException) {
+        } catch (_: SQLException) {
             loadFailed = true
         }
     }

@@ -5,7 +5,6 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestDismissalEvidence
@@ -22,6 +21,7 @@ import com.distractionmanager.manager.storage.FocusSource
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
+import com.distractionmanager.manager.storage.fixtureExec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -52,7 +52,7 @@ class DigestPostingSmokeTest {
             val publisher = AndroidDigestPublisher(context)
             val hadChannel = manager.getNotificationChannel(DIGEST_CHANNEL_ID) != null
             assumeTrue(manager.activeNotifications.none { it.notification.channelId == DIGEST_CHANNEL_ID })
-            val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+            val database = ManagerDatabase.inMemory(context)
             try {
                 publisher.createChannelForOptIn()
                 assumeTrue(publisher.canPost() == DigestPostingGate.ALLOWED)
@@ -82,7 +82,7 @@ class DigestPostingSmokeTest {
                             ),
                         ),
                     )
-                database.openHelper.writableDatabase.execSQL("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", arrayOf(id))
+                database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
                 val candidates =
                     mapOf(
                         id to

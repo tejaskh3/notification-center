@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
+import android.database.SQLException
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestOccurrence
@@ -21,7 +20,7 @@ import java.time.temporal.ChronoUnit
 class DigestClaimStoreTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val inbox = InboxStore(database)
     private val claims = DigestClaimStore(database)
     private val nominal = Instant.parse("2026-11-11T09:00:00Z")
@@ -94,8 +93,8 @@ class DigestClaimStoreTest {
             val unconfirmed = save(2, confirmed = false)
             val result = claims.claim(slot, setOf(confirmed, unconfirmed), nominal, 30)
             assertTrue(result is DigestClaimResult.Ready && result.itemCount == 1)
-            database.openHelper.readableDatabase.query("SELECT inboxId FROM digest_item_claim").use { rows ->
-                assertTrue(rows.moveToFirst())
+            database.fixtureQuery("SELECT inboxId FROM digest_item_claim") { rows ->
+                assertTrue(rows.step())
                 assertEquals(confirmed, rows.getLong(0))
             }
         }
@@ -133,8 +132,7 @@ class DigestClaimStoreTest {
     fun failedItemWriteRollsBackAttemptAndAllAliases() =
         runBlocking {
             val id = save(1)
-            val sqlite = database.openHelper.writableDatabase
-            sqlite.execSQL(
+            database.fixtureExec(
                 """
                 CREATE TRIGGER reject_item_claim BEFORE INSERT ON digest_item_claim
                 BEGIN SELECT RAISE(ABORT, 'synthetic rejection'); END
@@ -144,16 +142,16 @@ class DigestClaimStoreTest {
             try {
                 claims.claim(slot, setOf(id), nominal, 30)
                 fail("Expected a synthetic SQLite failure")
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 for (table in listOf("digest_attempt", "digest_alias_claim", "digest_item_claim")) {
-                    sqlite.query("SELECT COUNT(*) FROM $table").use { cursor ->
-                        assertTrue(cursor.moveToFirst())
+                    database.fixtureQuery("SELECT COUNT(*) FROM $table") { cursor ->
+                        assertTrue(cursor.step())
                         assertEquals(0, cursor.getInt(0))
                     }
                 }
             }
 
-            sqlite.execSQL("DROP TRIGGER reject_item_claim")
+            database.fixtureExec("DROP TRIGGER reject_item_claim")
             assertTrue(claims.claim(slot, setOf(id), nominal, 30) is DigestClaimResult.Ready)
         }
 
@@ -180,7 +178,7 @@ class DigestClaimStoreTest {
                 ),
             )
         if (confirmed) {
-            database.openHelper.writableDatabase.execSQL("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", arrayOf(id))
+            database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
         }
         return id
     }

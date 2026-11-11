@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
+import android.database.SQLException
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestOccurrence
@@ -20,7 +19,7 @@ import java.time.ZoneOffset
 
 class SavedDataStoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val inbox = InboxStore(database)
     private val usage = UsageStore(database)
     private val claims = DigestClaimStore(database)
@@ -40,7 +39,7 @@ class SavedDataStoreTest {
             val active = saveInboxEntry(1)
             val history = saveInboxEntry(2)
             inbox.markHandled(history, now)
-            database.openHelper.writableDatabase.execSQL("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", arrayOf(active))
+            database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", active)
             val slot = DigestOccurrence(now, setOf(DigestSlotAlias(date, 9 * 60)))
             assertTrue(claims.claim(slot, setOf(active), now, 30) is DigestClaimResult.Ready)
             assertEquals(listOf(active), inbox.search("synthetic", history = false, now).map(InboxEntry::id))
@@ -70,8 +69,8 @@ class SavedDataStoreTest {
             assertTrue(inbox.search("synthetic", history = false, now).isEmpty())
             assertTrue(inbox.search("synthetic", history = true, now).isEmpty())
             assertTrue(claims.terminalAliases(date, date).isEmpty())
-            database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM confirmed_inbox_removal").use { rows ->
-                assertTrue(rows.moveToFirst())
+            database.fixtureQuery("SELECT COUNT(*) FROM confirmed_inbox_removal") { rows ->
+                assertTrue(rows.step())
                 assertEquals(0, rows.getInt(0))
             }
             assertNull(database.digestClockDao().checkpoint())
@@ -103,7 +102,7 @@ class SavedDataStoreTest {
             val active = saveInboxEntry(1)
             val slot = DigestOccurrence(now, setOf(DigestSlotAlias(date, 9 * 60)))
             claims.claim(slot, setOf(active), now, 30)
-            database.openHelper.writableDatabase.execSQL(
+            database.fixtureExec(
                 """
                 CREATE TRIGGER reject_reset_checkpoint BEFORE INSERT ON usage_checkpoint
                 BEGIN SELECT RAISE(ABORT, 'synthetic rejection'); END
@@ -113,7 +112,7 @@ class SavedDataStoreTest {
             try {
                 savedData.delete()
                 throw AssertionError("Expected a synthetic SQLite failure")
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 assertEquals(listOf(active), inbox.search("synthetic", history = false, now).map(InboxEntry::id))
                 assertEquals(slot.aliases, claims.terminalAliases(date, date))
                 assertEquals(0L, usage.readState().revision)

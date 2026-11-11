@@ -2,13 +2,12 @@ package com.distractionmanager.manager.storage
 
 import androidx.room.Dao
 import androidx.room.Entity
-import androidx.room.Fts4
-import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.SkipQueryVerification
 
 @Entity(
     tableName = "inbox_entry",
@@ -25,7 +24,7 @@ internal data class InboxEntry(
     val postedAtMillis: Long,
     val savedAtMillis: Long,
     val title: String,
-    // Room stores FTS tokens here when compressedPreview holds the full text. InboxStore decodes on read.
+    // New rows store either plain text here or the full text in compressedPreview.
     val preview: String?,
     val reason: String,
     val ordinaryDisposition: String,
@@ -35,16 +34,6 @@ internal data class InboxEntry(
     val handledAtMillis: Long? = null,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val compressedPreview: ByteArray? = null,
-)
-
-@Fts4(contentEntity = InboxEntry::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
-@Entity(tableName = "inbox_search")
-internal data class InboxSearchEntry(
-    val sourcePackage: String,
-    val sourceLabel: String?,
-    val senderLabel: String?,
-    val title: String,
-    val preview: String?,
 )
 
 internal data class InboxSource(
@@ -132,6 +121,7 @@ internal interface InboxDao {
     )
     suspend fun unreadCount(cutoff: Long): Int
 
+    @SkipQueryVerification // The driver-managed FTS5 table is created outside Room's entity schema.
     @Query(
         """
         SELECT inbox_entry.* FROM inbox_entry

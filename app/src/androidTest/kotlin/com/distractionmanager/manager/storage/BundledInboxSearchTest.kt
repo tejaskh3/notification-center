@@ -1,7 +1,6 @@
 package com.distractionmanager.manager.storage
 
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -12,7 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 
 class BundledInboxSearchTest {
@@ -22,42 +20,39 @@ class BundledInboxSearchTest {
     val migration = MigrationTestHelper(instrumentation, ManagerDatabase::class.java)
 
     @Test
-    fun bundledRoomReadsAndUpdatesExistingPlatformInbox() =
+    fun fts5MigrationKeepsExactCompressedPreviewAndSearch() =
         runBlocking {
             val context = instrumentation.targetContext
-            val file = File.createTempFile("bundled-inbox-", ".db", context.noBackupFilesDir)
-
-            fun builder() = Room.databaseBuilder(context, ManagerDatabase::class.java, file.path)
+            val name = "bundled-v9-inbox-test.db"
+            val file = context.getDatabasePath(name)
             val now = Instant.parse("2026-11-11T09:00:00Z")
             val preview = "Café भारत. Pickup reference. ".repeat(40)
+            val id = 1L
+            context.deleteDatabase(name)
             try {
-                val platform = builder().build()
-                val id =
-                    try {
-                        requireNotNull(
-                            InboxStore(platform).save(
-                                InboxEntry(
-                                    sourcePackage = "com.example.synthetic",
-                                    profileId = 0,
-                                    sourceKey = "bundled-sqlite-smoke",
-                                    generation = 1,
-                                    postedAtMillis = now.toEpochMilli(),
-                                    savedAtMillis = now.toEpochMilli(),
-                                    title = "Synthetic alert",
-                                    preview = preview,
-                                    reason = "APP_MODE",
-                                    ordinaryDisposition = "BATCH",
-                                ),
-                            ),
-                        )
-                    } finally {
-                        platform.close()
-                    }
-
+                migration.createDatabase(name, 9).use { old ->
+                    old.execSQL(
+                        """
+                        INSERT INTO inbox_entry
+                            (id, sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                             title, preview, reason, ordinaryDisposition, compressedPreview)
+                        VALUES (?, 'com.example.synthetic', 0, 'legacy', 1, ?, ?,
+                                'Synthetic alert', 'cafe pickup reference', 'APP_MODE', 'BATCH', ?)
+                        """.trimIndent(),
+                        arrayOf(id, now.toEpochMilli(), now.toEpochMilli(), requireNotNull(compressInboxPreview(preview))),
+                    )
+                    old.execSQL("INSERT INTO confirmed_inbox_removal(inboxId) VALUES (1)")
+                    old.execSQL("INSERT INTO digest_attempt(id, nominalAtMillis, claimedAtMillis, itemCount) VALUES (1, 1000, 1000, 1)")
+                    old.execSQL("INSERT INTO digest_item_claim(inboxId, attemptId) VALUES (1, 1)")
+                }
                 val bundled = ManagerDatabase.open(context, file)
                 try {
                     val store = InboxStore(bundled)
-                    assertEquals(preview, store.search("caf pick", history = false, now).single().preview)
+                    assertEquals(preview, store.search("caf pick भारत", history = false, now).single().preview)
+                    bundled.fixtureQuery("SELECT inboxId FROM digest_item_claim JOIN confirmed_inbox_removal USING (inboxId)") { rows ->
+                        assertTrue(rows.step())
+                        assertEquals(id, rows.getLong(0))
+                    }
                     val entry = requireNotNull(store.activeEntry(id, now))
                     val rollback =
                         runCatching {

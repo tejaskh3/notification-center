@@ -1,8 +1,7 @@
 package com.distractionmanager.manager.storage
 
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import kotlinx.coroutines.runBlocking
@@ -47,7 +46,7 @@ class DigestClockStoreTest {
     @Test
     fun rollbackCarriesActiveRevisionForwardButRejectsTheOldCutoff() =
         runBlocking {
-            withDatabase(Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()) { database ->
+            withDatabase(ManagerDatabase.inMemory(context)) { database ->
                 val store = DigestClockStore(database, skew)
                 store.recordFocusEdit(firstReading, "work schedule")
                 val rollback = firstReading.copy(wallTime = firstReading.wallTime.minusSeconds(60), elapsedRealtimeMillis = 101_000)
@@ -62,12 +61,12 @@ class DigestClockStoreTest {
     @Test
     fun rejectedBaselineRollsBackTheCheckpointAndRevisionTogether() =
         runBlocking {
-            withDatabase(Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()) { database ->
+            withDatabase(ManagerDatabase.inMemory(context)) { database ->
                 val store = DigestClockStore(database, skew)
                 store.recordFocusEdit(firstReading, "work schedule")
                 val before = database.digestClockDao().checkpoint()
                 val latest = database.digestClockDao().latestRevision()
-                database.openHelper.writableDatabase.execSQL(
+                database.fixtureExec(
                     """
                     CREATE TRIGGER reject_new_epoch BEFORE INSERT ON focus_revision
                     WHEN NEW.clockEpochId = 2 BEGIN
@@ -85,7 +84,7 @@ class DigestClockStoreTest {
                 try {
                     store.checkpoint(reboot)
                     fail("Expected the synthetic baseline rejection")
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     assertEquals(before, database.digestClockDao().checkpoint())
                     assertEquals(latest, database.digestClockDao().latestRevision())
                 }
@@ -103,5 +102,5 @@ class DigestClockStoreTest {
         }
     }
 
-    private fun open(file: File): ManagerDatabase = Room.databaseBuilder(context, ManagerDatabase::class.java, file.path).build()
+    private fun open(file: File): ManagerDatabase = ManagerDatabase.open(context, file)
 }

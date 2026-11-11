@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.storage
 
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -13,7 +12,7 @@ import java.time.temporal.ChronoUnit
 
 class InboxStoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val store = InboxStore(database)
     private val now = Instant.parse("2026-11-11T09:00:00Z")
     private val sample =
@@ -124,9 +123,9 @@ class InboxStoreTest {
             assertEquals(original, store.search("cafe lock", true, now).single().preview)
             store.clear(id)
             assertTrue(store.search("cafe lock", true, now).isEmpty())
-            database.openHelper.readableDatabase.query("PRAGMA integrity_check").use { rows ->
-                assertTrue(rows.moveToFirst())
-                assertEquals("ok", rows.getString(0))
+            database.fixtureQuery("PRAGMA integrity_check") { rows ->
+                assertTrue(rows.step())
+                assertEquals("ok", rows.getText(0))
             }
         }
 

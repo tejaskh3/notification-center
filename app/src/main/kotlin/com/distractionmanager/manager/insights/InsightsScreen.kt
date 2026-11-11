@@ -2,7 +2,7 @@ package com.distractionmanager.manager.insights
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -127,7 +127,7 @@ internal fun InsightsRoute(
                             try {
                                 val recent = store.totals(today.minusDays(2), today.minusDays(1), now.zone).showingApps(hidden)
                                 compareRecentForeground(recent, now)
-                            } catch (_: SQLiteException) {
+                            } catch (_: SQLException) {
                                 null
                             }
                         } else {
@@ -135,7 +135,7 @@ internal fun InsightsRoute(
                         }
                     InsightsScreenData.Ready(summary, labels, range, trends, observation)
                 }
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 InsightsScreenData.Failed
             }
     }

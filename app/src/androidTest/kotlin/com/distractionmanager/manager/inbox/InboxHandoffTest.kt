@@ -1,6 +1,5 @@
 package com.distractionmanager.manager.inbox
 
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
@@ -18,7 +17,7 @@ import java.time.temporal.ChronoUnit
 
 class InboxHandoffTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val database = Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).build()
+    private val database = ManagerDatabase.inMemory(context)
     private val store = InboxStore(database)
     private val now = Instant.parse("2026-11-11T09:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)

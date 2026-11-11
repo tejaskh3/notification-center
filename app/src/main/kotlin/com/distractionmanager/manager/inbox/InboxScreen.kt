@@ -1,6 +1,6 @@
 package com.distractionmanager.manager.inbox
 
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,7 +114,7 @@ internal fun InboxRoute(
         unreadCount =
             try {
                 store.unreadCount(Instant.now())
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 null
             }
     }
@@ -129,7 +129,7 @@ internal fun InboxRoute(
             try {
                 val page = store.page(query, history, queryTime)
                 InboxRows.Loaded(page.entries, page.hasMore)
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 InboxRows.Failed
             }
     }
@@ -143,7 +143,7 @@ internal fun InboxRoute(
                 try {
                     val page = store.page(query, history, queryTime, after = current.entries.last())
                     InboxRows.Loaded(current.entries + page.entries, page.hasMore)
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     current.copy(pageFailed = true)
                 }
         }
@@ -157,7 +157,7 @@ internal fun InboxRoute(
             try {
                 action()
                 reload++
-            } catch (_: SQLiteException) {
+            } catch (_: SQLException) {
                 editError = R.string.inbox_edit_failed
             } finally {
                 editing = false

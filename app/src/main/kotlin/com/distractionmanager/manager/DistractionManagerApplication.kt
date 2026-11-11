@@ -2,7 +2,7 @@ package com.distractionmanager.manager
 
 import android.app.Application
 import android.content.Intent
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.work.await
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.share.WeeklyShareCard
@@ -75,7 +75,7 @@ class DistractionManagerApplication : Application() {
             val deleted =
                 try {
                     resetStores()
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     false
                 } catch (_: SecurityException) {
                     false

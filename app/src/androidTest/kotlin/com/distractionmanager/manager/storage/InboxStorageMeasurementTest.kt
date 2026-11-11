@@ -2,7 +2,6 @@ package com.distractionmanager.manager.storage
 
 import android.os.Bundle
 import android.os.SystemClock
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,11 +20,7 @@ class InboxStorageMeasurementTest {
             assumeTrue(InstrumentationRegistry.getArguments().getString("measureInboxStorage") == "true")
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
-            val database =
-                Room
-                    .databaseBuilder(context, ManagerDatabase::class.java, path.path)
-                    .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-                    .build()
+            val database = ManagerDatabase.open(context, path)
             try {
                 val store = InboxStore(database) { 90 }
                 val now = Instant.parse("2026-11-11T10:00:00Z")
@@ -75,30 +70,28 @@ class InboxStorageMeasurementTest {
                 assertEquals(fixturePreview(89_999), item.preview)
                 assertEquals(67_500, store.unreadCount(now))
 
-                val sqlite = database.openHelper.writableDatabase
                 val payload =
-                    sqlite
-                        .query(
-                            """
-                            SELECT count(compressedPreview),
-                                   sum(length(CAST(preview AS BLOB)) + coalesce(length(compressedPreview), 0))
-                            FROM inbox_entry
-                            """.trimIndent(),
-                        ).use { rows ->
-                            assertTrue(rows.moveToFirst())
-                            "compressed_rows=${rows.getLong(0)} stored_preview_bytes=${rows.getLong(1)}"
-                        }
+                    database.fixtureQuery(
+                        """
+                        SELECT count(compressedPreview),
+                               sum(coalesce(length(CAST(preview AS BLOB)), 0) + coalesce(length(compressedPreview), 0))
+                        FROM inbox_entry
+                        """.trimIndent(),
+                    ) { rows ->
+                        assertTrue(rows.step())
+                        "compressed_rows=${rows.getLong(0)} stored_preview_bytes=${rows.getLong(1)}"
+                    }
                 val ftsSegmentBytes =
-                    sqlite.query("SELECT coalesce(sum(length(block)), 0) FROM inbox_search_segments").use { rows ->
-                        assertTrue(rows.moveToFirst())
+                    database.fixtureQuery("SELECT coalesce(sum(length(block)), 0) FROM inbox_search_data") { rows ->
+                        assertTrue(rows.step())
                         rows.getLong(0)
                     }
-                sqlite.query("PRAGMA integrity_check").use { rows ->
-                    assertTrue(rows.moveToFirst())
-                    assertEquals("ok", rows.getString(0))
+                database.fixtureQuery("PRAGMA integrity_check") { rows ->
+                    assertTrue(rows.step())
+                    assertEquals("ok", rows.getText(0))
                 }
-                sqlite.query("PRAGMA wal_checkpoint(TRUNCATE)").use { rows ->
-                    assertTrue(rows.moveToFirst())
+                database.fixtureQuery("PRAGMA wal_checkpoint(TRUNCATE)") { rows ->
+                    assertTrue(rows.step())
                     assertEquals(0, rows.getInt(0))
                 }
                 val report =

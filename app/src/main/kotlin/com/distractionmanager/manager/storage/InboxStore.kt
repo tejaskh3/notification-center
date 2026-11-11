@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.storage
 
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -22,15 +23,15 @@ internal class InboxStore(
             "Only new unread entries can be saved"
         }
         val compressed = entry.preview?.let { preview -> withContext(Dispatchers.Default) { compressInboxPreview(preview) } }
-        val id =
-            if (compressed == null) {
-                dao.insert(entry)
-            } else {
-                database.writeTransaction {
-                    dao.insert(entry.withCompressedPreview(this, compressed))
-                }
+        val stored = if (compressed == null) entry else entry.copy(preview = null, compressedPreview = compressed)
+        return database.writeTransaction {
+            val id = dao.insert(stored).takeUnless { it == -1L } ?: return@writeTransaction null
+            usePrepared(INSERT_INBOX_SEARCH) { statement ->
+                statement.bindInboxSearch(id, entry.sourcePackage, entry.sourceLabel, entry.senderLabel, entry.title, entry.preview)
+                statement.step()
             }
-        return id.takeUnless { it == -1L }
+            id
+        }
     }
 
     suspend fun active(
@@ -121,6 +122,8 @@ internal class InboxStore(
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
+    private suspend fun searchQuery(text: String): String = database.useWriterConnection { it.inboxSearchQuery(text) }
+
     private companion object {
         suspend fun List<InboxEntry>.withDecodedPreviews(): List<InboxEntry> =
             if (any { it.compressedPreview != null }) {
@@ -128,10 +131,6 @@ internal class InboxStore(
             } else {
                 this
             }
-
-        fun searchQuery(text: String): String = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
-
-        val SEARCH_TOKEN = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
     }
 }
 

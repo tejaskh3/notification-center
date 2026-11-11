@@ -1,7 +1,7 @@
 package com.distractionmanager.manager.privacy
 
 import android.content.ActivityNotFoundException
-import android.database.sqlite.SQLiteException
+import android.database.SQLException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +92,7 @@ internal fun AggregateExportControls() {
             scope.launch {
                 try {
                     preview = loadAggregatePreview(app, LocalDate.now())
-                } catch (_: SQLiteException) {
+                } catch (_: SQLException) {
                     status = R.string.aggregate_export_load_failed
                 } finally {
                     busy = false

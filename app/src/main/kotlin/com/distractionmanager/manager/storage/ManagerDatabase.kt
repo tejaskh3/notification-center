@@ -17,7 +17,6 @@ import java.io.File
         DigestClockRecord::class,
         FocusRevisionRecord::class,
         InboxEntry::class,
-        InboxSearchEntry::class,
         DigestAttemptRecord::class,
         DigestAliasClaim::class,
         DigestItemClaim::class,
@@ -31,7 +30,7 @@ import java.io.File
         DailyNotificationCountRecord::class,
         NotificationCountCheckpointRecord::class,
     ],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -58,11 +57,21 @@ internal abstract class ManagerDatabase : RoomDatabase() {
         fun open(
             context: Context,
             databaseFile: File = File(context.noBackupFilesDir, "distraction-manager.db"),
-        ): ManagerDatabase =
-            Room
-                .databaseBuilder(context, ManagerDatabase::class.java, databaseFile.path)
-                .setDriver(BundledSQLiteDriver())
-                .build()
+        ): ManagerDatabase = Room.databaseBuilder(context, ManagerDatabase::class.java, databaseFile.path).configure().build()
+
+        fun inMemory(context: Context): ManagerDatabase =
+            Room.inMemoryDatabaseBuilder(context, ManagerDatabase::class.java).configure().build()
+
+        private fun RoomDatabase.Builder<ManagerDatabase>.configure(): RoomDatabase.Builder<ManagerDatabase> =
+            setDriver(BundledSQLiteDriver())
+                .addMigrations(MigrateInboxSearchToFts5)
+                .addCallback(InboxSearchCallback)
+    }
+}
+
+private object InboxSearchCallback : RoomDatabase.Callback() {
+    override fun onCreate(connection: SQLiteConnection) {
+        connection.createInboxSearch()
     }
 }
 
