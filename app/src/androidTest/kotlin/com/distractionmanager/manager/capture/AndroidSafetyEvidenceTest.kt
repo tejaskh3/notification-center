@@ -66,6 +66,33 @@ class AndroidSafetyEvidenceTest {
     }
 
     @Test
+    fun wrongTypeInAlertTextLeavesOriginalVisibleDespiteRoutineFallback() {
+        val textKeys = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_TEXT_LINES)
+        for (key in textKeys) {
+            val alert = builder().setContentText(ROUTINE).build()
+            alert.extras.putInt(key, 1)
+
+            assertEquals(key, SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert))
+        }
+    }
+
+    @Test
+    fun malformedFieldDoesNotHideProtectedTextInAnotherField() {
+        val alert = builder().setContentText(VERIFICATION).build()
+        alert.extras.putInt(Notification.EXTRA_TITLE, 1)
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+    }
+
+    @Test
+    fun verificationInInboxStyleLineProtectsTheWholeNotification() {
+        val style = Notification.InboxStyle().addLine(VERIFICATION).addLine(ROUTINE)
+        val alert = builder().setStyle(style).setContentText(ROUTINE).build()
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+    }
+
+    @Test
     fun wrongTypeInMessageExtraLeavesOriginalVisible() {
         val alert = builder().setContentText(ROUTINE).build()
         alert.extras.putString(Notification.EXTRA_MESSAGES, "Invalid synthetic message metadata")
