@@ -7,7 +7,7 @@ description: Implement or review native Kotlin, Compose, Room, and Android backg
 
 ## Trace the behavior
 
-1. Read the applicable slice in `V1 Build Plan.md`, then follow the feature's actual entry point through policy, persistence, and platform effects. Check the product decisions for approval status. In the spike, keep the end-to-end path small and inspectable.
+1. Read the applicable slice in `docs/V1 Build Plan.md`, then follow the feature's actual entry point through policy, persistence, and platform effects. Check the product decisions for approval status. In the spike, keep the end-to-end path small and inspectable.
 2. Identify what owns the state and where work can fail, be retried, or race. Keep the state change with its durable owner. If a database transaction and an Android call cannot be atomic, describe the failure on each side and cover the relevant regression.
 3. Implement the smallest complete change. Keep the existing behavior for callers, persisted data, and unsupported inputs unless the slice changes it.
 

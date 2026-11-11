@@ -2,7 +2,7 @@
 
 ## Project context
 
-- Use the [V1 Build Plan](V1%20Build%20Plan.md) for the current slice and its exit criteria. Use the [PRD](Distraction%20Manager%20PRD.txt), [feature flows](V1%20Feature%20Flows.md), and [product decisions](V1%20Product%20Decisions.md) for behavior. The [HLD](V1%20HLD.md) and [LLD](V1%20LLD.md) describe the proposed implementation. Preserve approved choices and check the plan for review findings and proposals that affect the slice.
+- Use the [V1 Build Plan](docs/V1%20Build%20Plan.md) for the current slice and its exit criteria. Use the [PRD](docs/Distraction%20Manager%20PRD.txt), [feature flows](docs/V1%20Feature%20Flows.md), and [product decisions](docs/V1%20Product%20Decisions.md) for behavior. The [HLD](docs/V1%20HLD.md) and [LLD](docs/V1%20LLD.md) describe the proposed implementation. Preserve approved choices and check the plan for review findings and proposals that affect the slice.
 - Start with the notification feasibility spike. Keep its capture allowlisted to the synthetic source. Production holding depends on the device gate and the capture review findings in the build plan.
 - For Android/Kotlin implementation or review, use [notification-center-kotlin](.agents/skills/notification-center-kotlin/SKILL.md).
 - Use the project-local [android-debugging](.agents/skills/android-debugging/SKILL.md), [kotlin-coroutines](.agents/skills/kotlin-coroutines/SKILL.md), and [android-testing](.agents/skills/android-testing/SKILL.md) skills for targeted help. These are adapted from [rcosteira79/android-skills at fa39ae2](https://github.com/rcosteira79/android-skills/tree/fa39ae26f224fac45b32280f66ac839ae57b4c64), with the [upstream MIT license](.agents/skills/LICENSE.android-skills).
