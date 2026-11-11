@@ -24,14 +24,17 @@ import java.io.File
         UsageCheckpointRecord::class,
         UsageCheckpointActivityRecord::class,
         UsageDeviceDayRecord::class,
+        DailyNotificationCountRecord::class,
+        NotificationCountCheckpointRecord::class,
     ],
-    version = 6,
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = RebuildInboxSearch::class),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 internal abstract class ManagerDatabase : RoomDatabase() {
@@ -42,6 +45,8 @@ internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun digestClaimDao(): DigestClaimDao
 
     abstract fun usageDao(): UsageDao
+
+    abstract fun notificationCountDao(): NotificationCountDao
 
     companion object {
         fun open(context: Context): ManagerDatabase {
