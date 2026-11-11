@@ -118,6 +118,10 @@ internal interface UsageDao {
     @Query("DELETE FROM usage_checkpoint_activity WHERE checkpointId = 1")
     suspend fun clearCheckpointActivities()
 
+    // Window coverage and per-app totals are deleted by foreign key cascades.
+    @Query("DELETE FROM usage_window")
+    suspend fun clearWindows()
+
     @Insert
     suspend fun insertCheckpointActivities(activities: List<UsageCheckpointActivityRecord>)
 

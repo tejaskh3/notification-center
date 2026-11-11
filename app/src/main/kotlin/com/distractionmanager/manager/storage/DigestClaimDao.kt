@@ -55,6 +55,10 @@ internal data class DigestItemClaim(
 
 @Dao
 internal interface DigestClaimDao {
+    // Foreign keys also clear the associated slot aliases and item claims.
+    @Query("DELETE FROM digest_attempt")
+    suspend fun clearAttempts()
+
     @Query("SELECT * FROM digest_alias_claim WHERE localDate BETWEEN :start AND :endInclusive")
     suspend fun terminalAliases(
         start: String,
