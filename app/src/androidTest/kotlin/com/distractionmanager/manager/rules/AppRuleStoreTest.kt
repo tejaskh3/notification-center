@@ -60,4 +60,20 @@ class AppRuleStoreTest {
         assertFalse(personal in store.configuredSources())
         assertEquals(legacyMute.copy(commerceEnabled = true), store.get(work))
     }
+
+    @Test
+    fun confirmedTextCanBeRemovedWithoutChangingOptInOrAnotherProfile() {
+        val raw = AppRuleSettings(commerceEnabled = true, commerceTransactions = setOf("Order status:  coupon saved"))
+        val expected = raw.copy(commerceTransactions = setOf("order status: coupon saved"))
+        store.save(personal, raw)
+        assertEquals(expected, AppRuleStore(context).get(personal))
+        assertEquals(AppRuleSettings(), store.get(work))
+
+        val disabled = expected.copy(commerceEnabled = false)
+        store.save(personal, disabled)
+        assertEquals(disabled, store.get(personal))
+        val enabledWithoutText = expected.copy(commerceTransactions = emptySet())
+        store.save(personal, enabledWithoutText)
+        assertEquals(enabledWithoutText, store.get(personal))
+    }
 }
