@@ -31,13 +31,13 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Done | M0 scaffold, synthetic source, and debug manager | Both APKs build. [Emulator and Samsung results](Android%20Setup.md) cover Instant, Hold, both failures, and permission recovery. |
 | Done | M0 Samsung same-key and screen-off checks | Instant kept the key active. Screen-off Hold saved and removed the alert. |
 | Done | M0 controlled same-key replacement between save and cancel | On Samsung, the older cancellation was skipped and the replacement was saved before its own request. [Device evidence](Android%20Setup.md). |
-| Device-dependent | M0 remaining physical validation | Pixel availability, physical sound/vibration and heads-up/lock-screen observations, plus reboot and OEM power restrictions. Production holding remains disabled. |
+| Device-dependent | M0 remaining physical validation | Samsung only for now. Pixel availability, physical sound/vibration and heads-up/lock-screen observations, plus reboot and OEM power restrictions remain open. Production holding remains disabled. |
 | Done | M1 whole-notification JVM policy | Eight tests cover protected evidence anywhere in the alert, group summaries, and unreadable content from credible sensitive sources. |
 | Done | M1 Android evidence adapter and synthetic fixtures | Instrumented checks cover structured metadata, redacted SMS fixtures, older protected messages, malformed payloads, and group summaries. |
 | Done | M1 initial verification text evidence | Match explicit English verification labels near a standalone numeric code. Missing or unrecognized text remains inconclusive. |
 | Done | M1 Android default SMS role evidence | Resolve the current profile’s default SMS app with a scoped Android query and keep unreadable content visible. |
 | Ready | M1 other verified source/channel evidence | Add credible source or channel cues for bank, ride and other sensitive alerts from sanitized fixtures. Keep production capture disabled. |
-| Done | M1 dismissal evidence contract | Separate correlated, unmatched and other removals. A listener reason carries no actor identity. Production counters and digest eligibility remain open. |
+| Done | M1 dismissal evidence contract | Separate correlated, unmatched and other removals. V1 digest eligibility requires independent proof that this app removed the alert. Correlation alone cannot contribute to the digest or confirmed holds. |
 | Done | M1 calendar slot normalization | Resolve skipped and repeated minutes, coalesce aliases, and suppress an occurrence with a terminal alias. The planner is pure Kotlin and unwired. |
 | Done | M1 pure cutoff revision policy | Select the revision effective at the cutoff inside a trusted clock epoch. Skip uncertain cutoffs after rollback. |
 | Done | M1 clock checkpoint transitions | Compare elapsed and wall time, start a new epoch on discontinuity, and retain the trusted cutoff boundary. |

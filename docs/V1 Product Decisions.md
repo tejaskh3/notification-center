@@ -62,3 +62,5 @@ This brief is the source of truth for the approved choices listed below. Other d
 
 1. **Safety and group exceptions.** Leave credible but unreadable safety alerts to Android. Mention and urgent-word exceptions apply to Batch groups outside Focus. Explicit Always Allow remains available for a verified person or an app.
 2. **Export scope.** Offer inbox and history export as an unchecked option with a content preview. The default file contains aggregates only.
+
+3. **V1 digest removal evidence.** Require independent proof that this app removed the alert before including its unread Batch item in a digest. Android reporting a listener removal after a matching request is correlation and is insufficient. Keep correlated removals separate from confirmed holds. Leave saved copies available in the inbox. Revisit the requirement if Android cannot supply the necessary evidence.
