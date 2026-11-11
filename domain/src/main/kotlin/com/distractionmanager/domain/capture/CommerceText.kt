@@ -43,12 +43,6 @@ private val bookingStatus =
         RegexOption.IGNORE_CASE,
     )
 
-private val accountReceipt =
-    Regex(
-        """(?:₹|\bINR\s*|\bRs\.?\s*)[0-9][0-9,.]*\s+(?:(?:was|has been)\s+)?(?:debited from|credited to)\s+(?:your\s+)?(?:bank\s+)?account\b""",
-        RegexOption.IGNORE_CASE,
-    )
-
 private val transactionHint =
     Regex(
         """\b(?:otp|verification code|debited|credited|receipt|refund|""" +
@@ -115,4 +109,4 @@ private fun isClearTransaction(text: CharSequence): Boolean =
         fulfillmentStatus.containsMatchIn(text) ||
         standaloneDeliveryStatus.matches(text) ||
         bookingStatus.containsMatchIn(text) ||
-        accountReceipt.containsMatchIn(text)
+        hasAccountReceiptPhrase(text)

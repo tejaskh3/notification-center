@@ -1,5 +1,22 @@
 package com.distractionmanager.domain.capture
 
+private const val ACCOUNT_RECEIPT =
+    """(?:₹|\bINR\s*|\bRs\.?\s*)[0-9][0-9,.]*\s+(?:(?:was|has been)\s+)?""" +
+        """(?:debited from|credited to)\s+(?:your\s+)?(?:bank\s+)?account\b"""
+
+private val accountReceiptPhrase = Regex(ACCOUNT_RECEIPT, RegexOption.IGNORE_CASE)
+private val accountReceiptStatement = Regex("""(?:^|[.!?\n])\s*$ACCOUNT_RECEIPT(?![^.!?\n]*\?)""", RegexOption.IGNORE_CASE)
+
+internal fun hasAccountReceiptPhrase(text: CharSequence): Boolean = accountReceiptPhrase.containsMatchIn(text)
+
+/** Recognizes visible verification codes and declarative account receipts as positive safety evidence. */
+fun classifyVisibleSafetyText(text: CharSequence): SafetyEvidence =
+    if (classifyVerificationText(text) == SafetyEvidence.PROTECTED || accountReceiptStatement.containsMatchIn(text)) {
+        SafetyEvidence.PROTECTED
+    } else {
+        SafetyEvidence.INCONCLUSIVE
+    }
+
 enum class SourceSafetyContext {
     NO_CREDIBLE_SAFETY_SIGNAL,
     POSSIBLE_SAFETY_ALERT,
