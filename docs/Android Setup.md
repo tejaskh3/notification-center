@@ -143,3 +143,20 @@ adb -s emulator-5554 shell am instrument -w -r \
 ```
 
 Skip the permission command on older Android versions. The test aborts the first SQLite claim, removes the injected failure after WorkManager schedules a retry, and waits for the automatic retry to post one summary. It verifies that the Inbox item stays unread throughout.
+
+## Android digest permission recovery
+
+Use a fresh API 33 or newer synthetic emulator with both debug APKs installed. The preparation command creates a channel, saves one synthetic Batch item, and prints `digestMissedAt` and `digestNextAt` as Unix epoch milliseconds.
+
+```bash
+adb -s emulator-5554 shell pm grant com.distractionmanager.manager android.permission.POST_NOTIFICATIONS
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class 'com.distractionmanager.manager.digest.DigestPermissionRecoveryTest#prepareSyntheticBacklogAndScheduleForPermissionToggle' \
+  -e prepareDigestPermissionToggle true \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+1. Revoke notification permission with `adb shell pm revoke` and open the app. Verify `posting_allowed` is false in `shared_prefs/digest_schedule.xml` using `run-as` for the debug package.
+2. Force-stop the app before `digestMissedAt`. Wait until that time passes. Grant permission and reopen the app before `digestNextAt`.
+3. Verify that no digest appears at relaunch, then observe one summary after `digestNextAt`. The saved Inbox item should remain unread.
+4. Run `DigestPermissionRecoveryTest#cleanUpPermissionToggleFixture` with `-e cleanDigestPermissionToggle true` to cancel the fixture's work and remove its summary and channel. Restore the emulator's original permission setting.
