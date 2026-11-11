@@ -5,6 +5,8 @@
     <string name="inbox_refresh">Refresh</string>
     <string name="inbox_search">Search app, title, or text</string>
     <string name="inbox_loading">Loading saved notifications…</string>
+    <string name="inbox_load_more">Load more</string>
+    <string name="inbox_load_more_failed">Couldn’t load more saved notifications. Try again.</string>
     <string name="inbox_load_failed">Could not load saved notifications. Try refreshing.</string>
     <string name="inbox_edit_failed">Could not change the saved notification. Try again.</string>
     <string name="inbox_empty_active">No saved notifications yet.</string>

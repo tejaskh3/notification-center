@@ -2,11 +2,13 @@ package com.distractionmanager.manager.capture
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.room.withTransaction
@@ -149,6 +151,36 @@ class SyntheticInboxCaptureTest {
         compose.onNodeWithText("Couldn’t save this text.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Save exact text").performClick()
         compose.runOnIdle { assertEquals(listOf(source to "Order delivered. Coupon saved."), saved) }
+    }
+
+    @Test
+    fun loadMoreAppendsOlderItemsAndUnreadCountIncludesAllPages() {
+        (1L..51L).forEach { save(SyntheticTrial(it, now.toEpochMilli()), rollback = false) }
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = InboxStore(database.inboxDao()),
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Synthetic trial 51", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("51 unread").assertIsDisplayed()
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToKey("more")
+        compose.onNodeWithText("Load more").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Load more").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Loading saved notifications…").fetchSemanticsNodes().isEmpty()
+        }
+        list.performScrollToKey(1L)
+        compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
     }
 
     private fun save(

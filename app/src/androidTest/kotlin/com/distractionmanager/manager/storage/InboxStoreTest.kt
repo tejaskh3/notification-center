@@ -72,6 +72,26 @@ class InboxStoreTest {
         }
 
     @Test
+    fun pagingPreservesTimestampTiesAcrossActiveHistoryAndSearch() =
+        runBlocking {
+            val ids = (1L..4L).map { checkNotNull(store.save(sample.copy(generation = it))) }
+
+            suspend fun assertPages(history: Boolean) {
+                for (query in listOf("", "synthetic")) {
+                    val first = store.page(query, history, now, pageSize = 2)
+                    val second = store.page(query, history, now, first.entries.last(), pageSize = 2)
+                    assertEquals(true, first.hasMore)
+                    assertEquals(false, second.hasMore)
+                    assertEquals(ids.reversed(), (first.entries + second.entries).map(InboxEntry::id))
+                }
+            }
+
+            assertPages(history = false)
+            ids.forEach { store.markHandled(it, now) }
+            assertPages(history = true)
+        }
+
+    @Test
     fun readingAndHandlingAreIdempotentAndKeepHistoryUntilCleared() =
         runBlocking {
             val id = checkNotNull(store.save(sample))

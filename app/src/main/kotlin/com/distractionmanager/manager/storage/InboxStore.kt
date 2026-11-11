@@ -3,6 +3,11 @@ package com.distractionmanager.manager.storage
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
+internal data class InboxPage(
+    val entries: List<InboxEntry>,
+    val hasMore: Boolean,
+)
+
 internal class InboxStore(
     private val dao: InboxDao,
     val configuredRetentionDays: () -> Int = { DEFAULT_INBOX_RETENTION_DAYS },
@@ -37,7 +42,7 @@ internal class InboxStore(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
     ): List<InboxEntry> {
-        val query = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
+        val query = searchQuery(text)
         if (query.isEmpty()) return emptyList()
         return dao.search(query, inboxRetentionCutoff(now, retentionDays), history)
     }
@@ -46,6 +51,29 @@ internal class InboxStore(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.observedSources(inboxRetentionCutoff(now, retentionDays))
+
+    suspend fun page(
+        text: String,
+        history: Boolean,
+        now: Instant,
+        after: InboxEntry? = null,
+        pageSize: Int = 50,
+    ): InboxPage {
+        require(pageSize in 1 until Int.MAX_VALUE)
+        val cutoff = inboxRetentionCutoff(now, configuredRetentionDays())
+        val beforeTime = after?.let { if (history) checkNotNull(it.handledAtMillis) else it.postedAtMillis }
+        val limit = pageSize + 1
+        val entries =
+            when {
+                text.isNotBlank() -> {
+                    val query = searchQuery(text)
+                    if (query.isEmpty()) emptyList() else dao.search(query, cutoff, history, limit, beforeTime, after?.id)
+                }
+                history -> dao.history(cutoff, limit, beforeTime, after?.id)
+                else -> dao.active(cutoff, limit, beforeTime, after?.id)
+            }
+        return InboxPage(entries.take(pageSize), entries.size > pageSize)
+    }
 
     suspend fun exportMetadata(
         now: Instant,
@@ -81,6 +109,8 @@ internal class InboxStore(
     ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
     private companion object {
+        fun searchQuery(text: String): String = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
+
         val SEARCH_TOKEN = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")
     }
 }
