@@ -194,6 +194,15 @@ The same release slice passed 17 focused debug instrumentation tests on the Sams
 
 The inspected splits omit INTERNET and POST_NOTIFICATIONS. Both base variants disable backup and package all nine exclusions for legacy backup, cloud backup and device transfer. CI validates the bundle with Bundletool 1.18.3 and requires uncompressed native libraries with `PAGE_ALIGNMENT_16K`. All four native splits passed `zipalign -c -P 16 4`, and all eight libraries had 16 KB ELF load-segment alignment. CI's release APK verifier checks the contents of both packaged backup rule files, runs `zipalign -c -P 16 4`, and checks ELF LOAD alignment for every packaged native library and RELRO page boundaries for the 64-bit libraries in the standalone APK. The split APKs were signed locally with a debug key. Play-delivered and F-Droid artifacts still need their own verification. [Android bundletool](https://developer.android.com/tools/bundletool) · [Android 16 KB page-size checks](https://developer.android.com/guide/practices/page-sizes)
 
+**Clean release rebuild.** Two clean worktrees of `c6b5171` built the unsigned APK and AAB offline on the same Apple Silicon Mac with OpenJDK 17.0.19. Both runs used `./gradlew --offline --no-build-cache --no-configuration-cache :app:assembleRelease :app:bundleRelease` and left the optional public URLs unset. The APKs matched byte for byte, as did the AABs. Both passed their release verifiers.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Unsigned release APK | `4bed455859faf70627b89936a63cb5d013c9d8bf804d32c7084ed571bf92c118` |
+| Unsigned release AAB | `f3139f84a1e0acae0bdec5a840f2ff1a6d8d3333dd83f026b9bfe35441ad85e1` |
+
+The comparison establishes repeatability on the same host and toolchain. F-Droid build-server reproduction and signature verification remain open. [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/)
+
 **16 KB runtime.** On the API 36 Google APIs ARM64 16 KB emulator image, `adb shell getconf PAGE_SIZE` returned `16384`. Nine debug instrumentation tests passed across bundled SQLite FTS5 search, migration and rollback, and Delete all cleanup and retry. The same emulator then installed the locally signed release bundle splits and opened Inbox, Insights and Weekly summary. The ordinary API 36 emulator used 4 KB pages.
 
 **Listener recovery after reboot.** On the API 36 emulator running the locally signed bundle splits, a synthetic source posted one alert and updated the same notification key. The JSON export's source-specific observed total increased by exactly one. After an Android reboot and opening Access settings, the notification listener showed connected and the counting preference was still enabled. The exported count was unchanged. A new post and same-key update increased the count by exactly one again.
