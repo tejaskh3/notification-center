@@ -7,10 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -18,11 +21,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -56,7 +60,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private enum class InsightsPeriod(
+internal enum class InsightsPeriod(
     val title: Int,
     val days: Int,
 ) {
@@ -213,17 +217,7 @@ private fun InsightsScreen(
                             style = MaterialTheme.typography.headlineLarge,
                         )
                         TextButton(onClick = openWeekly) { Text(stringResource(R.string.weekly_preview_title)) }
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            InsightsPeriod.entries.forEachIndexed { index, option ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(index, InsightsPeriod.entries.size),
-                                    onClick = { selectPeriod(option) },
-                                    selected = period == option,
-                                ) {
-                                    Text(stringResource(option.title))
-                                }
-                            }
-                        }
+                        InsightsPeriodControls(period, selectPeriod)
                         TextButton(onClick = openDisplay) { Text(stringResource(R.string.insights_display_title)) }
                     } else {
                         TextButton(onClick = closeApp) { Text(stringResource(R.string.insights_back_to_insights)) }
@@ -298,6 +292,34 @@ private fun InsightsScreen(
                             }
                         }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InsightsPeriodControls(
+    period: InsightsPeriod,
+    selectPeriod: (InsightsPeriod) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (option in InsightsPeriod.entries) {
+            val selected = period == option
+            Row(
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = { selectPeriod(option) })
+                        .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Text(stringResource(option.title), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
