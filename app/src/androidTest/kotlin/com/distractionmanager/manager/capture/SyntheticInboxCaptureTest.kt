@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
@@ -87,14 +88,16 @@ class SyntheticInboxCaptureTest {
         }
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("1 unread").assertIsDisplayed()
-        compose.onNodeWithText("Always allow app").performClick()
+        compose.onNodeWithText("Always allow app").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertTrue(allowedSources.isEmpty()) }
-        compose.onNodeWithText("Always allow app").performClick()
+        compose.onNodeWithText("Always allow app").performScrollTo().performClick()
         compose.onNodeWithText("Always Allow").performClick()
         compose.runOnIdle { assertEquals(listOf(AppSource("com.distractionmanager.spikesource", 0)), allowedSources) }
+        compose.onNode(hasScrollAction()).performScrollToIndex(0)
         compose.onNodeWithText("1 unread").assertIsDisplayed()
-        compose.onNodeWithText("Mark read").performClick()
+        compose.onNodeWithText("Mark read").performScrollTo().performClick()
+        compose.onNode(hasScrollAction()).performScrollToIndex(0)
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
         }

@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.io.Closeable
 
 internal fun Context.spikePreferences() = getSharedPreferences("spike", Context.MODE_PRIVATE)
 
@@ -11,7 +12,8 @@ internal const val MODE_KEY = "mode"
 
 internal class SpikeStore(
     context: Context,
-) : SQLiteOpenHelper(context, "spike-inbox.db", null, 1) {
+) : SQLiteOpenHelper(context, "spike-inbox.db", null, 1),
+    Closeable {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE inbox (trial_id INTEGER NOT NULL, posted_at INTEGER NOT NULL, PRIMARY KEY (trial_id, posted_at))")
     }
