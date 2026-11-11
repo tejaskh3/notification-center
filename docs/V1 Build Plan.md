@@ -180,6 +180,8 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 These measurements cover the checkpointed database with synthetic Inbox rows. Peak WAL, usage data, digest records and other app files were outside the workload. The 1,024-byte case exceeds the 100 MB target on its own. The release storage gate remains open until the expected distribution of retained alert volume and text size is measured and the total on-device footprint passes against that workload.
 
+A follow-up used the same 90,000 long previews in a separate emulator database with only the Inbox and search schema. The file used 157,949,952 bytes before FTS4 optimization and vacuum, and 156,622,848 bytes after. Search still found the final reference. Removing FTS in the diagnostic copy left 129,839,104 bytes after vacuum. Removing the remaining Inbox indexes left 123,346,944 bytes for the table alone. The previews account for 92,160,000 bytes of raw text. Routine FTS compaction cannot bring this workload under budget. A storage design for this workload would need to preserve the saved copy and its search behavior while reducing the table footprint.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
