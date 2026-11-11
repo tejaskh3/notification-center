@@ -53,6 +53,17 @@ internal data class DigestItemClaim(
     val attemptId: Long,
 )
 
+/** An independently confirmed removal applies only to this saved inbox generation. */
+@Entity(
+    tableName = "confirmed_inbox_removal",
+    foreignKeys = [
+        ForeignKey(entity = InboxEntry::class, parentColumns = ["id"], childColumns = ["inboxId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+internal data class ConfirmedInboxRemoval(
+    @PrimaryKey val inboxId: Long,
+)
+
 @Dao
 internal interface DigestClaimDao {
     // Foreign keys also clear the associated slot aliases and item claims.
@@ -77,6 +88,7 @@ internal interface DigestClaimDao {
         WHERE id IN (:candidateIds)
         AND savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
         AND readAtMillis IS NULL AND handledAtMillis IS NULL
+        AND EXISTS (SELECT 1 FROM confirmed_inbox_removal WHERE inboxId = inbox_entry.id)
         AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)
         ORDER BY id
         """,
