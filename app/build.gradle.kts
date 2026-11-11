@@ -29,6 +29,14 @@ android {
 
     sourceSets.named("androidTest") { assets.srcDir("schemas") }
 
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
     buildFeatures {
         compose = true
     }
