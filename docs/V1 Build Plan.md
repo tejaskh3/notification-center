@@ -176,6 +176,8 @@ adb shell am instrument -w -r -e runDigestPostingSmoke true \
 
 **In-app disclosure and Play submission.** The Privacy and data dialog is available on first-run setup and in Access settings. It describes optional Android access, current local processing and storage, user-selected file handoffs, and deletion. Before closed testing, publish the privacy policy at a public URL with a publisher privacy contact and verify the text and Data safety answers against the delivered artifact and its optional flows. Update the in-app disclosure before enabling production holding or automatic digest delivery. [Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) · [Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
 
+The [privacy policy and Play submission draft](V1%20Privacy%20Release%20Draft.md) records the current release behavior and the publisher details needed before publication.
+
 **Delete all database cleanup.** API 28 and 36 tests verified that reset clears the Inbox search segments, compacts the database, and truncates the WAL. Synthetic markers covered a previously cleared notification in the main file and a saved notification in the WAL. A pinned reader kept WAL cleanup incomplete until a retry. The durable reset marker stays active until cleanup succeeds. This verifies the app-visible database files on the emulators. [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [SQLite FTS5 delete-all](https://sqlite.org/fts5.html#the_delete_all_command)
 
 ### M7 — Release validation and pilot
