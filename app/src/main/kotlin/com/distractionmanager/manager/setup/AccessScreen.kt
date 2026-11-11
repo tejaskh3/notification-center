@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.settings.PauseControls
 
 private val lightColors =
     lightColorScheme(
@@ -98,6 +99,7 @@ internal fun AccessScreen(
                     Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.setup_manual_explanation))
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
+                    PauseControls()
                 } else {
                     Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.setup_manual_action))
