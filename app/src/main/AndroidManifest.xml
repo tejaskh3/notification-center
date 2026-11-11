@@ -1,4 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <!-- The SMS intent query alone did not expose this role holder on the Samsung test phone. -->
+        <package android:name="com.google.android.apps.messaging" />
+        <intent>
+            <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:label="Distraction Manager" />

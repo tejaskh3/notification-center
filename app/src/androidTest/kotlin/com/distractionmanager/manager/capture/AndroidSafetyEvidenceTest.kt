@@ -3,12 +3,16 @@ package com.distractionmanager.manager.capture
 import android.app.Notification
 import android.app.Person
 import android.os.Bundle
+import android.os.Process
+import android.provider.Telephony
+import android.service.notification.StatusBarNotification
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.SafetyDecision
 import com.distractionmanager.domain.capture.SafetyEvidence
 import com.distractionmanager.domain.capture.SourceSafetyContext
 import com.distractionmanager.domain.capture.evaluateNotificationSafety
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 
 class AndroidSafetyEvidenceTest {
@@ -114,6 +118,53 @@ class AndroidSafetyEvidenceTest {
 
         assertEquals(SafetyDecision.EVALUATE_OTHER_RULES, evaluate(alert, SourceSafetyContext.POSSIBLE_SAFETY_ALERT))
     }
+
+    @Test
+    fun platformDefaultSmsRoleProtectsUnreadableNotification() {
+        val smsPackage = installedSmsPackage()
+        val alert = builder().setContentText("Content hidden").build()
+
+        val evidence = readCurrentProfileSafetyEvidence(context, postedAlert(smsPackage, alert))
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluateNotificationSafety(evidence))
+    }
+
+    @Test
+    fun unrelatedPackageDoesNotInheritTheSmsRole() {
+        installedSmsPackage()
+        val alert = builder().setContentText("Content hidden").build()
+
+        val evidence = readCurrentProfileSafetyEvidence(context, postedAlert(context.packageName, alert))
+
+        assertEquals(SafetyDecision.EVALUATE_OTHER_RULES, evaluateNotificationSafety(evidence))
+    }
+
+    private fun installedSmsPackage(): String {
+        val smsPackage = Telephony.Sms.getDefaultSmsPackage(context)
+        val expected = InstrumentationRegistry.getArguments().getString("expectedSmsPackage")
+        if (expected != null) {
+            assertEquals(expected, smsPackage)
+        }
+        assumeNotNull(smsPackage)
+        return checkNotNull(smsPackage)
+    }
+
+    @Suppress("DEPRECATION") // Public framework constructor used only to construct synthetic listener fixtures.
+    private fun postedAlert(
+        packageName: String,
+        notification: Notification,
+    ) = StatusBarNotification(
+        packageName,
+        packageName,
+        1,
+        null,
+        Process.myUid(),
+        Process.myPid(),
+        0,
+        notification,
+        Process.myUserHandle(),
+        20,
+    )
 
     private fun builder() = Notification.Builder(context, "fixture").setSmallIcon(android.R.drawable.ic_dialog_info)
 
