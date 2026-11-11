@@ -10,6 +10,30 @@ tasks.jacocoTestReport {
     }
 }
 
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.jacocoTestReport)
+    violationRules {
+        rule {
+            element = "CLASS"
+            includes =
+                listOf("CapturePolicyKt", "CommerceTextKt", "NotificationSafetyKt", "VerificationEvidenceKt", "VerifiedChatPolicyKt")
+                    .map { "com.distractionmanager.domain.capture.$it" }
+            limit {
+                counter = "LINE"
+                minimum = "0.90".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = "0.90".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
 kotlin {
     jvmToolchain(17)
 }

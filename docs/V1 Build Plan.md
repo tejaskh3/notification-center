@@ -188,7 +188,15 @@ adb shell am instrument -w -r -e runDigestPostingSmoke true \
 
 **Android 9 regression.** The API 28 emulator initially exposed a debug spike crash when Kotlin treated the platform SQLite helper as `AutoCloseable`. The debug store now implements `Closeable` explicitly. Two Compose tests also needed to scroll to controls on the smaller emulator. After the fixes, the API 28 run passed 107 tests and skipped one activity-token check that requires API 31. API 36 passed all 108 tests. Both ran the opt-in synthetic digest posting smoke. The current locally debug-signed optimized APK passed the verifier and rendered startup on API 28.
 
-**Domain rules and parser coverage.** Run `./gradlew :domain:jacocoTestReport` to run the JVM suite and produce HTML and XML under `domain/build/reports/jacoco/test`. JaCoCo measured 308 of 311 lines (99.04%) and 213 of 231 branches (92.21%) across `CapturePolicy.kt`, `CommerceText.kt`, `NotificationSafety.kt`, `VerificationEvidence.kt` and `VerifiedChatPolicy.kt`. These totals cover the existing pure Kotlin rule evaluator, safety and commerce classifiers, and verified-chat matcher. The Android notification adapters and sanitized real-source fixture coverage remain separate release checks.
+**Domain rules and parser coverage.** CI runs `./gradlew :domain:check`, which generates the JaCoCo report and requires at least 90% line coverage and 90% branch coverage in each executable rule or parser class below. HTML and XML are under `domain/build/reports/jacoco/test`. Android notification adapters and sanitized real-source fixtures remain separate release checks. [Gradle JaCoCo coverage verification](https://docs.gradle.org/current/userguide/jacoco_plugin.html#sec:jacoco_report_violation_rules)
+
+| Kotlin source | Lines | Branches |
+| --- | --- | --- |
+| `CapturePolicy.kt` | 49/49 | 43/45 |
+| `CommerceText.kt` | 45/45 | 48/52 |
+| `NotificationSafety.kt` | 10/10 | 16/16 |
+| `VerificationEvidence.kt` | 4/4 | 2/2 |
+| `VerifiedChatPolicy.kt` | 61/62 | 104/110 |
 
 **Samsung rule latency.** The API 36 Samsung SM-M075F debug instrumentation run used 200 warmups and 1,000 measured evaluations per fixture. Each evaluation included the Android safety adapter and policy evaluator, with commerce text matching for the promotion. All expected decisions passed.
 

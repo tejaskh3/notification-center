@@ -106,6 +106,18 @@ class CapturePolicyTest {
 
         assertApplied(CaptureDisposition.BATCH, CaptureReason.COMMERCE_UNCERTAIN_OVERLAP, alert, 50)
         assertFocus(alert.copy(focusHold = focus), CaptureDisposition.BATCH, CaptureReason.COMMERCE_UNCERTAIN_OVERLAP, 50)
+        assertApplied(
+            CaptureDisposition.BATCH,
+            CaptureReason.COMMERCE_UNCERTAIN_OVERLAP,
+            alert.copy(appRule = DeliveryModeRule(20, DeliveryMode.BATCH)),
+            50,
+        )
+        assertApplied(
+            CaptureDisposition.INSTANT,
+            CaptureReason.COMMERCE_UNCERTAIN_OVERLAP,
+            alert.copy(appRule = DeliveryModeRule(20, DeliveryMode.INSTANT)),
+            50,
+        )
         assertApplied(CaptureDisposition.INSTANT, CaptureReason.COMMERCE_UNCERTAIN_OVERLAP, alert.copy(appRule = null), 50)
     }
 
@@ -122,6 +134,14 @@ class CapturePolicyTest {
             assertApplied(CaptureDisposition.INSTANT, reason, alert, 30)
             assertFocus(alert.copy(focusHold = focus), CaptureDisposition.INSTANT, reason, 30)
         }
+    }
+
+    @Test
+    fun verifiedBatchWithoutAnExceptionKeepsTheChatRule() {
+        val alert = input.copy(verifiedChat = ChatRuleMatch(DeliveryModeRule(30, DeliveryMode.BATCH)), appRule = muteApp)
+
+        assertApplied(CaptureDisposition.BATCH, CaptureReason.CHAT_MODE, alert, 30)
+        assertFocus(alert.copy(focusHold = focus), CaptureDisposition.BATCH, CaptureReason.CHAT_MODE, 30)
     }
 
     @Test
