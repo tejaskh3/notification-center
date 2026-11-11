@@ -151,10 +151,17 @@ class DistractionManagerApplication : Application() {
             } == true
         }
 
-    internal suspend fun refreshDigestWork(expectedGeneration: Long) {
+    internal suspend fun refreshDigestWork(
+        expectedGeneration: Long,
+        replacePending: Boolean = false,
+    ) {
         withContext(Dispatchers.IO) {
             withLocalDataWrite(expectedGeneration) {
-                DigestWorkSchedule.reconcile(this@DistractionManagerApplication, digestScheduleStore.read(), replacePending = false)
+                DigestWorkSchedule.reconcile(
+                    this@DistractionManagerApplication,
+                    digestScheduleStore.read(),
+                    replacePending = replacePending,
+                )
             }
         }
     }
