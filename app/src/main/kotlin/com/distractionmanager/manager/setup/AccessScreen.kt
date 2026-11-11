@@ -86,7 +86,7 @@ internal fun AccessScreen(
     reconnectNotificationListener: () -> Boolean,
     openAppInfo: () -> Boolean,
     openUsageSettings: () -> Unit,
-    selectManual: () -> Unit,
+    completeSetup: (chooseAppRules: Boolean) -> Unit,
     backToInbox: () -> Unit,
     openFocusSchedules: () -> Unit,
     openAppRules: () -> Unit,
@@ -155,8 +155,12 @@ internal fun AccessScreen(
                     SavedDataControls(deleteAllData)
                     AggregateExportControls()
                 } else {
-                    Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.setup_app_rules_description))
+                    Button(onClick = { completeSetup(false) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.setup_manual_action))
+                    }
+                    TextButton(onClick = { completeSetup(true) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.setup_choose_app_rules))
                     }
                 }
             }

@@ -111,10 +111,11 @@ class MainActivity : ComponentActivity() {
                         openUsageSettings = {
                             usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         },
-                        selectManual = {
+                        completeSetup = { chooseAppRules ->
                             managerApplication.setupStore.completeManualSetup()
                             manualSelected = true
                             showingAccess = false
+                            showingRules = chooseAppRules
                             refreshLocalData()
                         },
                         backToInbox = { showingAccess = false },
