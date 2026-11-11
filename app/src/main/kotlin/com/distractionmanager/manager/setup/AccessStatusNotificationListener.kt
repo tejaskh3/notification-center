@@ -1,26 +1,203 @@
 package com.distractionmanager.manager.setup
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.database.sqlite.SQLiteException
+import android.os.Process
+import android.os.SystemClock
+import android.os.UserHandle
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import com.distractionmanager.domain.capture.CountedNotificationKey
+import com.distractionmanager.domain.capture.NotificationCountObservation
+import com.distractionmanager.domain.capture.NotificationCountSource
+import com.distractionmanager.manager.DistractionManagerApplication
+import com.distractionmanager.manager.capture.NotificationCountSession
+import com.distractionmanager.manager.capture.PostedNotificationMetadata
+import com.distractionmanager.manager.platform.sourceProfileId
+import com.distractionmanager.manager.storage.NotificationCountWriteResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class AccessStatusNotificationListener : NotificationListenerService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val managerApplication get() = application as DistractionManagerApplication
+    private var listenerConnected = false
+    private var session: Session? = null
+    private var sessionJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            combine(managerApplication.setupStore.notificationCounts, managerApplication.resetStatus) { _, _ -> Unit }
+                .collect { refreshSession() }
+        }
+    }
+
     override fun onListenerConnected() {
+        listenerConnected = true
         connection.value = true
+        stopSession()
+        refreshSession()
     }
 
     override fun onListenerDisconnected() {
+        listenerConnected = false
         connection.value = false
+        stopSession()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        enqueue(sbn, removed = false)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        enqueue(sbn, removed = true)
     }
 
     override fun onDestroy() {
+        listenerConnected = false
         connection.value = false
+        stopSession()
+        scope.cancel()
         super.onDestroy()
     }
 
+    private fun enqueue(
+        posted: StatusBarNotification,
+        removed: Boolean,
+    ) {
+        val current = session
+        val identity = observationIdentity()
+        if (identity == null || current == null || current.identity != identity) {
+            // If the baseline must be rebuilt, the triggering callback has uncertain freshness.
+            refreshSession(identity)
+            return
+        }
+        val metadata = readNotificationCountMetadata(posted, packageName, current.profileId) ?: return
+        val event = Event(metadata, removed, LocalDate.now(), SystemClock.elapsedRealtime())
+        if (current.events.trySend(event).isFailure) stopSession()
+    }
+
+    private fun refreshSession(identity: SessionIdentity? = observationIdentity()) {
+        if (identity != null && session?.identity == identity) return
+        stopSession()
+        if (identity == null) return
+
+        val profileId = sourceProfileId(this, Process.myUserHandle()) ?: return
+        val active =
+            try {
+                activeNotifications
+            } catch (_: SecurityException) {
+                null
+            } ?: return
+        val baseline = active.mapNotNull { readNotificationCountMetadata(it, packageName, profileId) }
+        val tracker = NotificationCountSession(packageName, baseline, LocalDate.now(), SystemClock.elapsedRealtime())
+        val current = Session(identity, profileId, Channel(capacity = MAX_PENDING_OBSERVATIONS))
+        session = current
+        sessionJob = scope.launch { consume(current, tracker) }
+    }
+
+    private suspend fun consume(
+        current: Session,
+        tracker: NotificationCountSession,
+    ) {
+        try {
+            for (event in current.events) {
+                if (!isCurrent(current)) return
+                if (event.removed) {
+                    tracker.removed(event.metadata, event.elapsedMillis)
+                    continue
+                }
+                val increments = tracker.posted(event.metadata, event.localDate, event.elapsedMillis)
+                if (increments.isEmpty()) continue
+
+                val result =
+                    managerApplication.withLocalDataWrite(current.identity.resetGeneration) {
+                        if (!isCurrent(current)) return@withLocalDataWrite null
+                        val store = managerApplication.notificationCountStore
+                        val revision = store.revision()
+                        if (!isCurrent(current)) return@withLocalDataWrite null
+                        store.record(revision, increments)
+                    }
+                if (result != NotificationCountWriteResult.APPLIED) return
+            }
+        } catch (_: SQLiteException) {
+            // Dropped observations are left unknown. Reconnect from the next active baseline.
+        } finally {
+            if (session === current) stopSession()
+        }
+    }
+
+    private fun stopSession() {
+        val previous = session
+        session = null
+        previous?.events?.cancel()
+        sessionJob?.cancel()
+        sessionJob = null
+    }
+
+    private fun isCurrent(current: Session): Boolean = session === current && current.identity == observationIdentity()
+
+    private fun observationIdentity(): SessionIdentity? {
+        if (!listenerConnected || !managerApplication.writesAllowed()) return null
+        val preference = managerApplication.setupStore.notificationCounts.value
+        if (!preference.enabled) return null
+        val manager = getSystemService(NotificationManager::class.java) ?: return null
+        val granted =
+            try {
+                manager.isNotificationListenerAccessGranted(ComponentName(this, AccessStatusNotificationListener::class.java))
+            } catch (_: SecurityException) {
+                false
+            }
+        if (!granted) return null
+        return SessionIdentity(managerApplication.resetGeneration, preference.revision)
+    }
+
+    private data class SessionIdentity(
+        val resetGeneration: Long,
+        val optInRevision: Long,
+    )
+
+    private class Session(
+        val identity: SessionIdentity,
+        val profileId: Int,
+        val events: Channel<Event>,
+    )
+
+    private data class Event(
+        val metadata: PostedNotificationMetadata,
+        val removed: Boolean,
+        val localDate: LocalDate,
+        val elapsedMillis: Long,
+    )
+
     companion object {
-        // This component reports access health only. It does not handle notification callbacks.
+        private const val MAX_PENDING_OBSERVATIONS = 64
         private val connection = MutableStateFlow(false)
         internal val connected = connection.asStateFlow()
     }
+}
+
+internal fun readNotificationCountMetadata(
+    posted: StatusBarNotification,
+    ownPackage: String,
+    profileId: Int,
+    currentUser: UserHandle = Process.myUserHandle(),
+): PostedNotificationMetadata? {
+    if (posted.user != currentUser || posted.packageName == ownPackage) return null
+    val source = NotificationCountSource(posted.packageName, profileId.toLong())
+    val key = CountedNotificationKey(source, posted.key)
+    val summary = posted.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+    return PostedNotificationMetadata(NotificationCountObservation(key, isGroupSummary = summary), posted.postTime)
 }

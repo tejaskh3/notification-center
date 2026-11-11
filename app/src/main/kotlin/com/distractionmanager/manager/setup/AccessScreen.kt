@@ -4,19 +4,23 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -26,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -64,6 +69,8 @@ internal fun ManagerTheme(content: @Composable () -> Unit) {
 @Composable
 internal fun AccessScreen(
     notificationStatus: NotificationAccessStatus,
+    notificationCountsEnabled: Boolean,
+    setNotificationCountsEnabled: (Boolean) -> Unit,
     usageGranted: Boolean,
     manualSelected: Boolean,
     notificationSettingsUnavailable: Boolean,
@@ -104,6 +111,22 @@ internal fun AccessScreen(
                 UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
 
                 if (manualSelected) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = notificationCountsEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = setNotificationCountsEnabled,
+                                ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(R.string.setup_notification_counts), modifier = Modifier.weight(1f))
+                        Switch(checked = notificationCountsEnabled, onCheckedChange = null)
+                    }
                     Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.setup_manual_explanation))
                     TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
