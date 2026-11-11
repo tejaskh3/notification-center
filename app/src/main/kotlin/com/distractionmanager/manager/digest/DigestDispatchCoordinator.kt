@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.digest
 
 import com.distractionmanager.domain.digest.DigestClockEpoch
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestEligibilityPolicy
 import com.distractionmanager.domain.digest.DigestItemCandidate
 import com.distractionmanager.domain.digest.DigestOccurrence
@@ -12,6 +13,9 @@ import com.distractionmanager.domain.digest.isDigestItemEligible
 import com.distractionmanager.domain.digest.planDigestDispatch
 import com.distractionmanager.manager.storage.DigestClaimResult
 import com.distractionmanager.manager.storage.DigestClaimStore
+import com.distractionmanager.manager.storage.DigestFocusGates
+import com.distractionmanager.manager.storage.FocusScheduleStore
+import com.distractionmanager.manager.storage.FocusSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -22,10 +26,17 @@ internal data class DigestDispatchState(
     val schedule: DigestSlotSchedule,
     val dates: ClosedRange<LocalDate>,
     val zone: ZoneId,
-    val now: Instant,
+    val clockReading: DigestClockReading,
     val clockEpoch: DigestClockEpoch,
     val resumeAfter: Instant?,
     val retentionDays: Int,
+) {
+    val now: Instant get() = clockReading.wallTime
+}
+
+internal data class ScopedDigestCandidate(
+    val source: FocusSource,
+    val item: DigestItemCandidate,
 )
 
 internal sealed interface DigestDispatchOutcome {
@@ -59,6 +70,7 @@ internal data class DigestDispatchResult(
 internal class DigestDispatchCoordinator(
     private val mutationMutex: Mutex,
     private val terminalAliases: suspend (LocalDate, LocalDate) -> Set<DigestSlotAlias>,
+    private val focusGates: suspend (Set<FocusSource>, DigestDispatchState, DigestOccurrence) -> Map<FocusSource, DigestFocusGates>,
     private val claim: suspend (DigestOccurrence, Set<Long>, Instant, Int) -> DigestClaimResult,
     private val canPost: () -> DigestPostingGate,
     private val post: (DigestClaimResult.Ready) -> DigestPostResult,
@@ -67,16 +79,24 @@ internal class DigestDispatchCoordinator(
         mutationMutex: Mutex,
         ledger: DigestClaimStore,
         publisher: AndroidDigestPublisher,
-    ) : this(mutationMutex, ledger::terminalAliases, ledger::claim, publisher::canPost, publisher::post)
+        schedules: FocusScheduleStore,
+    ) : this(
+        mutationMutex,
+        ledger::terminalAliases,
+        { sources, state, due -> schedules.digestGates(sources, state.clockReading, due.nominalAt, state.clockEpoch.id, state.zone) },
+        ledger::claim,
+        publisher::canPost,
+        publisher::post,
+    )
 
     /**
      * Return null from [readState] for a stale work generation, Pause, or disabled dispatch.
-     * [readCandidates] must supply current rows with evidence for their saved generations
-     * and both Focus gates at the nominal cutoff and the supplied observation time.
+     * [readCandidates] must supply current rows with evidence for their saved generations.
+     * The coordinator evaluates the two Focus gates using each row's scoped source.
      */
     suspend fun reconcile(
         readState: suspend () -> DigestDispatchState?,
-        readCandidates: suspend (DigestOccurrence, Instant) -> Map<Long, DigestItemCandidate>,
+        readCandidates: suspend (DigestOccurrence, Instant) -> Map<Long, ScopedDigestCandidate>,
     ): DigestDispatchResult =
         mutationMutex.withLock {
             val state = readState() ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.Inactive, null)
@@ -102,10 +122,15 @@ internal class DigestDispatchCoordinator(
             }
 
             val due = plan.due ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.NoDueSlot, plan.nextFuture)
+            val candidates = readCandidates(due, state.now)
+            val gates = if (candidates.isEmpty()) emptyMap() else focusGates(candidates.values.map { it.source }.toSet(), state, due)
             val eligibleIds =
-                readCandidates(due, state.now)
-                    .filterValues { isDigestItemEligible(it, due.nominalAt, state.now, eligibilityPolicy) }
-                    .keys
+                candidates
+                    .filterValues { (source, candidate) ->
+                        val gate = gates[source] ?: return@filterValues false
+                        val item = candidate.copy(focusAtCutoff = gate.atCutoff, focusAtDispatch = gate.atDispatch)
+                        isDigestItemEligible(item, due.nominalAt, state.now, eligibilityPolicy)
+                    }.keys
             val claimGate = canPost()
             if (claimGate != DigestPostingGate.ALLOWED) {
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(claimGate), plan.nextFuture)

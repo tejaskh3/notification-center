@@ -2,6 +2,7 @@ package com.distractionmanager.manager.digest
 
 import com.distractionmanager.domain.capture.RemovalEvidence
 import com.distractionmanager.domain.digest.DigestClockEpoch
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestDismissalEvidence
 import com.distractionmanager.domain.digest.DigestFocusGate
 import com.distractionmanager.domain.digest.DigestHoldKind
@@ -11,6 +12,8 @@ import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.storage.DigestClaimResult
+import com.distractionmanager.manager.storage.DigestFocusGates
+import com.distractionmanager.manager.storage.FocusSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -34,11 +37,13 @@ class DigestDispatchCoordinatorTest {
             schedule = DigestSlotSchedule(true, setOf(9 * 60, 10 * 60, 11 * 60), emptySet()),
             dates = date..date,
             zone = ZoneOffset.UTC,
-            now = nominalAt,
+            clockReading = DigestClockReading(nominalAt, 1000, 1),
             clockEpoch = DigestClockEpoch(1, Instant.EPOCH),
             resumeAfter = null,
             retentionDays = 30,
         )
+    private val source = FocusSource("com.example.synthetic", 0)
+    private val closedSource = source.copy(profileId = 10)
     private val candidate =
         DigestItemCandidate(
             savedAt = nominalAt.minusSeconds(60),
@@ -46,8 +51,8 @@ class DigestDispatchCoordinatorTest {
             inboxState = DigestInboxState.ACTIVE_UNREAD,
             alreadyClaimed = false,
             holdKind = DigestHoldKind.ORDINARY_BATCH,
-            focusAtCutoff = DigestFocusGate.OPEN,
-            focusAtDispatch = DigestFocusGate.OPEN,
+            focusAtCutoff = DigestFocusGate.UNKNOWN,
+            focusAtDispatch = DigestFocusGate.UNKNOWN,
             dismissal = DigestDismissalEvidence.ConfirmedAppRemoval,
         )
 
@@ -74,9 +79,9 @@ class DigestDispatchCoordinatorTest {
                             ),
                         3L to candidate.copy(holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH),
                         4L to candidate.copy(savedAt = due.nominalAt),
-                        5L to candidate.copy(focusAtDispatch = DigestFocusGate.CLOSED),
+                        5L to candidate,
                         6L to candidate.copy(dismissal = DigestDismissalEvidence.Unavailable),
-                    )
+                    ).mapValues { (id, item) -> ScopedDigestCandidate(if (id == 5L) closedSource else source, item) }
                 }
 
             assertEquals(listOf(emptySet<Long>(), setOf(1L)), ledger.claimedItems)
@@ -101,7 +106,7 @@ class DigestDispatchCoordinatorTest {
             val blockedDuringRead =
                 coordinator.reconcile({ state }) { _, _ ->
                     gate = DigestPostingGate.PERMISSION_DENIED
-                    mapOf(1L to candidate)
+                    mapOf(1L to ScopedDigestCandidate(source, candidate))
                 }
             assertEquals(DigestDispatchOutcome.Blocked(DigestPostingGate.PERMISSION_DENIED), blockedDuringRead.outcome)
             assertEquals(setOf(DigestSlotAlias(date, 9 * 60)), ledger.aliases)
@@ -121,7 +126,7 @@ class DigestDispatchCoordinatorTest {
                     throw IOException("Synthetic interruption after claim")
                 })
 
-            suspend fun dispatch() = coordinator.reconcile({ state }) { _, _ -> mapOf(1L to candidate) }
+            suspend fun dispatch() = coordinator.reconcile({ state }) { _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) }
 
             val before = runCatching { dispatch() }
             assertTrue(before.exceptionOrNull() is IOException)
@@ -158,7 +163,7 @@ class DigestDispatchCoordinatorTest {
                     operations.add("post")
                     DigestPostResult.Requested
                 })
-            val first = async { coordinator.reconcile({ state }) { _, _ -> mapOf(1L to candidate) } }
+            val first = async { coordinator.reconcile({ state }) { _, _ -> mapOf(1L to ScopedDigestCandidate(source, candidate)) } }
             claimEntered.await()
             val duplicate =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -185,7 +190,7 @@ class DigestDispatchCoordinatorTest {
             )
         }
 
-    private class FakeLedger {
+    private inner class FakeLedger {
         val aliases = mutableSetOf<DigestSlotAlias>()
         val claimedItems = mutableListOf<Set<Long>>()
         var beforeCommit: suspend (Set<Long>) -> Unit = {}
@@ -194,7 +199,21 @@ class DigestDispatchCoordinatorTest {
             mutex: Mutex = Mutex(),
             canPost: () -> DigestPostingGate = { DigestPostingGate.ALLOWED },
             post: (DigestClaimResult.Ready) -> DigestPostResult = { error("Unexpected post") },
-        ) = DigestDispatchCoordinator(mutex, { _, _ -> aliases.toSet() }, ::claim, canPost, post)
+        ) = DigestDispatchCoordinator(
+            mutex,
+            { _, _ -> aliases.toSet() },
+            { sources, _, _ ->
+                sources.associateWith { source ->
+                    DigestFocusGates(
+                        DigestFocusGate.OPEN,
+                        if (source == closedSource) DigestFocusGate.CLOSED else DigestFocusGate.OPEN,
+                    )
+                }
+            },
+            ::claim,
+            canPost,
+            post,
+        )
 
         private suspend fun claim(
             occurrence: DigestOccurrence,
