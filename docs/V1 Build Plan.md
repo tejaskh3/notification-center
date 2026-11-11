@@ -180,6 +180,8 @@ The [privacy policy and Play submission draft](V1%20Privacy%20Release%20Draft.md
 
 **Delete all database cleanup.** API 28 and 36 tests verified that reset clears the Inbox search segments, compacts the database, and truncates the WAL. Synthetic markers covered a previously cleared notification in the main file and a saved notification in the WAL. A pinned reader kept WAL cleanup incomplete until a retry. The durable reset marker stays active until cleanup succeeds. This verifies the app-visible database files on the emulators. [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [SQLite FTS5 delete-all](https://sqlite.org/fts5.html#the_delete_all_command)
 
+The same release slice passed 17 focused debug instrumentation tests on the Samsung Galaxy A07 (SM-M075F, API 36) across Inbox storage, FTS5 upgrade and rollback, and reset cleanup and retry. These tests used synthetic records.
+
 ### M7 — Release validation and pilot
 
 **Prerequisites.** M2–M6 exits, signed Play/F-Droid artifacts and a device pool covering Pixel, Xiaomi/Redmi, Vivo, Oppo/Realme and Samsung, including API 28 and Android 15+. Add a device or emulator at the current target OS. Use release artifacts for the final manifest, permission, privacy and regression checks.
@@ -197,6 +199,8 @@ The inspected splits omit INTERNET and POST_NOTIFICATIONS. Both base variants di
 **Listener recovery after reboot.** On the API 36 emulator running the locally signed bundle splits, a synthetic source posted one alert and updated the same notification key. The JSON export's source-specific observed total increased by exactly one. After an Android reboot and opening Access settings, the notification listener showed connected and the counting preference was still enabled. The exported count was unchanged. A new post and same-key update increased the count by exactly one again.
 
 In a second reboot trial, Android reported the listener bound while no Distraction Manager activity was present. The synthetic source posted and updated one alert before the manager UI opened. The first export after reboot showed the source total increase from two to three and left confirmed holds unknown. This covers background listener recovery on the emulator after unlock. Physical OEM recovery and digest timing remain open.
+
+**Screen-off and forced Doze observation.** On the API 36 emulator with locally signed release splits, the synthetic source scheduled a post for ten seconds later. ADB verified the screen was off and Android reported deep idle when the alert appeared in the notification list. The first export after wake showed one additional observed alert for the source and left confirmed holds unknown. The export verifies the recorded total after wake. Callback timing within idle, battery impact and physical-device behavior remain open.
 
 **Android 9 regression.** The API 28 emulator initially exposed a debug spike crash when Kotlin treated the platform SQLite helper as `AutoCloseable`. The debug store now implements `Closeable` explicitly. Two Compose tests also needed to scroll to controls on the smaller emulator. After the fixes, the API 28 run passed 107 tests and skipped one activity-token check that requires API 31. API 36 passed all 108 tests. Both ran the opt-in synthetic digest posting smoke. The current locally debug-signed optimized APK passed the verifier and rendered startup on API 28.
 
