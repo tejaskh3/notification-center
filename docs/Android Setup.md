@@ -53,6 +53,16 @@ Use a new trial ID for each run. A removal callback records Android's reason and
 
 ## Emulator smoke results
 
+To repeat the smoke test, build both debug APKs, then boot a dedicated Android 16 (API 36) emulator in English. The script installs the APKs, changes notification permissions, and force-stops the manager on that emulator.
+
+```sh
+./gradlew :app:assembleDebug :spike-source:assembleDebug
+adb devices -l
+python3 scripts/spike_emulator_smoke.py emulator-5554
+```
+
+Replace `emulator-5554` with the listed emulator serial. The script checks Instant, Hold, both failure modes, and listener permission revocation and recovery.
+
 On 11 November 2026, the debug APKs from commit `7d92d36` passed the following smoke cases on an ARM64 Android 16 (API 36) emulator. Both apps were exercised through their launcher activities. The shade checks used Android's active notification list, and the saved-state checks used the manager's refresh action.
 
 | Mode | Observed result |
@@ -61,5 +71,7 @@ On 11 November 2026, the debug APKs from commit `7d92d36` passed the following s
 | Hold | Callback → commit → cancellation request → removal callback. The alert left the active list. The saved trial was still visible after a force-stop and relaunch. |
 | Inject evaluation failure | Alert stayed active, with no saved row, commit marker, or cancellation request. |
 | Inject save rollback | Alert stayed active, with no saved row, commit marker, or cancellation request. |
+
+The scripted rerun also passed access revocation and recovery. An alert posted with access revoked stayed active and out of the inbox. After access was restored, a fresh Hold trial was saved and removed.
 
 This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md) for that gate.
