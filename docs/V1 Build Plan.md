@@ -325,6 +325,8 @@ Add `-e includeInsightsStorage true -e measureInboxTurnover true` to reproduce. 
 
 The API 36 combined turnover fixture measured 99,710,768 bytes at peak and 84,959,232 bytes after the final checkpoint. The test sampled the database and sidecars every 5 ms during turnover so it could observe writes before truncation. The 100 MB target has 289,232 bytes of headroom in this run. Concurrent use on a physical device, other app files, representative previews and upgrade storage remain outside this result.
 
+**Batched expiry.** Inbox maintenance now deletes at most 250 expired entries per transaction and attempts a checkpoint between commits. Each batch removes its search entries in the same transaction. If a later batch fails, an ordinary retry removes the remaining expired entries. API 28 and 36 tests cover this retry and reader contention. The API 36 combined turnover fixture peaked at 98,679,840 bytes and checkpointed to 85,045,248 bytes. The fixture still excludes other app files and representative source previews.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.

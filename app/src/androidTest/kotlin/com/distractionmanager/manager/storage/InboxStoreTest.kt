@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.storage
 
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
@@ -171,6 +172,32 @@ class InboxStoreTest {
             assertEquals(1, configured.prune(now))
             days = 90
             assertEquals(listOf(fresh), configured.active(now).map(InboxEntry::id))
+        }
+
+    @Test
+    fun failedExpiryBatchKeepsEarlierProgressAndCanRetry() =
+        runBlocking {
+            val expired = sample.copy(savedAtMillis = now.minus(7, ChronoUnit.DAYS).toEpochMilli())
+            database.writeTransaction {
+                repeat(251) { offset -> store.save(expired.copy(generation = offset + 1L)) }
+            }
+            val fresh = requireNotNull(store.save(sample.copy(generation = 252)))
+            database.fixtureExec(
+                """
+                CREATE TRIGGER fail_expiry_batch BEFORE DELETE ON inbox_entry
+                WHEN OLD.generation = 251 BEGIN
+                    SELECT RAISE(ABORT, 'synthetic expiry failure');
+                END
+                """.trimIndent(),
+            )
+
+            val failure = runCatching { store.prune(now, retentionDays = 7) }.exceptionOrNull()
+            assertTrue(failure is SQLException && failure.message.orEmpty().contains("synthetic expiry failure"))
+            assertEquals(setOf(251L, 252L), store.active(now).map(InboxEntry::generation).toSet())
+
+            database.fixtureExec("DROP TRIGGER fail_expiry_batch")
+            assertEquals(1, store.prune(now, retentionDays = 7))
+            assertEquals(listOf(fresh), store.search("synthetic", history = false, now).map(InboxEntry::id))
         }
 
     @Test
