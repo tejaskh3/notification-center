@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.insights
 
+import com.distractionmanager.domain.usage.DeviceDailyUsage
 import com.distractionmanager.domain.usage.UsageHour
 import com.distractionmanager.manager.storage.UsageAppTotals
 import com.distractionmanager.manager.storage.UsageHourTotals
@@ -27,6 +28,23 @@ class InsightsTodayTest {
         assertEquals(Duration.ofMinutes(15), observed.today.coverage)
         assertNull(observed.recentDays.first().coverage)
         assertEquals((1L..6L).map(today::minusDays), observed.recentDays.map(UsageDay::date))
+    }
+
+    @Test
+    fun screenTimeAndUnlocksUseTheirOwnCoverage() {
+        val deviceDay = DeviceDailyUsage(Duration.ofMinutes(150), Duration.ofMinutes(20), Duration.ZERO, 0)
+        val totals = UsageHourTotals(emptyMap(), emptyList(), mapOf(today to deviceDay))
+        val metrics = summarizeRecentUsage(totals, now).device
+
+        assertEquals(TodayDeviceUsage(Duration.ZERO, true, 0, false), metrics)
+        val noScreenSignal = totals.copy(device = mapOf(today to deviceDay.copy(screenStateCoverage = Duration.ZERO)))
+        assertEquals(TodayDeviceUsage(null, true, 0, false), summarizeRecentUsage(noScreenSignal, now).device)
+    }
+
+    @Test
+    fun existingForegroundCoverageDoesNotSupplyDeviceMetrics() {
+        val totals = UsageHourTotals(mapOf(todayHour to Duration.ofMinutes(15)), emptyList())
+        assertNull(summarizeRecentUsage(totals, now).device)
     }
 
     @Test

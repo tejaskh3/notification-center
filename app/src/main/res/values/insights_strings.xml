@@ -8,6 +8,11 @@
     <string name="insights_loading">Loading usage…</string>
     <string name="insights_load_failed">Couldn’t load usage. Reopen Insights to retry.</string>
     <string name="insights_no_observed_data">No observed data</string>
+    <string name="insights_screen_on">Screen on: %1$s</string>
+    <string name="insights_screen_on_unavailable">Screen on: Unavailable</string>
+    <string name="insights_observed_unlocks">Observed unlocks: %1$d</string>
+    <string name="insights_unlocks_unavailable">Observed unlocks: Unavailable</string>
+    <string name="insights_partial_metric">%1$s · Partial coverage</string>
     <string name="insights_foreground_time">%1$s combined app foreground time</string>
     <string name="insights_observed_coverage">%1$s observed coverage</string>
     <string name="insights_partial_coverage">%1$s observed · Partial coverage</string>
