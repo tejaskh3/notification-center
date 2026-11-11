@@ -235,6 +235,8 @@ adb shell am instrument -w -r \
   com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+**Emulator source-lookup latency.** The current debug benchmark includes a synthetic current-profile, 25-message OTP bundle evaluated through Android's default SMS package lookup and the capture policy. With 200 warmups and 1,000 samples per emulator, API 28 measured 1.069 ms p95 and 4.034 ms maximum. API 36 measured 2.191 ms p95 and 9.796 ms maximum. The emulators ran concurrently on the same host. A separate API 36 redacted-alert sample reached 30.726 ms despite a 0.433 ms p95. These are debug emulator measurements. Updated physical-device timing for this path remains open.
+
 **Inbox storage measurement.** On the API 36 emulator, a separate SQLite database used the exported Room v7 schema, including its inbox indexes and FTS4 sync triggers. Each fixture inserted 90 daily batches across 25 synthetic apps and two profiles, with distinct notification keys and text references. After truncating the WAL, each database passed integrity and an indexed lookup for the last row's unique reference.
 
 | Alerts per day | Rows | ASCII preview bytes per row | Database bytes |
