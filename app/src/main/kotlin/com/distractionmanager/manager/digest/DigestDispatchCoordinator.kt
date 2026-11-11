@@ -69,12 +69,14 @@ internal class DigestDispatchCoordinator(
     private val claim: suspend (DigestOccurrence, Set<Long>, Instant, Int) -> DigestClaimResult,
     private val canPost: () -> DigestPostingGate,
     private val post: (DigestClaimResult.Ready) -> DigestPostResult,
+    private val recordPostingGate: (DigestPostingGate, Instant) -> Instant? = { _, _ -> null },
 ) {
     constructor(
         mutationMutex: Mutex,
         ledger: DigestClaimStore,
         publisher: AndroidDigestPublisher,
         schedules: FocusScheduleStore,
+        recordPostingGate: (DigestPostingGate, Instant) -> Instant? = { _, _ -> null },
     ) : this(
         mutationMutex,
         ledger::terminalAliases,
@@ -82,6 +84,7 @@ internal class DigestDispatchCoordinator(
         ledger::claim,
         publisher::canPost,
         publisher::post,
+        recordPostingGate,
     )
 
     /**
@@ -98,6 +101,9 @@ internal class DigestDispatchCoordinator(
             if (!state.schedule.hasSlots) {
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Inactive, null)
             }
+            val initialGate = canPost()
+            val postingRecovery = recordPostingGate(initialGate, state.now)
+            val resumeAfter = listOfNotNull(state.resumeAfter, postingRecovery).maxOrNull()
             val plan =
                 planDigestDispatch(
                     state.schedule,
@@ -106,13 +112,12 @@ internal class DigestDispatchCoordinator(
                     state.now,
                     state.clockEpoch,
                     terminalAliases(state.dates.start, state.dates.endInclusive),
-                    state.resumeAfter,
+                    resumeAfter,
                 )
             for (skipped in plan.skipped) {
                 claim(skipped, emptySet(), state.now, state.retentionDays)
             }
 
-            val initialGate = canPost()
             if (initialGate != DigestPostingGate.ALLOWED) {
                 // A known denial skips this occurrence without consuming its unread backlog.
                 plan.due?.let { claim(it, emptySet(), state.now, state.retentionDays) }
@@ -130,6 +135,7 @@ internal class DigestDispatchCoordinator(
                     }.keys
             val claimGate = canPost()
             if (claimGate != DigestPostingGate.ALLOWED) {
+                recordPostingGate(claimGate, state.now)
                 claim(due, emptySet(), state.now, state.retentionDays)
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Blocked(claimGate), plan.nextFuture)
             }
@@ -138,7 +144,11 @@ internal class DigestDispatchCoordinator(
                     DigestClaimResult.AlreadyResolved -> DigestDispatchOutcome.AlreadyResolved
                     DigestClaimResult.Empty -> DigestDispatchOutcome.Empty
                     // A crash, rejection or unknown posting outcome never reopens a durable attempt.
-                    is DigestClaimResult.Ready -> DigestDispatchOutcome.Committed(post(result))
+                    is DigestClaimResult.Ready -> {
+                        val posted = post(result)
+                        if (posted is DigestPostResult.Blocked) recordPostingGate(posted.gate, state.now)
+                        DigestDispatchOutcome.Committed(posted)
+                    }
                 }
             DigestDispatchResult(outcome, plan.nextFuture)
         }

@@ -10,6 +10,7 @@ import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.digest.DigestDispatchCoordinator
 import com.distractionmanager.manager.digest.DigestDispatchStateReader
+import com.distractionmanager.manager.digest.DigestPostingGate
 import com.distractionmanager.manager.digest.DigestWorkSchedule
 import com.distractionmanager.manager.digest.hasSlots
 import com.distractionmanager.manager.inbox.SourceLauncher
@@ -69,7 +70,9 @@ class DistractionManagerApplication : Application() {
     private val digestLedger by lazy { DigestClaimStore(database) }
     private val digestStateReader by lazy { DigestDispatchStateReader(digestScheduleStore, pauseStore, digestClock) }
     private val digestCoordinator by lazy {
-        DigestDispatchCoordinator(dataWriteMutex, digestLedger, AndroidDigestPublisher(this), focusSchedules)
+        DigestDispatchCoordinator(dataWriteMutex, digestLedger, AndroidDigestPublisher(this), focusSchedules) { gate, at ->
+            digestScheduleStore.recordPostingAvailability(gate == DigestPostingGate.ALLOWED, at)
+        }
     }
 
     private val dataWriteMutex = Mutex()

@@ -2,6 +2,7 @@ package com.distractionmanager.manager.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.SQLException
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import org.json.JSONArray
 import org.json.JSONException
@@ -63,6 +64,23 @@ internal class DigestScheduleStore(
             .commit()
     }
 
+    /** Persist observed posting denial so recovery skips slots that have already passed. */
+    fun recordPostingAvailability(
+        allowed: Boolean,
+        observedAt: Instant,
+    ): Instant? {
+        val values = preferences.all
+        val previouslyAllowed = values[POSTING_ALLOWED_KEY] as? Boolean
+        val previousRecovery = (values[POSTING_RECOVERY_KEY] as? Long)?.let(Instant::ofEpochMilli)
+        if (allowed == previouslyAllowed || (allowed && previouslyAllowed == null)) return previousRecovery
+
+        val recovery = if (allowed) maxOf(previousRecovery ?: observedAt, observedAt) else previousRecovery
+        val editor = preferences.edit().putBoolean(POSTING_ALLOWED_KEY, allowed)
+        if (recovery != null) editor.putLong(POSTING_RECOVERY_KEY, recovery.toEpochMilli())
+        if (!editor.commit()) throw SQLException("Could not save digest posting availability")
+        return recovery
+    }
+
     fun clear(): Boolean =
         preferences
             .edit()
@@ -73,6 +91,8 @@ internal class DigestScheduleStore(
     private companion object {
         const val SCHEDULE_KEY = "schedule"
         const val REVISION_KEY = "revision"
+        const val POSTING_ALLOWED_KEY = "posting_allowed"
+        const val POSTING_RECOVERY_KEY = "posting_recovery"
         val emptySchedule = SavedDigestSchedule(DigestSlotSchedule(false, emptySet(), emptySet()), 0, null)
     }
 }
