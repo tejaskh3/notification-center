@@ -51,6 +51,15 @@ internal data class InboxSource(
     val sourceLabel: String?,
 )
 
+internal data class InboxExportMetadata(
+    val sourcePackage: String,
+    val postedAtMillis: Long,
+    val savedAtMillis: Long,
+    val readAtMillis: Long?,
+    val handledAtMillis: Long?,
+    val reason: String,
+)
+
 @Dao
 internal interface InboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -88,6 +97,16 @@ internal interface InboxDao {
         """,
     )
     suspend fun history(cutoff: Long): List<InboxEntry>
+
+    @Query(
+        """
+        SELECT sourcePackage, postedAtMillis, savedAtMillis, readAtMillis, handledAtMillis, reason
+        FROM inbox_entry
+        WHERE savedAtMillis > :cutoff
+        ORDER BY savedAtMillis DESC, id DESC
+        """,
+    )
+    suspend fun exportMetadata(cutoff: Long): List<InboxExportMetadata>
 
     @Query(
         """

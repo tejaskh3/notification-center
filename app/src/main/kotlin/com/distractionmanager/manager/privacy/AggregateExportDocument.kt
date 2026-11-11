@@ -55,12 +55,15 @@ internal class AggregateExportWriter(
         startInclusive: LocalDate,
         endExclusive: LocalDate,
         byDate: Map<LocalDate, DailyAggregate>,
+        sections: OptionalExportSections = OptionalExportSections(),
     ): AggregateExportWriteResult {
         if (destination == null) return AggregateExportWriteResult.CANCELLED
         return withContext(Dispatchers.IO) {
             val bytes =
                 try {
-                    serializeAggregateExport(startInclusive, endExclusive, byDate).toByteArray(Charsets.UTF_8)
+                    sections
+                        .addTo(serializeAggregateExport(startInclusive, endExclusive, byDate))
+                        .toByteArray(Charsets.UTF_8)
                 } catch (_: IllegalArgumentException) {
                     return@withContext AggregateExportWriteResult.INVALID_AGGREGATES
                 } catch (_: JSONException) {

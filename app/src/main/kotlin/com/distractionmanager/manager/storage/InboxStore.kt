@@ -47,6 +47,11 @@ internal class InboxStore(
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.observedSources(inboxRetentionCutoff(now, retentionDays))
 
+    suspend fun exportMetadata(
+        now: Instant,
+        retentionDays: Int = configuredRetentionDays(),
+    ) = dao.exportMetadata(inboxRetentionCutoff(now, retentionDays))
+
     suspend fun unreadCount(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
