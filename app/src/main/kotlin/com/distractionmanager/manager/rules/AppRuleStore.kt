@@ -45,5 +45,8 @@ internal class AppRuleStore(
         editor.apply()
     }
 
+    /** Call on an I/O dispatcher during reset. */
+    fun clear(): Boolean = preferences.edit().clear().commit()
+
     private fun AppSource.key() = "$profileId:$packageName"
 }

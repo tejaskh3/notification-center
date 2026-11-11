@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.privacy.AggregateExportControls
 import com.distractionmanager.manager.settings.PauseControls
+import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.settings.SavedDataControls
 
 private val lightColors =
@@ -70,7 +71,8 @@ internal fun AccessScreen(
     selectManual: () -> Unit,
     backToInbox: () -> Unit,
     openFocusSchedules: () -> Unit,
-    deleteSavedData: suspend () -> Boolean,
+    pauseStore: PauseStore,
+    deleteAllData: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -104,8 +106,8 @@ internal fun AccessScreen(
                     Text(stringResource(R.string.setup_manual_explanation))
                     TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
-                    PauseControls()
-                    SavedDataControls(deleteSavedData)
+                    PauseControls(pauseStore)
+                    SavedDataControls(deleteAllData)
                     AggregateExportControls()
                 } else {
                     Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {

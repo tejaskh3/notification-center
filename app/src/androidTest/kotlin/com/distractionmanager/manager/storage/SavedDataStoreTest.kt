@@ -3,6 +3,7 @@ package com.distractionmanager.manager.storage
 import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import com.distractionmanager.domain.usage.UsageCollectionObservation
@@ -13,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -52,7 +54,13 @@ class SavedDataStoreTest {
             dao.insertCoverage(listOf(UsageHourCoverageRecord(start, day, 8, 0, 60_000)))
             dao.insertAppHours(listOf(UsageAppHourRecord(start, day, 8, 0, "com.example.synthetic", 60_000, 1)))
             dao.insertCheckpointActivities(listOf(UsageCheckpointActivityRecord(packageName = "com.example.synthetic", className = "")))
+            dao.insertDeviceDays(listOf(UsageDeviceDayRecord(start, day, 60_000, 60_000, 45_000, 1)))
+            dao.upsertCheckpoint(requireNotNull(dao.checkpoint()).copy(screenInteractive = true))
             assertEquals(1, usage.totals(date, date).apps.size)
+            assertEquals(1, dao.deviceDayTotals(day, day).size)
+            val focusClock = DigestClockStore(database, Duration.ofSeconds(2))
+            focusClock.recordFocusEdit(DigestClockReading(now, 50_000, 1), "synthetic focus rules")
+            assertEquals("synthetic focus rules", database.digestClockDao().latestRevision()?.snapshot)
 
             savedData.delete()
 
@@ -61,8 +69,12 @@ class SavedDataStoreTest {
             assertTrue(inbox.search("synthetic", history = false, now).isEmpty())
             assertTrue(inbox.search("synthetic", history = true, now).isEmpty())
             assertTrue(claims.terminalAliases(date, date).isEmpty())
+            assertNull(database.digestClockDao().checkpoint())
+            assertNull(database.digestClockDao().latestRevision())
             assertEquals(UsageHourTotals(emptyMap(), emptyList()), usage.totals(date, date))
             assertTrue(dao.checkpointActivities().isEmpty())
+            assertTrue(dao.deviceDayTotals(day, day).isEmpty())
+            assertNull(dao.checkpoint()?.screenInteractive)
             val cleared = usage.readState()
             assertEquals(revision + 1, cleared.revision)
             assertNull(cleared.observation)

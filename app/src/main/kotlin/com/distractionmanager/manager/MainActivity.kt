@@ -26,27 +26,22 @@ import com.distractionmanager.manager.digest.ACTION_OPEN_DIGEST_INBOX
 import com.distractionmanager.manager.focus.FocusScheduleScreen
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
-import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.rules.AppRulesScreen
+import com.distractionmanager.manager.settings.LocalResetStatus
+import com.distractionmanager.manager.settings.ResetDataStatusScreen
 import com.distractionmanager.manager.setup.AccessScreen
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.setup.notificationAccessStatus
-import com.distractionmanager.manager.storage.DigestClockStore
-import com.distractionmanager.manager.storage.FocusScheduleStore
 import com.distractionmanager.manager.storage.InboxStore
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.time.Duration
 
 class MainActivity : ComponentActivity() {
-    private val preferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val managerApplication get() = application as DistractionManagerApplication
     private val inboxStore by lazy { InboxStore(managerApplication.database.inboxDao()) }
-    private val appRules by lazy { AppRuleStore(applicationContext) }
-    private val focusSchedules by lazy {
-        val database = (application as DistractionManagerApplication).database
-        FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(2)))
-    }
+    private var usageRefreshJob: Job? = null
     private var showingFocus by mutableStateOf(false)
     private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
@@ -62,16 +57,36 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        manualSelected = preferences.getBoolean(MANUAL_CHECKING_KEY, false)
-        showingAccess = savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY, !manualSelected) ?: !manualSelected
-        showingFocus = savedInstanceState?.getBoolean(SHOWING_FOCUS_KEY) ?: false
-        showingRules = savedInstanceState?.getBoolean(SHOWING_RULES_KEY) ?: false
-        showingInsights = savedInstanceState?.getBoolean(SHOWING_INSIGHTS_KEY) == true
+        manualSelected = managerApplication.setupStore.isConfigured
+        showingAccess = !manualSelected || savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY) == true
+        showingFocus = manualSelected && savedInstanceState?.getBoolean(SHOWING_FOCUS_KEY) == true
+        showingRules = manualSelected && savedInstanceState?.getBoolean(SHOWING_RULES_KEY) == true
+        showingInsights = manualSelected && savedInstanceState?.getBoolean(SHOWING_INSIGHTS_KEY) == true
         if (savedInstanceState == null) openInboxFromDigest(intent)
         setContent {
             val inboxState = rememberSaveableStateHolder()
+            val resetStatus by managerApplication.resetStatus.collectAsStateWithLifecycle()
+            LaunchedEffect(resetStatus) {
+                when (resetStatus) {
+                    LocalResetStatus.PENDING -> beginReset()
+                    LocalResetStatus.COMPLETE -> {
+                        inboxState.removeState("inbox")
+                        manualSelected = false
+                        showingRules = false
+                        showingFocus = false
+                        showingInsights = false
+                        showingAccess = true
+                        notificationSettingsUnavailable = false
+                        usageSettingsUnavailable = false
+                        managerApplication.acknowledgeReset()
+                    }
+                    else -> Unit
+                }
+            }
             ManagerTheme {
-                if (showingAccess) {
+                if (resetStatus != LocalResetStatus.IDLE) {
+                    ResetDataStatusScreen(resetStatus == LocalResetStatus.FAILED, retry = ::beginReset)
+                } else if (showingAccess) {
                     val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
                     LaunchedEffect(connected) {
                         refreshNotificationGrant()
@@ -90,23 +105,33 @@ class MainActivity : ComponentActivity() {
                             usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         },
                         selectManual = {
-                            preferences.edit().putBoolean(MANUAL_CHECKING_KEY, true).apply()
+                            managerApplication.setupStore.completeManualSetup()
                             manualSelected = true
                             showingAccess = false
+                            refreshUsage()
                         },
                         backToInbox = { showingAccess = false },
                         openFocusSchedules = {
                             showingAccess = false
                             showingFocus = true
                         },
-                        deleteSavedData = managerApplication::deleteSavedData,
+                        pauseStore = managerApplication.pauseStore,
+                        deleteAllData = ::beginReset,
                     )
                 } else if (showingFocus) {
                     BackHandler { showingFocus = false }
-                    FocusScheduleScreen(focusSchedules, inboxStore, appRules, resumeRevision, back = { showingFocus = false })
+                    val generation = managerApplication.resetGeneration
+                    FocusScheduleScreen(
+                        store = managerApplication.focusSchedules,
+                        inboxStore = inboxStore,
+                        appRules = managerApplication.appRules,
+                        resumeRevision = resumeRevision,
+                        back = { showingFocus = false },
+                        saveSchedules = { reading, schedules -> managerApplication.saveFocusSchedules(generation, reading, schedules) },
+                    )
                 } else if (showingRules) {
                     BackHandler { showingRules = false }
-                    AppRulesScreen(inboxStore, appRules, resumeRevision, backToInbox = { showingRules = false })
+                    AppRulesScreen(inboxStore, managerApplication.appRules, resumeRevision, backToInbox = { showingRules = false })
                 } else if (showingInsights) {
                     BackHandler { showingInsights = false }
                     InsightsRoute(
@@ -141,7 +166,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openInboxFromDigest(intent: Intent?) {
-        if (intent?.action != ACTION_OPEN_DIGEST_INBOX || !manualSelected) return
+        if (intent?.action != ACTION_OPEN_DIGEST_INBOX || !managerApplication.writesAllowed()) return
         showingAccess = false
         showingFocus = false
         showingRules = false
@@ -161,15 +186,27 @@ class MainActivity : ComponentActivity() {
         refreshNotificationGrant()
         usageGranted = hasUsageAccess()
         resumeRevision++
-        lifecycleScope.launch {
-            try {
-                managerApplication.usageCollector.refresh()
-            } catch (_: SQLiteException) {
-                // Usage is optional. A failed refresh must not prevent opening the inbox.
-            } finally {
-                usageRevision++
+        refreshUsage()
+    }
+
+    private fun beginReset() {
+        usageRefreshJob?.cancel()
+        lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { managerApplication.deleteAllData() }
+    }
+
+    private fun refreshUsage() {
+        if (!managerApplication.writesAllowed()) return
+        usageRefreshJob?.cancel()
+        usageRefreshJob =
+            lifecycleScope.launch {
+                try {
+                    managerApplication.usageCollector.refresh()
+                } catch (_: SQLiteException) {
+                    // Usage is optional. A failed refresh must not prevent opening the inbox.
+                } finally {
+                    usageRevision++
+                }
             }
-        }
     }
 
     private fun refreshNotificationGrant() {
@@ -202,7 +239,6 @@ class MainActivity : ComponentActivity() {
         }
 
     private companion object {
-        const val MANUAL_CHECKING_KEY = "manual_checking"
         const val SHOWING_FOCUS_KEY = "showing_focus"
         const val SHOWING_RULES_KEY = "showing_rules"
         const val SHOWING_ACCESS_KEY = "showing_access"

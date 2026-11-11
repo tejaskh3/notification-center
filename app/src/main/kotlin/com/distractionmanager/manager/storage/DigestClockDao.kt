@@ -56,6 +56,12 @@ internal data class FocusRevisionRecord(
 
 @Dao
 internal interface DigestClockDao {
+    @Query("DELETE FROM digest_clock_checkpoint")
+    suspend fun clearCheckpoint()
+
+    @Query("DELETE FROM focus_revision")
+    suspend fun clearRevisions()
+
     @Query("SELECT * FROM digest_clock_checkpoint WHERE singletonId = 1")
     suspend fun checkpoint(): DigestClockRecord?
 
