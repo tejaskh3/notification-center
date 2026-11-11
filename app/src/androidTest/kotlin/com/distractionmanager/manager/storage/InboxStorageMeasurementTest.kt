@@ -3,6 +3,8 @@ package com.distractionmanager.manager.storage
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.NotificationCountSource
+import com.distractionmanager.domain.capture.ObservedNotificationCount
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,6 +12,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 class InboxStorageMeasurementTest {
@@ -17,7 +21,9 @@ class InboxStorageMeasurementTest {
     fun measureNinetyDaysOfSyntheticInboxStorage() =
         runBlocking {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
-            assumeTrue(InstrumentationRegistry.getArguments().getString("measureInboxStorage") == "true")
+            val arguments = InstrumentationRegistry.getArguments()
+            assumeTrue(arguments.getString("measureInboxStorage") == "true")
+            val includeInsights = arguments.getString("includeInsightsStorage") == "true"
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
             val database = ManagerDatabase.open(context, path)
@@ -29,6 +35,12 @@ class InboxStorageMeasurementTest {
 
                 fun footprint() = path.length() + wal.length() + sharedMemory.length()
                 var peak = 0L
+                if (includeInsights) {
+                    seedInsightsHistory(database, now.atOffset(ZoneOffset.UTC).toLocalDate()) {
+                        peak = maxOf(peak, footprint())
+                    }
+                }
+                val insightsBytes = if (includeInsights) footprint() else 0L
                 var previewBytes = 0L
                 val started = SystemClock.elapsedRealtime()
                 repeat(90) { day ->
@@ -95,7 +107,8 @@ class InboxStorageMeasurementTest {
                     assertEquals(0, rows.getInt(0))
                 }
                 val report =
-                    "rows=90000 original_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes " +
+                    "rows=90000 insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
+                        "original_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes " +
                         "peak_sampled_bytes=$peak checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
             } finally {
@@ -104,6 +117,65 @@ class InboxStorageMeasurementTest {
                     .deleteDatabase(path)
             }
         }
+
+    private suspend fun seedInsightsHistory(
+        database: ManagerDatabase,
+        endExclusive: LocalDate,
+        sampleFootprint: () -> Unit,
+    ) {
+        val usage = database.usageDao()
+        val counts = NotificationCountStore(database)
+        val sources = List(50) { NotificationCountSource("com.example.synthetic.app${it % 25}", (it / 25).toLong()) }
+        val start = endExclusive.minusDays(365)
+        repeat(365) { day ->
+            val date = start.plusDays(day.toLong())
+            val midnight = date.atStartOfDay().toInstant(ZoneOffset.UTC)
+            database.writeTransaction {
+                for (firstHour in 0..20 step 4) {
+                    val from = midnight.plus(firstHour.toLong(), ChronoUnit.HOURS).toEpochMilli()
+                    val end = midnight.plus((firstHour + 4).toLong(), ChronoUnit.HOURS).toEpochMilli()
+                    val epochDay = date.toEpochDay()
+                    val coveredHours = firstHour until firstHour + 4
+                    val activeHours = coveredHours.filter { it in 7..22 }
+                    usage.insertWindow(UsageWindowRecord(from, end, "Z"))
+                    usage.insertCoverage(coveredHours.map { hour -> UsageHourCoverageRecord(from, epochDay, hour, 0, 3_600_000) })
+                    if (activeHours.isNotEmpty()) {
+                        usage.insertAppHours(
+                            activeHours.flatMap { hour ->
+                                List(6) { app ->
+                                    val packageName = sources[(day + hour + app) % 25].packageName
+                                    UsageAppHourRecord(from, epochDay, hour, 0, packageName, 180_000, 1)
+                                }
+                            },
+                        )
+                    }
+                    usage.insertDeviceDays(
+                        listOf(
+                            UsageDeviceDayRecord(
+                                from,
+                                epochDay,
+                                end - from,
+                                end - from,
+                                activeHours.size * 1_200_000L,
+                                activeHours.size * 2L,
+                            ),
+                        ),
+                    )
+                }
+                val observed = sources.map { ObservedNotificationCount(it, date, 20) }
+                assertEquals(NotificationCountWriteResult.APPLIED, counts.record(day.toLong(), observed))
+            }
+            sampleFootprint()
+        }
+        val lastDayCounts = counts.snapshot(endExclusive.minusDays(1), endExclusive)
+        assertEquals(50, lastDayCounts.rows.size)
+        assertEquals(1_000L, lastDayCounts.rows.sumOf { it.observed })
+        val lastDay = endExclusive.minusDays(1)
+        val lastDayUsage = UsageStore(database).totals(lastDay, lastDay, ZoneOffset.UTC)
+        assertEquals(24, lastDayUsage.coverage.size)
+        assertEquals(96, lastDayUsage.apps.size)
+        assertEquals(1, lastDayUsage.device.size)
+    }
 
     private fun fixturePreview(row: Int): String =
         buildString {
