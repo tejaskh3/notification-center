@@ -24,7 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.DistractionManagerApplication
@@ -106,13 +110,19 @@ internal fun DigestScheduleControls() {
                 editable = !saving,
                 update = { save(schedule.copy(weekendMinutes = it)) },
             )
-            if (failed) Text(stringResource(R.string.digest_schedule_save_failed), color = MaterialTheme.colorScheme.error)
+            if (failed) {
+                Text(
+                    stringResource(R.string.digest_schedule_save_failed),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DigestSlotList(
+internal fun DigestSlotList(
     title: String,
     minutes: Set<Int>,
     timeFormatter: DateTimeFormatter,
@@ -121,11 +131,11 @@ private fun DigestSlotList(
 ) {
     val context = LocalContext.current
     val use24HourClock = DateFormat.is24HourFormat(context)
-    Text(title, style = MaterialTheme.typography.titleSmall)
+    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
     for (minute in minutes.sorted()) {
         val label = LocalTime.of(minute / 60, minute % 60).format(timeFormatter)
         TextButton(onClick = { update(minutes - minute) }, enabled = editable) {
-            Text(stringResource(R.string.digest_schedule_remove_time, label))
+            Text(stringResource(R.string.digest_schedule_remove_time, label, title))
         }
     }
     TextButton(
