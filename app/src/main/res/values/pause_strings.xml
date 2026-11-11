@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pause_title">Pause holding</string>
+    <string name="pause_description">When holding is enabled, pausing temporarily restores normal Android delivery. Saved inbox items stay available.</string>
+    <string name="pause_thirty_minutes">30 minutes</string>
+    <string name="pause_one_hour">1 hour</string>
+    <string name="pause_until_tomorrow">Until tomorrow</string>
+    <string name="pause_ends_at">Paused until %1$s</string>
+    <string name="pause_resume">Resume now</string>
+    <string name="pause_save_failed">Couldn’t save the pause setting. Try again.</string>
+</resources>
