@@ -1,5 +1,8 @@
 package com.distractionmanager.manager.storage
 
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -9,32 +12,43 @@ internal data class InboxPage(
 )
 
 internal class InboxStore(
-    private val dao: InboxDao,
+    private val database: ManagerDatabase,
     val configuredRetentionDays: () -> Int = { DEFAULT_INBOX_RETENTION_DAYS },
 ) {
+    private val dao = database.inboxDao()
+
     /** Returns a row ID for a new generation. A caller must finish any outer transaction before dismissal. */
     suspend fun save(entry: InboxEntry): Long? {
-        require(entry.id == 0L && entry.readAtMillis == null && entry.handledAtMillis == null) {
+        require(entry.id == 0L && entry.readAtMillis == null && entry.handledAtMillis == null && entry.compressedPreview == null) {
             "Only new unread entries can be saved"
         }
-        return dao.insert(entry).takeUnless { it == -1L }
+        val compressed = entry.preview?.let { preview -> withContext(Dispatchers.Default) { compressInboxPreview(preview) } }
+        val id =
+            if (compressed == null) {
+                dao.insert(entry)
+            } else {
+                database.withTransaction {
+                    dao.insert(entry.withCompressedPreview(database.openHelper.writableDatabase, compressed))
+                }
+            }
+        return id.takeUnless { it == -1L }
     }
 
     suspend fun active(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
-    ) = dao.active(inboxRetentionCutoff(now, retentionDays))
+    ) = dao.active(inboxRetentionCutoff(now, retentionDays)).withDecodedPreviews()
 
     suspend fun activeEntry(
         id: Long,
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
-    ) = dao.activeEntry(id, inboxRetentionCutoff(now, retentionDays))
+    ) = dao.activeEntry(id, inboxRetentionCutoff(now, retentionDays))?.withDecodedPreview()
 
     suspend fun history(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
-    ) = dao.history(inboxRetentionCutoff(now, retentionDays))
+    ) = dao.history(inboxRetentionCutoff(now, retentionDays)).withDecodedPreviews()
 
     suspend fun search(
         text: String,
@@ -44,7 +58,7 @@ internal class InboxStore(
     ): List<InboxEntry> {
         val query = searchQuery(text)
         if (query.isEmpty()) return emptyList()
-        return dao.search(query, inboxRetentionCutoff(now, retentionDays), history)
+        return dao.search(query, inboxRetentionCutoff(now, retentionDays), history).withDecodedPreviews()
     }
 
     suspend fun observedSources(
@@ -72,7 +86,7 @@ internal class InboxStore(
                 history -> dao.history(cutoff, limit, beforeTime, after?.id)
                 else -> dao.active(cutoff, limit, beforeTime, after?.id)
             }
-        return InboxPage(entries.take(pageSize), entries.size > pageSize)
+        return InboxPage(entries.take(pageSize).withDecodedPreviews(), entries.size > pageSize)
     }
 
     suspend fun exportMetadata(
@@ -109,6 +123,13 @@ internal class InboxStore(
     ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
 
     private companion object {
+        suspend fun List<InboxEntry>.withDecodedPreviews(): List<InboxEntry> =
+            if (any { it.compressedPreview != null }) {
+                withContext(Dispatchers.Default) { map(InboxEntry::withDecodedPreview) }
+            } else {
+                this
+            }
+
         fun searchQuery(text: String): String = SEARCH_TOKEN.findAll(text).joinToString(" ") { token -> "\"${token.value}*\"" }
 
         val SEARCH_TOKEN = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*""")

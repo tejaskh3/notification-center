@@ -64,7 +64,7 @@ class DigestPostingSmokeTest {
                 val schedules = FocusScheduleStore(database, clock)
                 val epoch = clock.checkpoint(reading).epoch
                 val source = FocusSource("com.example.synthetic", 0)
-                val inbox = InboxStore(database.inboxDao())
+                val inbox = InboxStore(database)
                 val id =
                     requireNotNull(
                         inbox.save(
