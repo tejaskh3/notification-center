@@ -42,7 +42,9 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Done | M1 pure cutoff revision policy | Select the revision effective at the cutoff inside a trusted clock epoch. Skip uncertain cutoffs after rollback. |
 | Done | M1 clock checkpoint transitions | Compare elapsed and wall time, start a new epoch on discontinuity, and retain the trusted cutoff boundary. |
 | Done | M1 persist the clock checkpoint and Focus baseline | Room commits the reading, epoch, and carried-forward revision together. Samsung instrumentation verified database reopen and transaction rollback. Android clock sampling and worker integration remain separate. |
-| Ready after adapter contract | M2 setup and local inbox foundation | Build grant/recovery UX, Room storage and manual browsing with synthetic fixtures. Connect production removal only after M0 and M1 capture gates. |
+| Done | M2 Room inbox foundation | Persist each scoped generation once and preserve read, handled, history and retention state. Verified on Samsung including the schema migration. |
+| Ready | M2 manual inbox UI and search | Connect grant/recovery and manual browsing to Room. Keep production removal gated. |
+| Done | M3 atomic digest ledger | Resolve each nominal alias once and claim each item at most once. Samsung tests covered concurrent claims, failure rollback, and migration. Posting remains unwired. |
 | Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
 
 ## Sources and decisions
