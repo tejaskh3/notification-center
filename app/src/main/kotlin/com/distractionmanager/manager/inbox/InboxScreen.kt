@@ -92,6 +92,7 @@ internal fun InboxRoute(
     openSource: (InboxEntry) -> SourceHandoffResult,
     openInsights: () -> Unit,
     focusPreview: InboxFocusPreview? = null,
+    openFocusSchedules: (() -> Unit)? = null,
     notificationCoverageInterrupted: Boolean = false,
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
@@ -191,6 +192,7 @@ internal fun InboxRoute(
         },
         openInsights = openInsights,
         focusPreview = focusPreview,
+        openFocusSchedules = openFocusSchedules,
         notificationCoverageInterrupted = notificationCoverageInterrupted,
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
@@ -307,6 +309,7 @@ private fun InboxContent(
     openItem: (Long) -> Unit,
     openInsights: () -> Unit,
     focusPreview: InboxFocusPreview?,
+    openFocusSchedules: (() -> Unit)?,
     notificationCoverageInterrupted: Boolean,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
@@ -398,7 +401,7 @@ private fun InboxContent(
                 }
 
                 if (focusPreview != null) {
-                    item(key = "focus-preview") { InboxFocusStatusCard(focusPreview) }
+                    item(key = "focus-preview") { InboxFocusStatusCard(focusPreview, openFocusSchedules) }
                 }
 
                 if (editError != null) {

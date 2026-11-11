@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                             openAccessSettings = { showingAccess = true },
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
                             openAppRules = { showingRules = true },
+                            openFocusSchedules = { showingFocus = true },
                             openInsights = { showingInsights = true },
                             alwaysAllowApp = { source ->
                                 if (managerApplication.writesAllowed()) managerApplication.appRules.alwaysAllow(source)
