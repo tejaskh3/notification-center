@@ -78,6 +78,7 @@ internal fun InboxRoute(
     openAccessSettings: () -> Unit,
     openAppRules: () -> Unit,
     openSource: (InboxEntry) -> SourceHandoffResult,
+    openInsights: () -> Unit,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -143,6 +144,7 @@ internal fun InboxRoute(
                     }
             }
         },
+        openInsights = openInsights,
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
     )
@@ -182,6 +184,7 @@ private fun InboxContent(
     openAccessSettings: () -> Unit,
     openAppRules: () -> Unit,
     openItem: (Long) -> Unit,
+    openInsights: () -> Unit,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
 ) {
@@ -210,6 +213,7 @@ private fun InboxContent(
                             style = MaterialTheme.typography.headlineLarge,
                         )
                         TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
+                        TextButton(onClick = openInsights) { Text(stringResource(R.string.insights_title)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }

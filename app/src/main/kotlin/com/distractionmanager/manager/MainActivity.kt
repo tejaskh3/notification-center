@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.distractionmanager.manager.inbox.InboxRoute
+import com.distractionmanager.manager.insights.InsightsRoute
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.setup.AccessScreen
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private val appRules by lazy { AppRuleStore(applicationContext) }
     private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
+    private var showingInsights by mutableStateOf(false)
     private var resumeRevision by mutableIntStateOf(0)
     private var usageRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
         manualSelected = preferences.getBoolean(MANUAL_CHECKING_KEY, false)
         showingAccess = savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY, !manualSelected) ?: !manualSelected
         showingRules = savedInstanceState?.getBoolean(SHOWING_RULES_KEY) ?: false
+        showingInsights = savedInstanceState?.getBoolean(SHOWING_INSIGHTS_KEY) == true
         setContent {
             val inboxState = rememberSaveableStateHolder()
             ManagerTheme {
@@ -84,6 +87,18 @@ class MainActivity : ComponentActivity() {
                 } else if (showingRules) {
                     BackHandler { showingRules = false }
                     AppRulesScreen(inboxStore, appRules, resumeRevision, backToInbox = { showingRules = false })
+                } else if (showingInsights) {
+                    BackHandler { showingInsights = false }
+                    InsightsRoute(
+                        store = managerApplication.usageStore,
+                        refreshRevision = usageRevision,
+                        usageGranted = usageGranted,
+                        usageSettingsUnavailable = usageSettingsUnavailable,
+                        openUsageSettings = {
+                            usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                        },
+                        backToInbox = { showingInsights = false },
+                    )
                 } else {
                     inboxState.SaveableStateProvider("inbox") {
                         InboxRoute(
@@ -92,6 +107,7 @@ class MainActivity : ComponentActivity() {
                             openAccessSettings = { showingAccess = true },
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
                             openAppRules = { showingRules = true },
+                            openInsights = { showingInsights = true },
                         )
                     }
                 }
@@ -102,6 +118,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(SHOWING_ACCESS_KEY, showingAccess)
         outState.putBoolean(SHOWING_RULES_KEY, showingRules)
+        outState.putBoolean(SHOWING_INSIGHTS_KEY, showingInsights)
         super.onSaveInstanceState(outState)
     }
 
@@ -154,5 +171,6 @@ class MainActivity : ComponentActivity() {
         const val MANUAL_CHECKING_KEY = "manual_checking"
         const val SHOWING_RULES_KEY = "showing_rules"
         const val SHOWING_ACCESS_KEY = "showing_access"
+        const val SHOWING_INSIGHTS_KEY = "showing_insights"
     }
 }
