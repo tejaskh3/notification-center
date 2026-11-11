@@ -1,6 +1,9 @@
 package com.distractionmanager.manager.storage
 
 import android.database.SQLException
+import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestOccurrence
@@ -10,9 +13,12 @@ import com.distractionmanager.domain.usage.UsageCollectionResult
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -88,6 +94,73 @@ class SavedDataStoreTest {
         }
 
     @Test
+    fun resetRemovesDeletedTextFromDatabaseAndWal() =
+        runBlocking {
+            val file = File.createTempFile("saved-data-reset-", ".db", context.noBackupFilesDir)
+            val wal = File(file.path + "-wal")
+            val mainMarker = "synthetic-reset-main-4ebfb1a1"
+            val walMarker = "synthetic-reset-wal-e23cc946"
+            val disk = ManagerDatabase.open(context, file)
+            try {
+                val inbox = InboxStore(disk)
+                val first = requireNotNull(inbox.save(resetFixture(1).copy(title = mainMarker)))
+                disk.fixtureExec("PRAGMA wal_checkpoint(TRUNCATE)")
+                assertTrue(file.containsMarker(mainMarker))
+                inbox.clear(first)
+
+                inbox.save(resetFixture(2).copy(title = walMarker))
+                assertTrue(wal.containsMarker(walMarker))
+
+                SavedDataStore(disk).delete()
+
+                assertFalse("Deleted title remains in the main database", file.containsMarker(mainMarker))
+                assertFalse("Reset title remains in the main database", file.containsMarker(walMarker))
+                assertEquals(0L, wal.length())
+                assertTrue(inbox.search("synthetic", history = false, now).isEmpty())
+                disk.fixtureQuery("SELECT count(*) FROM inbox_search_idx") {
+                    assertTrue(it.step())
+                    assertEquals(0, it.getInt(0))
+                }
+            } finally {
+                disk.close()
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+
+    @Test
+    fun incompleteWalCleanupCanBeRetriedAfterReaderCloses() {
+        val file = File.createTempFile("saved-data-retry-", ".db", context.noBackupFilesDir)
+        val disk = ManagerDatabase.open(context, file)
+        try {
+            runBlocking {
+                InboxStore(disk).save(resetFixture(1))
+                disk.fixtureExec("PRAGMA busy_timeout = 0")
+            }
+            BundledSQLiteDriver().open(file.path).use { reader ->
+                reader.execSQL("BEGIN")
+                reader.prepare("SELECT count(*) FROM inbox_entry").use {
+                    assertTrue(it.step())
+                    assertEquals(1, it.getInt(0))
+                }
+                val failure =
+                    assertThrows(SQLException::class.java) {
+                        runBlocking { SavedDataStore(disk).delete() }
+                    }
+                assertEquals("Could not truncate the WAL after clearing saved data", failure.message)
+                reader.execSQL("ROLLBACK")
+            }
+            runBlocking {
+                assertTrue(InboxStore(disk).active(now).isEmpty())
+                SavedDataStore(disk).delete()
+            }
+            assertEquals(0L, File(file.path + "-wal").length())
+        } finally {
+            disk.close()
+            SQLiteDatabase.deleteDatabase(file)
+        }
+    }
+
+    @Test
     fun emptyDeleteAlsoInvalidatesTheInitialRevision() =
         runBlocking {
             assertEquals(0L, usage.readState().revision)
@@ -119,21 +192,21 @@ class SavedDataStoreTest {
             }
         }
 
-    private suspend fun saveInboxEntry(generation: Long): Long =
-        checkNotNull(
-            inbox.save(
-                InboxEntry(
-                    sourcePackage = "com.example.synthetic",
-                    profileId = 0,
-                    sourceKey = "reset-fixture",
-                    generation = generation,
-                    postedAtMillis = now.minusSeconds(1).toEpochMilli(),
-                    savedAtMillis = now.minusSeconds(1).toEpochMilli(),
-                    title = "Synthetic reset fixture",
-                    preview = null,
-                    reason = "APP_MODE",
-                    ordinaryDisposition = "BATCH",
-                ),
-            ),
+    private suspend fun saveInboxEntry(generation: Long): Long = checkNotNull(inbox.save(resetFixture(generation)))
+
+    private fun resetFixture(generation: Long) =
+        InboxEntry(
+            sourcePackage = "com.example.synthetic",
+            profileId = 0,
+            sourceKey = "reset-fixture",
+            generation = generation,
+            postedAtMillis = now.minusSeconds(1).toEpochMilli(),
+            savedAtMillis = now.minusSeconds(1).toEpochMilli(),
+            title = "Synthetic reset fixture",
+            preview = null,
+            reason = "APP_MODE",
+            ordinaryDisposition = "BATCH",
         )
+
+    private fun File.containsMarker(marker: String): Boolean = isFile && readBytes().toString(Charsets.ISO_8859_1).contains(marker)
 }

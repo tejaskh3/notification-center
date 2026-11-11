@@ -1,5 +1,9 @@
 package com.distractionmanager.manager.storage
 
+import android.database.SQLException
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
+
 internal class SavedDataStore(
     private val database: ManagerDatabase,
 ) {
@@ -9,6 +13,7 @@ internal class SavedDataStore(
             database.digestClockDao().clearCheckpoint()
             database.digestClaimDao().clearAttempts()
             database.inboxDao().clearAll()
+            execSQL("INSERT INTO inbox_search(inbox_search) VALUES ('delete-all')")
             NotificationCountStore(database).clearForReset()
             val usage = database.usageDao()
             val revision = usage.checkpoint()?.revision ?: 0
@@ -25,6 +30,15 @@ internal class SavedDataStore(
                     hasForegroundState = false,
                 ),
             )
+        }
+        database.useWriterConnection { connection ->
+            // Rebuild the database to discard free pages, including text from earlier clears.
+            connection.execSQL("VACUUM")
+            connection.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { result ->
+                if (!result.step() || result.getInt(0) != 0) {
+                    throw SQLException("Could not truncate the WAL after clearing saved data")
+                }
+            }
         }
     }
 }
