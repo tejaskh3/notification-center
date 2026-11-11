@@ -242,6 +242,7 @@ class MainActivity : ComponentActivity() {
         localRefreshJob =
             lifecycleScope.launch {
                 try {
+                    managerApplication.refreshDigestWork(generation)
                     managerApplication.maintainLocalData(generation)
                 } catch (_: SQLException) {
                     // A failed maintenance pass can retry on resume or through periodic work.

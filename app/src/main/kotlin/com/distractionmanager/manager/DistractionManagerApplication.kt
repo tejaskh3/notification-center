@@ -5,10 +5,12 @@ import android.content.Intent
 import android.database.SQLException
 import androidx.work.await
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.digest.DigestDispatchCoordinator
 import com.distractionmanager.manager.digest.DigestDispatchStateReader
+import com.distractionmanager.manager.digest.DigestWorkSchedule
 import com.distractionmanager.manager.digest.hasSlots
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.insights.InsightsDisplayStore
@@ -119,9 +121,43 @@ class DistractionManagerApplication : Application() {
         withContext(Dispatchers.IO) {
             withLocalDataWrite(expectedGeneration) {
                 val now = Instant.now()
-                if (period == null) pauseStore.resume(now) else pauseStore.activate(period, now, ZoneId.systemDefault())
+                val saved = if (period == null) pauseStore.resume(now) else pauseStore.activate(period, now, ZoneId.systemDefault())
+                if (saved) {
+                    DigestWorkSchedule.reconcile(
+                        this@DistractionManagerApplication,
+                        digestScheduleStore.read(),
+                        replacePending = false,
+                    )
+                }
+                saved
             } == true
         }
+
+    internal suspend fun saveDigestSchedule(
+        expectedGeneration: Long,
+        schedule: DigestSlotSchedule,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) {
+                val previous = digestScheduleStore.read()
+                if (!digestScheduleStore.save(schedule, Instant.now())) return@withLocalDataWrite false
+                val saved = digestScheduleStore.read()
+                DigestWorkSchedule.reconcile(
+                    this@DistractionManagerApplication,
+                    saved,
+                    replacePending = saved.revision != previous.revision,
+                )
+                true
+            } == true
+        }
+
+    internal suspend fun refreshDigestWork(expectedGeneration: Long) {
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) {
+                DigestWorkSchedule.reconcile(this@DistractionManagerApplication, digestScheduleStore.read(), replacePending = false)
+            }
+        }
+    }
 
     /** Return the next wakeup only for work belonging to the current persisted schedule. */
     internal suspend fun reconcileDigest(expectedRevision: Long): Instant? =
@@ -207,7 +243,10 @@ class DistractionManagerApplication : Application() {
     private suspend fun resetStores(): Boolean {
         if (!withContext(Dispatchers.IO) { setupStore.beginReset() }) return false
         LocalMaintenanceSchedule.cancel(this).await()
-        dataWriteMutex.withLock { SavedDataStore(database).delete() }
+        dataWriteMutex.withLock {
+            DigestWorkSchedule.cancel(this)
+            SavedDataStore(database).delete()
+        }
         sourceLauncher.clear()
         return withContext(Dispatchers.IO) {
             AndroidDigestPublisher(this@DistractionManagerApplication).cancelSummaries()

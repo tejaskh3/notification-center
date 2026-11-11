@@ -33,10 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.R
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -57,11 +54,7 @@ internal fun DigestScheduleControls() {
         failed = false
         scope.launch {
             try {
-                val saved =
-                    app.withLocalDataWrite(generation) {
-                        withContext(Dispatchers.IO) { store.save(updated, Instant.now()) }
-                    }
-                if (saved == true) schedule = updated else failed = true
+                if (app.saveDigestSchedule(generation, updated)) schedule = updated else failed = true
             } finally {
                 saving = false
             }
