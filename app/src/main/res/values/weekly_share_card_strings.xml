@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weekly_card_date_range">%1$s – %2$s</string>
+    <string name="weekly_card_held_label">Notifications held</string>
+    <string name="weekly_card_top_apps_label">Most notifications held</string>
+    <string name="weekly_card_partial_notifications">Partial notification coverage</string>
+    <string name="weekly_card_screen_time_label">Screen time</string>
+    <string name="weekly_card_partial_screen_time">Partial screen-time coverage</string>
+    <string name="weekly_card_unavailable">Unavailable</string>
+    <string name="weekly_card_app_labels_unavailable">App labels unavailable</string>
+    <string name="weekly_card_no_comparison">Previous week has incomplete data</string>
+    <string name="weekly_card_less_screen_time">%1$s less than the previous week</string>
+    <string name="weekly_card_more_screen_time">%1$s more than the previous week</string>
+    <string name="weekly_card_unchanged_screen_time">Unchanged from the previous week</string>
+    <string name="weekly_card_under_one_minute">Less than one minute</string>
+    <string name="weekly_card_hours_minutes">%1$s h %2$s min</string>
+    <string name="weekly_card_minutes">%1$s min</string>
+    <plurals name="weekly_card_more_tied_apps">
+        <item quantity="one">%1$s more tied app</item>
+        <item quantity="other">%1$s more tied apps</item>
+    </plurals>
+</resources>
