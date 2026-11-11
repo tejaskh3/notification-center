@@ -119,7 +119,7 @@ The tests construct notifications in memory. They require no listener grant and 
 
 ## Digest recovery after process death
 
-On a dedicated emulator, install the current debug app and instrumentation APKs. Then run the two-phase recovery check.
+On a dedicated emulator, install the current debug app and instrumentation APKs. Then run the recovery checks for both sides of the posting boundary.
 
 ```bash
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
@@ -128,4 +128,4 @@ adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debu
 bash scripts/verify_digest_process_recovery.sh emulator-5554
 ```
 
-Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. The first instrumentation run kills the process immediately after a durable claim. The second opens the same synthetic database and verifies that neither the original slot nor the next slot posts, and that the item remains active and unread. The recovery run deletes its fixture database.
+Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. Each scenario kills the process after a durable claim. The first kills it before posting. The second posts through Android and then kills the process. The restarted app verifies that the posted summary survived, removes it through NotificationManager, and checks that neither the original slot nor the next slot posts. Both scenarios verify that the item remains active and unread. The script temporarily grants notification permission on API 33 and above when needed. The recovery run deletes its fixture database.
