@@ -60,52 +60,66 @@ internal fun readAndroidSafetyEvidence(
 ): NotificationSafetyInput {
     val extras = notification.extras ?: Bundle.EMPTY
     val isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-    val alertEvidence =
+    val alert =
         when (notification.category) {
-            Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM -> SafetyEvidence.PROTECTED
+            Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM -> AlertTextEvidence(SafetyEvidence.PROTECTED)
             Notification.CATEGORY_NAVIGATION ->
                 if (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) {
-                    SafetyEvidence.PROTECTED
+                    AlertTextEvidence(SafetyEvidence.PROTECTED)
                 } else {
                     classifyAlertText(extras, classifyText)
                 }
             else -> classifyAlertText(extras, classifyText)
         }
-    if (alertEvidence == SafetyEvidence.PROTECTED || isGroupSummary) {
-        return NotificationSafetyInput(sourceContext, alertEvidence, emptyList(), isGroupSummary)
+    if (alert.evidence == SafetyEvidence.PROTECTED || isGroupSummary) {
+        return NotificationSafetyInput(sourceContext, alert.evidence, emptyList(), isGroupSummary)
     }
 
     val messages = readMessages(context, notification, extras)
     val messageEvidence = messages.texts.map { it?.takeIf(CharSequence::isNotBlank)?.let(classifyText) ?: SafetyEvidence.INCONCLUSIVE }
-    // Broken message metadata cannot establish that the whole cancellation unit was inspected.
-    return if (messages.incomplete) {
+    // Malformed content prevents inspection of the whole notification that Android would remove.
+    return if (alert.incomplete || messages.incomplete) {
         NotificationSafetyInput(
             SourceSafetyContext.POSSIBLE_SAFETY_ALERT,
-            alertEvidence,
+            alert.evidence,
             messageEvidence + SafetyEvidence.INCONCLUSIVE,
             isGroupSummary = false,
         )
     } else {
-        NotificationSafetyInput(sourceContext, alertEvidence, messageEvidence, isGroupSummary = false)
+        NotificationSafetyInput(sourceContext, alert.evidence, messageEvidence, isGroupSummary = false)
     }
 }
 
+private data class AlertTextEvidence(
+    val evidence: SafetyEvidence,
+    val incomplete: Boolean = false,
+)
+
+@Suppress("DEPRECATION") // Typed Bundle getters treat a wrong type as missing.
 private fun classifyAlertText(
     extras: Bundle,
     classifyText: (CharSequence) -> SafetyEvidence,
-): SafetyEvidence {
-    val title = extras.getCharSequence(Notification.EXTRA_TITLE)
-    if (!title.isNullOrBlank() && classifyText(title) == SafetyEvidence.PROTECTED) return SafetyEvidence.PROTECTED
-
-    val text = listOfNotNull(extras.getCharSequence(Notification.EXTRA_TEXT), extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
-    val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty()
-    val bodies = (text + lines).filterNot(CharSequence::isBlank).distinct()
-    val evidence = bodies.map(classifyText)
-    return when {
-        SafetyEvidence.PROTECTED in evidence -> SafetyEvidence.PROTECTED
-        evidence.isNotEmpty() && evidence.all { it == SafetyEvidence.ROUTINE } -> SafetyEvidence.ROUTINE
-        else -> SafetyEvidence.INCONCLUSIVE
+): AlertTextEvidence {
+    val title = extras.get(Notification.EXTRA_TITLE)
+    if (title is CharSequence && title.isNotBlank() && classifyText(title) == SafetyEvidence.PROTECTED) {
+        return AlertTextEvidence(SafetyEvidence.PROTECTED)
     }
+
+    val text = extras.get(Notification.EXTRA_TEXT)
+    val bigText = extras.get(Notification.EXTRA_BIG_TEXT)
+    val lines = extras.get(Notification.EXTRA_TEXT_LINES)
+    val incomplete =
+        listOfNotNull(title, text, bigText).any { it !is CharSequence } ||
+            (lines != null && (lines !is Array<*> || lines.any { it !is CharSequence }))
+    val bodies = listOf(text, bigText).filterIsInstance<CharSequence>() + (lines as? Array<*>).orEmpty().filterIsInstance<CharSequence>()
+    val evidence = bodies.filterNot(CharSequence::isBlank).distinct().map(classifyText)
+    val classification =
+        when {
+            SafetyEvidence.PROTECTED in evidence -> SafetyEvidence.PROTECTED
+            evidence.isNotEmpty() && evidence.all { it == SafetyEvidence.ROUTINE } -> SafetyEvidence.ROUTINE
+            else -> SafetyEvidence.INCONCLUSIVE
+        }
+    return AlertTextEvidence(classification, incomplete)
 }
 
 private data class MessageTexts(
