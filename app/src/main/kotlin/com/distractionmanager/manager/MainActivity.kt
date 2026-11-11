@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                             showingAccess = false
                             showingFocus = true
                         },
+                        deleteSavedData = managerApplication::deleteSavedData,
                     )
                 } else if (showingFocus) {
                     BackHandler { showingFocus = false }

@@ -1,0 +1,11 @@
+<resources>
+    <string name="delete_saved_data">Delete saved data</string>
+    <string name="delete_saved_data_title">Delete saved data?</string>
+    <string name="delete_saved_data_scope">This removes saved notifications and history, digest records, local usage data, and cached weekly share images from this device. Manage shared or exported copies at their destinations.</string>
+    <string name="delete_saved_data_confirm">Delete</string>
+    <string name="delete_saved_data_cancel">Cancel</string>
+    <string name="deleting_saved_data">Deleting saved data…</string>
+    <string name="saved_data_deleted">Saved data deleted.</string>
+    <string name="saved_data_delete_failed">Could not delete saved data. Try again.</string>
+    <string name="saved_data_cache_failed">Saved records deleted. Could not remove some cached share files. Try again.</string>
+</resources>
