@@ -89,6 +89,7 @@ internal fun InsightsRoute(
     store: UsageStore,
     notificationCounts: NotificationCountStore,
     notificationRefreshRevision: Int,
+    notificationCoverageInterrupted: Boolean,
     prepareWeeklyShare: suspend (WeeklyShareCard) -> Intent?,
     displayStore: InsightsDisplayStore,
     saveHidden: suspend (String, Boolean) -> Boolean,
@@ -173,7 +174,9 @@ internal fun InsightsRoute(
         closeApp = closeApp,
         openWeekly = { showingWeekly = true },
         openDisplay = { showingDisplay = true },
-        notificationsToday = { NotificationTodayRoute(notificationCounts, notificationRefreshRevision) },
+        notificationsToday = {
+            NotificationTodayRoute(notificationCounts, notificationRefreshRevision, notificationCoverageInterrupted)
+        },
         usageGranted = usageGranted,
         usageSettingsUnavailable = usageSettingsUnavailable,
         openUsageSettings = openUsageSettings,

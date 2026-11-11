@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DailyNotificationCountRecord
@@ -52,6 +55,7 @@ private sealed interface NotificationTodayState {
 internal fun NotificationTodayRoute(
     store: NotificationCountStore,
     refreshRevision: Int,
+    coverageInterrupted: Boolean,
 ) {
     val state = remember(store, refreshRevision) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
     LaunchedEffect(state) {
@@ -78,6 +82,13 @@ internal fun NotificationTodayRoute(
                     current.totals.leftToAndroid?.let { Text(stringResource(R.string.insights_notifications_left_to_android, it)) }
                     current.totals.confirmedHeld?.let { Text(stringResource(R.string.insights_notifications_confirmed_held, it)) }
                 }
+            }
+            if (coverageInterrupted) {
+                Text(
+                    stringResource(R.string.setup_notification_coverage_interrupted),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }
