@@ -85,6 +85,41 @@ class AndroidSafetyEvidenceTest {
     }
 
     @Test
+    fun verificationInExpandedTitleOrSummaryProtectsRoutineBody() {
+        val styles =
+            listOf(
+                Notification.BigTextStyle().setBigContentTitle(VERIFICATION).bigText(ROUTINE),
+                Notification.BigTextStyle().setSummaryText(VERIFICATION).bigText(ROUTINE),
+            )
+        for (style in styles) {
+            val alert = builder().setContentText(ROUTINE).setStyle(style).build()
+            assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+        }
+    }
+
+    @Test
+    fun verificationInSubtextProtectsRoutineBody() {
+        val alert = builder().setContentText(ROUTINE).setSubText(VERIFICATION).build()
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun verificationInLegacyInfoTextProtectsRoutineBody() {
+        val alert = builder().setContentText(ROUTINE).setContentInfo(VERIFICATION).build()
+
+        assertEquals(SafetyDecision.LEAVE_PROTECTED_ALERT, evaluate(alert))
+    }
+
+    @Test
+    fun routineSubtextAloneCannotClearASensitiveAlert() {
+        val alert = builder().setSubText(ROUTINE).build()
+
+        assertEquals(SafetyDecision.LEAVE_POSSIBLE_SAFETY_ALERT, evaluate(alert, SourceSafetyContext.POSSIBLE_SAFETY_ALERT))
+    }
+
+    @Test
     fun verificationInInboxStyleLineProtectsTheWholeNotification() {
         val style = Notification.InboxStyle().addLine(VERIFICATION).addLine(ROUTINE)
         val alert = builder().setStyle(style).setContentText(ROUTINE).build()
