@@ -18,5 +18,7 @@
     <string name="app_rules_mute_description">Keep alerts in the inbox without including them in a digest.</string>
     <string name="app_rules_always_allow">Always Allow</string>
     <string name="app_rules_always_allow_description">Let Android deliver alerts even during Focus or when the selected mode would hold them.</string>
+    <string name="app_rules_commerce">Filter commerce alerts</string>
+    <string name="app_rules_commerce_description">The filter checks English alert text when automatic holding is available. Clear promotions go to the inbox without a digest. Clear transactions follow Instant and may wait during Focus. When promotion and transaction signals overlap and the transaction is uncertain, your mode applies, with Batch in place of Mute.</string>
     <string name="app_rules_save">Save rule</string>
 </resources>

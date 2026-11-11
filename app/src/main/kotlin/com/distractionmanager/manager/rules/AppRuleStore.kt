@@ -11,6 +11,7 @@ internal data class AppSource(
 internal data class AppRuleSettings(
     val mode: DeliveryMode = DeliveryMode.INSTANT,
     val alwaysAllow: Boolean = false,
+    val commerceEnabled: Boolean = false,
 )
 
 internal class AppRuleStore(
@@ -20,8 +21,13 @@ internal class AppRuleStore(
 
     fun get(source: AppSource): AppRuleSettings {
         val stored = preferences.getString(source.key(), null) ?: return AppRuleSettings()
-        val mode = DeliveryMode.entries.firstOrNull { it.name == stored.substringBefore(':') } ?: DeliveryMode.INSTANT
-        return AppRuleSettings(mode, alwaysAllow = stored.substringAfter(':', "") == "allow")
+        val fields = stored.split(':', limit = 3)
+        val mode = DeliveryMode.entries.firstOrNull { it.name == fields.first() } ?: DeliveryMode.INSTANT
+        return AppRuleSettings(
+            mode = mode,
+            alwaysAllow = fields.getOrNull(1) == "allow",
+            commerceEnabled = fields.getOrNull(2) == "commerce",
+        )
     }
 
     fun configuredSources(): Set<AppSource> =
@@ -40,7 +46,8 @@ internal class AppRuleStore(
             editor.remove(source.key())
         } else {
             val allow = if (settings.alwaysAllow) "allow" else ""
-            editor.putString(source.key(), "${settings.mode.name}:$allow")
+            val commerce = if (settings.commerceEnabled) ":commerce" else ""
+            editor.putString(source.key(), "${settings.mode.name}:$allow$commerce")
         }
         editor.apply()
     }

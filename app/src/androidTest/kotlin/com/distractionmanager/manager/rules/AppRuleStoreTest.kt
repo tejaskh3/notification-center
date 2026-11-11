@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.rules
 
+import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.DeliveryMode
 import org.junit.After
@@ -37,5 +38,26 @@ class AppRuleStoreTest {
         reopened.save(personal, AppRuleSettings())
         assertFalse(personal in store.configuredSources())
         assertEquals(mute, store.get(work))
+    }
+
+    @Test
+    fun commerceOptInIsProfileScopedAndKeepsLegacyRulesOff() {
+        val preferences = context.getSharedPreferences("app_rules", Context.MODE_PRIVATE)
+        preferences.edit().putString("${work.profileId}:${work.packageName}", "MUTE:allow").apply()
+        val legacyMute = AppRuleSettings(DeliveryMode.MUTE, alwaysAllow = true)
+        val commerceOnly = AppRuleSettings(commerceEnabled = true)
+        assertEquals(legacyMute, store.get(work))
+        assertFalse(store.get(personal).commerceEnabled)
+
+        store.save(personal, commerceOnly)
+        assertEquals(commerceOnly, AppRuleStore(context).get(personal))
+        assertEquals(legacyMute, store.get(work))
+        assertEquals(setOf(personal, work), store.configuredSources().intersect(setOf(personal, work)))
+
+        store.save(work, legacyMute.copy(commerceEnabled = true))
+        assertEquals(legacyMute.copy(commerceEnabled = true), store.get(work))
+        store.save(personal, AppRuleSettings())
+        assertFalse(personal in store.configuredSources())
+        assertEquals(legacyMute.copy(commerceEnabled = true), store.get(work))
     }
 }

@@ -2,6 +2,7 @@ package com.distractionmanager.manager.rules
 
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ internal fun AppRulesScreen(
     var selectedProfile by rememberSaveable { mutableIntStateOf(0) }
     var draftMode by rememberSaveable { mutableStateOf(DeliveryMode.INSTANT) }
     var draftAllow by rememberSaveable { mutableStateOf(false) }
+    var draftCommerce by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(context, inboxStore, ruleStore, retry, resumeRevision) {
         loadFailed = false
@@ -90,11 +92,16 @@ internal fun AppRulesScreen(
                             option = selected,
                             mode = draftMode,
                             alwaysAllow = draftAllow,
+                            commerceEnabled = draftCommerce,
                             chooseMode = { draftMode = it },
                             chooseAlwaysAllow = { draftAllow = it },
+                            chooseCommerce = { draftCommerce = it },
                             goBack = leaveEditor,
                             save = {
-                                ruleStore.save(selected.source, AppRuleSettings(draftMode, draftAllow))
+                                ruleStore.save(
+                                    selected.source,
+                                    AppRuleSettings(draftMode, alwaysAllow = draftAllow, commerceEnabled = draftCommerce),
+                                )
                                 leaveEditor()
                                 retry++
                             },
@@ -140,6 +147,7 @@ internal fun AppRulesScreen(
                                         val settings = ruleStore.get(option.source)
                                         draftMode = settings.mode
                                         draftAllow = settings.alwaysAllow
+                                        draftCommerce = settings.commerceEnabled
                                         selectedProfile = option.source.profileId
                                         selectedPackage = option.source.packageName
                                     },
@@ -161,8 +169,10 @@ private fun AppRuleEditor(
     option: AppRuleOption,
     mode: DeliveryMode,
     alwaysAllow: Boolean,
+    commerceEnabled: Boolean,
     chooseMode: (DeliveryMode) -> Unit,
     chooseAlwaysAllow: (Boolean) -> Unit,
+    chooseCommerce: (Boolean) -> Unit,
     goBack: () -> Unit,
     save: () -> Unit,
 ) {
@@ -198,23 +208,42 @@ private fun AppRuleEditor(
             }
         }
         HorizontalDivider()
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = alwaysAllow, role = Role.Switch, onValueChange = chooseAlwaysAllow),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.app_rules_always_allow), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.app_rules_always_allow_description), style = MaterialTheme.typography.bodyMedium)
-            }
-            Switch(checked = alwaysAllow, onCheckedChange = null)
-        }
+        AppRuleSwitch(
+            title = R.string.app_rules_always_allow,
+            description = R.string.app_rules_always_allow_description,
+            checked = alwaysAllow,
+            onChange = chooseAlwaysAllow,
+        )
+        HorizontalDivider()
+        AppRuleSwitch(
+            title = R.string.app_rules_commerce,
+            description = R.string.app_rules_commerce_description,
+            checked = commerceEnabled,
+            onChange = chooseCommerce,
+        )
         Button(onClick = save) {
             Text(stringResource(R.string.app_rules_save))
         }
+    }
+}
+
+@Composable
+private fun AppRuleSwitch(
+    @StringRes title: Int,
+    @StringRes description: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(description), style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
