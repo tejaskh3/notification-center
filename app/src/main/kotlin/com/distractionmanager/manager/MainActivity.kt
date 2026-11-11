@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -66,6 +67,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openInboxFromDigest(intent)
         setContent {
             val inboxState = rememberSaveableStateHolder()
+            val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
+            val notificationCounts by managerApplication.setupStore.notificationCounts.collectAsStateWithLifecycle()
+            LaunchedEffect(connected) { refreshNotificationGrant() }
             val resetStatus by managerApplication.resetStatus.collectAsStateWithLifecycle()
             LaunchedEffect(resetStatus) {
                 when (resetStatus) {
@@ -88,11 +92,6 @@ class MainActivity : ComponentActivity() {
                 if (resetStatus != LocalResetStatus.IDLE) {
                     ResetDataStatusScreen(resetStatus == LocalResetStatus.FAILED, retry = ::beginReset)
                 } else if (showingAccess) {
-                    val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
-                    val notificationCounts by managerApplication.setupStore.notificationCounts.collectAsStateWithLifecycle()
-                    LaunchedEffect(connected) {
-                        refreshNotificationGrant()
-                    }
                     BackHandler(enabled = manualSelected) { showingAccess = false }
                     AccessScreen(
                         notificationStatus = notificationAccessStatus(notificationGranted, connected),
@@ -105,6 +104,7 @@ class MainActivity : ComponentActivity() {
                         openNotificationSettings = {
                             notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         },
+                        reconnectNotificationListener = ::reconnectNotificationListener,
                         openUsageSettings = {
                             usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         },
@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
                             openAppRules = { showingRules = true },
                             openInsights = { showingInsights = true },
+                            notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected),
                             focusPreview =
                                 currentInboxFocusPreview(
                                     managerApplication.focusSchedules,
@@ -228,10 +229,23 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private fun reconnectNotificationListener(): Boolean {
+        refreshNotificationGrant()
+        if (!notificationGranted || AccessStatusNotificationListener.connected.value) return false
+        return try {
+            NotificationListenerService.requestRebind(notificationListenerComponent)
+            true
+        } catch (_: SecurityException) {
+            refreshNotificationGrant()
+            false
+        }
+    }
+
+    private val notificationListenerComponent get() = ComponentName(this, AccessStatusNotificationListener::class.java)
+
     private fun refreshNotificationGrant() {
         val manager = getSystemService(NotificationManager::class.java)
-        val component = ComponentName(this, AccessStatusNotificationListener::class.java)
-        notificationGranted = manager?.isNotificationListenerAccessGranted(component) == true
+        notificationGranted = manager?.isNotificationListenerAccessGranted(notificationListenerComponent) == true
     }
 
     @Suppress("DEPRECATION")

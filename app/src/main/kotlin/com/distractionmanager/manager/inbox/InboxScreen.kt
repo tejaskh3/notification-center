@@ -89,6 +89,7 @@ internal fun InboxRoute(
     openSource: (InboxEntry) -> SourceHandoffResult,
     openInsights: () -> Unit,
     focusPreview: InboxFocusPreview? = null,
+    notificationCoverageInterrupted: Boolean = false,
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -170,6 +171,7 @@ internal fun InboxRoute(
         },
         openInsights = openInsights,
         focusPreview = focusPreview,
+        notificationCoverageInterrupted = notificationCoverageInterrupted,
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
         requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
@@ -248,6 +250,7 @@ private fun InboxContent(
     openItem: (Long) -> Unit,
     openInsights: () -> Unit,
     focusPreview: InboxFocusPreview?,
+    notificationCoverageInterrupted: Boolean,
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
     requestClearApp: (AppSource) -> Unit,
@@ -321,6 +324,15 @@ private fun InboxContent(
                             label = { Text(stringResource(R.string.inbox_search)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                if (notificationCoverageInterrupted) {
+                    item(key = "notification-coverage") {
+                        Text(
+                            stringResource(R.string.setup_notification_coverage_interrupted),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
                 }
