@@ -72,4 +72,7 @@ internal interface NotificationCountDao {
 
     @Query("DELETE FROM notification_daily")
     suspend fun clearCounts()
+
+    @Query("DELETE FROM notification_daily WHERE localEpochDay < :oldestDay")
+    suspend fun pruneCounts(oldestDay: Long)
 }

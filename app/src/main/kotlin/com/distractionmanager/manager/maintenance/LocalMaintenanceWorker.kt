@@ -15,7 +15,7 @@ class LocalMaintenanceWorker(
         val app = applicationContext as DistractionManagerApplication
         if (app.writesAllowed()) app.requestNotificationListenerRecovery()
         return try {
-            app.maintainLocalData(app.resetGeneration)
+            app.maintainLocalData(app.resetGeneration, pruneAggregateHistory = true)
             Result.success()
         } catch (_: SQLiteException) {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
