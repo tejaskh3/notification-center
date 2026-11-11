@@ -10,19 +10,30 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.setup.AccessScreen
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
+import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.setup.notificationAccessStatus
+import com.distractionmanager.manager.storage.InboxStore
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
+    private val inboxStore by lazy {
+        InboxStore((application as DistractionManagerApplication).database.inboxDao())
+    }
+    private var showingAccess by mutableStateOf(true)
+    private var resumeRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
     private var usageGranted by mutableStateOf(false)
     private var manualSelected by mutableStateOf(false)
@@ -33,35 +44,54 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         manualSelected = preferences.getBoolean(MANUAL_CHECKING_KEY, false)
+        showingAccess = savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY, !manualSelected) ?: !manualSelected
         setContent {
-            val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
-            LaunchedEffect(connected) {
-                refreshNotificationGrant()
+            val inboxState = rememberSaveableStateHolder()
+            ManagerTheme {
+                if (showingAccess) {
+                    val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
+                    LaunchedEffect(connected) {
+                        refreshNotificationGrant()
+                    }
+                    BackHandler(enabled = manualSelected) { showingAccess = false }
+                    AccessScreen(
+                        notificationStatus = notificationAccessStatus(notificationGranted, connected),
+                        usageGranted = usageGranted,
+                        manualSelected = manualSelected,
+                        notificationSettingsUnavailable = notificationSettingsUnavailable,
+                        usageSettingsUnavailable = usageSettingsUnavailable,
+                        openNotificationSettings = {
+                            notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        },
+                        openUsageSettings = {
+                            usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                        },
+                        selectManual = {
+                            preferences.edit().putBoolean(MANUAL_CHECKING_KEY, true).apply()
+                            manualSelected = true
+                            showingAccess = false
+                        },
+                        backToInbox = { showingAccess = false },
+                    )
+                } else {
+                    inboxState.SaveableStateProvider("inbox") {
+                        InboxRoute(inboxStore, resumeRevision, openAccessSettings = { showingAccess = true })
+                    }
+                }
             }
-            AccessScreen(
-                notificationStatus = notificationAccessStatus(notificationGranted, connected),
-                usageGranted = usageGranted,
-                manualSelected = manualSelected,
-                notificationSettingsUnavailable = notificationSettingsUnavailable,
-                usageSettingsUnavailable = usageSettingsUnavailable,
-                openNotificationSettings = {
-                    notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                },
-                openUsageSettings = {
-                    usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                },
-                selectManual = {
-                    preferences.edit().putBoolean(MANUAL_CHECKING_KEY, true).apply()
-                    manualSelected = true
-                },
-            )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(SHOWING_ACCESS_KEY, showingAccess)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
         refreshNotificationGrant()
         usageGranted = hasUsageAccess()
+        resumeRevision++
     }
 
     private fun refreshNotificationGrant() {
@@ -95,5 +125,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MANUAL_CHECKING_KEY = "manual_checking"
+        const val SHOWING_ACCESS_KEY = "showing_access"
     }
 }
