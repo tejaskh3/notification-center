@@ -9,13 +9,27 @@ fi
 aapt2=$1
 apk=$2
 permissions=$("$aapt2" dump permissions "$apk")
-if grep -Fq "name='android.permission.INTERNET'" <<< "$permissions"; then
-    echo "Release APK declares android.permission.INTERNET" >&2
-    exit 1
-fi
+for permission in android.permission.INTERNET android.permission.POST_NOTIFICATIONS; do
+    if grep -Fq "name='$permission'" <<< "$permissions"; then
+        echo "Release APK declares $permission" >&2
+        exit 1
+    fi
+done
 
 manifest=$("$aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
 android_namespace='http://schemas\.android\.com/apk/res/android'
+if grep -Eq "A: ${android_namespace}:debuggable\(0x[[:xdigit:]]+\)=true$" <<< "$manifest"; then
+    echo "Release APK is debuggable" >&2
+    exit 1
+fi
+
+for component in SpikeActivity SpikeNotificationListener DigestClockChangeReceiver; do
+    if grep -Eq "A: ${android_namespace}:name\(0x[[:xdigit:]]+\)=\"([^\"]*\.)?${component}\"" <<< "$manifest"; then
+        echo "Release APK declares debug component $component" >&2
+        exit 1
+    fi
+done
+
 if ! grep -Eq "A: ${android_namespace}:allowBackup\(0x[[:xdigit:]]+\)=false$" <<< "$manifest"; then
     echo "Release APK must explicitly disable application backup" >&2
     exit 1
@@ -116,4 +130,4 @@ if (( bytes >= 10000000 )); then
     exit 1
 fi
 
-echo "Release APK passed permission, backup rules, 16 KB ZIP alignment, and size checks ($bytes bytes)"
+echo "Release APK passed permission, debug component, backup rules, 16 KB ZIP alignment, and size checks ($bytes bytes)"
