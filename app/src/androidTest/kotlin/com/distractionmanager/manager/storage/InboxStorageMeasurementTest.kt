@@ -91,6 +91,7 @@ class InboxStorageMeasurementTest {
                 var previewBytes = 0L
                 var fillPeak = 0L
                 var expiredRows = 0
+                var expiryMillis = 0L
                 val started = SystemClock.elapsedRealtime()
                 val firstDay = now.minus(89, ChronoUnit.DAYS)
                 repeat(90 + turnoverDays) { day ->
@@ -148,7 +149,9 @@ class InboxStorageMeasurementTest {
                     if (day == 89) fillPeak = peak.get().bytes
                     if (day >= 90) {
                         phase.set(StoragePhase.EXPIRY)
+                        val expiryStarted = SystemClock.elapsedRealtime()
                         val removed = store.prune(Instant.ofEpochMilli(saved + 1_000))
+                        expiryMillis += SystemClock.elapsedRealtime() - expiryStarted
                         assertEquals(1_000, removed)
                         expiredRows += removed
                         sampleFootprint()
@@ -220,7 +223,7 @@ class InboxStorageMeasurementTest {
                     ) { "${it.name.lowercase()}_peak_bytes=${phasePeaks.get(it.ordinal)}" }
                 val maximum = peak.get()
                 val report =
-                    "rows=$remainingRows expired_rows=$expiredRows " +
+                    "rows=$remainingRows expired_rows=$expiredRows expiry_ms=$expiryMillis " +
                         "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
                         "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes digest_seeded=$includeDigest " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
