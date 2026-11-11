@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
@@ -76,6 +77,12 @@ class SyntheticInboxCaptureTest {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("1 unread").assertIsDisplayed()
+        compose.onNodeWithText("Mark read").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("0 unread").assertIsDisplayed()
     }
 
     @Test
