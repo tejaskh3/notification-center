@@ -1,0 +1,27 @@
+<resources>
+    <string name="insights_title">Insights</string>
+    <string name="insights_today">Today</string>
+    <string name="insights_recent_days">Recent coverage</string>
+    <string name="insights_top_apps">Top apps today</string>
+    <string name="insights_access_off">Usage access is off</string>
+    <string name="insights_access_explanation">Allow usage access to collect new app activity. Saved usage stays on this device.</string>
+    <string name="insights_loading">Loading usage…</string>
+    <string name="insights_load_failed">Couldn’t load usage. Reopen Insights to retry.</string>
+    <string name="insights_no_observed_data">No observed data</string>
+    <string name="insights_foreground_time">%1$s combined app foreground time</string>
+    <string name="insights_observed_coverage">%1$s observed coverage</string>
+    <string name="insights_partial_coverage">%1$s observed · Partial coverage</string>
+    <string name="insights_recent_coverage">%1$s · %2$s</string>
+    <string name="insights_app_time">%1$s · %2$s</string>
+    <string name="insights_hours_minutes">%1$d h %2$d min</string>
+    <string name="insights_zero_time">0 s</string>
+    <string name="insights_under_second">&lt;1 s</string>
+    <plurals name="insights_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="insights_seconds">
+        <item quantity="one">%d s</item>
+        <item quantity="other">%d s</item>
+    </plurals>
+</resources>
