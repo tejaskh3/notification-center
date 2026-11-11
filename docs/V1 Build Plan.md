@@ -273,6 +273,16 @@ The upgrade exceeded 100 MB both at its sampled peak and after checkpointing. Ma
 
 A host SQLite 3.51 comparison rebuilt the same 90,000 Inbox previews in one transaction from copies of the same v9 fixture. WAL peaked at 274,601,912 bytes with cache spill either enabled or disabled. Disabling spill deferred WAL writes to commit. A rollback journal in DELETE mode peaked at 272,887,744 bytes. All three copies passed integrity, prefix lookup and the unread-count check. These host results isolate the journal settings. Room's Android migration and the full app workload have separate measurements.
 
+**Combined retention measurement.** On API 36, the fresh Room v10 fixture seeded 365 days of Insights history before writing the same 90,000 Inbox entries. It included 2,190 four-hour usage windows and device-day records, 8,760 hourly coverage records, 35,040 app-hour records, and 18,250 notification count records across 25 apps and two profiles. The test checked the last day's aggregates through the app's stores and repeated the Inbox integrity, prefix lookup, preview and unread-count checks.
+
+| Combined measurement | Result |
+| --- | --- |
+| Sampled peak including WAL and shared memory | 94,353,616 bytes |
+| After checkpoint | 84,127,744 bytes |
+| Additional checkpointed bytes over the Inbox-only fixture | 6,418,432 bytes |
+
+Add `-e includeInsightsStorage true` to the instrumentation command above to reproduce this run. The fixture uses a fixed preview corpus and a UTC usage schedule. Digest records, WorkManager files, preferences, cache and the APK were outside the measurement. Representative physical workloads and storage during upgrades remain separate release checks.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
