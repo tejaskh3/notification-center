@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         backToInbox = { showingInsights = false },
                     )
                 } else {
+                    val generation = managerApplication.resetGeneration
                     inboxState.SaveableStateProvider("inbox") {
                         InboxRoute(
                             store = inboxStore,
@@ -176,7 +177,9 @@ class MainActivity : ComponentActivity() {
                             },
                             commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
                             saveCommerceTransaction = { source, text ->
-                                managerApplication.writesAllowed() && managerApplication.appRules.addCommerceTransaction(source, text)
+                                managerApplication.withLocalDataWrite(generation) {
+                                    managerApplication.appRules.addCommerceTransaction(source, text)
+                                } ?: false
                             },
                             notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected),
                             focusPreview =

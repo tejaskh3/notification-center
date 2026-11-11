@@ -3,6 +3,7 @@ package com.distractionmanager.manager.rules
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.DeliveryMode
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,16 +93,17 @@ class AppRuleStoreTest {
     }
 
     @Test
-    fun addingConfirmedTextRequiresOptInAndPreservesExistingRules() {
-        val current = AppRuleSettings(DeliveryMode.BATCH, alwaysAllow = true, commerceEnabled = true)
-        store.save(personal, current)
+    fun addingConfirmedTextRequiresOptInAndPreservesExistingRules() =
+        runBlocking {
+            val current = AppRuleSettings(DeliveryMode.BATCH, alwaysAllow = true, commerceEnabled = true)
+            store.save(personal, current)
 
-        assertFalse(store.addCommerceTransaction(work, "Order status: coupon saved"))
-        assertFalse(store.addCommerceTransaction(personal, "Your OTP is 000000"))
-        assertTrue(store.addCommerceTransaction(personal, "Order status:  coupon saved"))
-        assertTrue(store.addCommerceTransaction(personal, "ORDER STATUS: COUPON SAVED"))
+            assertFalse(store.addCommerceTransaction(work, "Order status: coupon saved"))
+            assertFalse(store.addCommerceTransaction(personal, "Your OTP is 000000"))
+            assertTrue(store.addCommerceTransaction(personal, "Order status:  coupon saved"))
+            assertTrue(store.addCommerceTransaction(personal, "ORDER STATUS: COUPON SAVED"))
 
-        assertEquals(current.copy(commerceTransactions = setOf("order status: coupon saved")), AppRuleStore(context).get(personal))
-        assertEquals(AppRuleSettings(), store.get(work))
-    }
+            assertEquals(current.copy(commerceTransactions = setOf("order status: coupon saved")), AppRuleStore(context).get(personal))
+            assertEquals(AppRuleSettings(), store.get(work))
+        }
 }

@@ -4,5 +4,6 @@
     <string name="inbox_important_help">Check the saved preview and enter the full notification text. Future commerce alerts with the same text can count as transactions. Focus still applies. Remove this text any time in App rules.</string>
     <string name="inbox_important_text">Full notification text</string>
     <string name="inbox_important_save">Save exact text</string>
-    <string name="inbox_important_failed">Couldn’t save this text. Check that commerce filtering is still on in App rules.</string>
+    <string name="inbox_important_saving">Saving…</string>
+    <string name="inbox_important_failed">Couldn’t save this text. Try again or check that commerce filtering is still on in App rules.</string>
 </resources>
