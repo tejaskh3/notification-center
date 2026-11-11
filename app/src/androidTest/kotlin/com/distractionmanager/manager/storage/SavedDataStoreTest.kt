@@ -40,6 +40,7 @@ class SavedDataStoreTest {
             val active = saveInboxEntry(1)
             val history = saveInboxEntry(2)
             inbox.markHandled(history, now)
+            database.openHelper.writableDatabase.execSQL("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", arrayOf(active))
             val slot = DigestOccurrence(now, setOf(DigestSlotAlias(date, 9 * 60)))
             assertTrue(claims.claim(slot, setOf(active), now, 30) is DigestClaimResult.Ready)
             assertEquals(listOf(active), inbox.search("synthetic", history = false, now).map(InboxEntry::id))
@@ -69,6 +70,10 @@ class SavedDataStoreTest {
             assertTrue(inbox.search("synthetic", history = false, now).isEmpty())
             assertTrue(inbox.search("synthetic", history = true, now).isEmpty())
             assertTrue(claims.terminalAliases(date, date).isEmpty())
+            database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM confirmed_inbox_removal").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(0, rows.getInt(0))
+            }
             assertNull(database.digestClockDao().checkpoint())
             assertNull(database.digestClockDao().latestRevision())
             assertEquals(UsageHourTotals(emptyMap(), emptyList()), usage.totals(date, date))
