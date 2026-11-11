@@ -259,7 +259,17 @@ The storage transactions now use Room's driver-compatible writer connection API.
 | Batched writes and history updates | 28,572 ms |
 | One scoped prefix search, including preview decode | 39,940 µs |
 
-The fixture started with an empty database. Peak disk use during an existing v9 database upgrade and space reclaimed after that upgrade are unmeasured. The 100 MB release gate still requires the total footprint on a representative device workload, including usage, digest and other app data.
+**Room v9 to v10 upgrade measurement.** On API 36, the v9 app at `aad7f39` seeded the same 90,000-row fixture through its `InboxStorageMeasurementTest`. A temporary test retained the fixture file after checkpointing and closing it. The v10 app at `ee15122` then opened that file through `ManagerDatabase.open`, sampling the database, WAL and shared-memory sizes every 10 ms while Room upgraded the file. The upgraded database passed SQLite integrity and retained 90,000 rows and 67,500 unread items. A prefix lookup returned the expected saved reference.
+
+| Upgrade measurement | Result |
+| --- | --- |
+| Closed v9 fixture | 156,184,576 bytes |
+| Sampled peak during upgrade | 306,410,440 bytes |
+| After v10 checkpoint | 124,153,856 bytes |
+| After manual `VACUUM` and checkpoint | 77,078,528 bytes |
+| First database access, including migration | 7,671 ms |
+
+The upgrade exceeded 100 MB both at its sampled peak and after checkpointing. Manual compaction was a diagnostic on the synthetic fixture. The app does not run it during upgrade. Low-free-space upgrade behavior and total app storage on a representative physical workload, including usage and digest data, remain open.
 
 ## While a phone is unavailable
 
