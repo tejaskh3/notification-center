@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,24 +39,28 @@ import java.time.format.FormatStyle
 internal fun PauseControls(
     store: PauseStore,
     updatePause: suspend (PausePeriod?) -> Boolean,
+    now: () -> Instant = Instant::now,
 ) {
     val scope = rememberCoroutineScope()
-    var deadline by remember(store) { mutableStateOf(store.activeUntil(Instant.now())) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var deadline by remember(store) { mutableStateOf(store.activeUntil(now())) }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        deadline = store.activeUntil(Instant.now())
+        deadline = store.activeUntil(now())
     }
-    LaunchedEffect(deadline) {
+    LaunchedEffect(deadline, lifecycle) {
         val end = deadline ?: return@LaunchedEffect
-        // Periodically sample wall time while visible so a clock edit cannot leave stale status.
-        while (deadline == end) {
-            val remaining = Duration.between(Instant.now(), end).toMillis()
-            if (remaining <= 0) {
-                deadline = null
-            } else {
-                delay(remaining.coerceAtMost(60_000))
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Sample wall time while visible so a clock edit cannot leave stale status.
+            while (deadline == end) {
+                val remaining = Duration.between(now(), end).toMillis()
+                if (remaining <= 0) {
+                    deadline = null
+                } else {
+                    delay(remaining.coerceAtMost(60_000))
+                }
             }
         }
     }
@@ -65,7 +71,7 @@ internal fun PauseControls(
         scope.launch {
             try {
                 saveFailed = !updatePause(period)
-                deadline = store.activeUntil(Instant.now())
+                deadline = store.activeUntil(now())
             } finally {
                 saving = false
             }
