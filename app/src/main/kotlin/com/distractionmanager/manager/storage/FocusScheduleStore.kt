@@ -11,6 +11,7 @@ import java.time.Instant
 internal data class ScheduledFocusWindow(
     val window: FocusWindow,
     val sources: Set<FocusSource>,
+    val name: String = "",
 ) {
     init {
         require(sources.isNotEmpty()) { "Select at least one source for each Focus window" }
@@ -55,7 +56,7 @@ internal class FocusScheduleStore(
 
 private fun encodeSchedules(schedules: List<ScheduledFocusWindow>): String {
     val windows = JSONArray()
-    for ((window, sources) in schedules) {
+    for ((window, sources, name) in schedules) {
         val selectedSources = JSONArray()
         for ((packageName, profileId) in sources.sortedWith(compareBy(FocusSource::packageName, FocusSource::profileId))) {
             selectedSources.put(JSONObject().put("package", packageName).put("profile", profileId))
@@ -64,6 +65,7 @@ private fun encodeSchedules(schedules: List<ScheduledFocusWindow>): String {
             JSONObject()
                 .put("id", window.scheduleId)
                 .put("kind", window.kind.name)
+                .put("name", name)
                 .put("days", JSONArray(window.startDays.map(DayOfWeek::getValue).sorted()))
                 .put("start", window.startMinute)
                 .put("end", window.endMinute)
@@ -84,6 +86,7 @@ private fun decodeSchedules(snapshot: String?): List<ScheduledFocusWindow> {
         val days = entry.getJSONArray("days")
         val sources = entry.getJSONArray("sources")
         ScheduledFocusWindow(
+            name = entry.optString("name"),
             window =
                 FocusWindow(
                     scheduleId = entry.getLong("id"),

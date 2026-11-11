@@ -67,6 +67,7 @@ internal fun AccessScreen(
     openUsageSettings: () -> Unit,
     selectManual: () -> Unit,
     backToInbox: () -> Unit,
+    openFocusSchedules: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -98,6 +99,7 @@ internal fun AccessScreen(
                 if (manualSelected) {
                     Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.setup_manual_explanation))
+                    TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
                     PauseControls()
                 } else {
