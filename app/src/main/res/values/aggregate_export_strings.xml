@@ -1,0 +1,13 @@
+<resources>
+    <string name="aggregate_export_title">Export usage aggregates</string>
+    <string name="aggregate_export_dates">%1$s to %2$s</string>
+    <string name="aggregate_export_preview">The JSON file includes observed foreground time by day and app, with coverage for %1$d days. App package names identify apps in the file.</string>
+    <string name="aggregate_export_provider">Your chosen destination may sync the file.</string>
+    <string name="aggregate_export_choose_destination">Choose destination</string>
+    <string name="aggregate_export_cancel">Cancel</string>
+    <string name="aggregate_export_success">Usage aggregates exported.</string>
+    <string name="aggregate_export_load_failed">Couldn’t prepare usage aggregates. Try again.</string>
+    <string name="aggregate_export_destination_failed">Couldn’t open the export destination. Choose another destination.</string>
+    <string name="aggregate_export_incomplete">Export did not finish. The destination may contain an incomplete file.</string>
+    <string name="aggregate_export_review_again">Preview the export again before choosing a destination.</string>
+</resources>

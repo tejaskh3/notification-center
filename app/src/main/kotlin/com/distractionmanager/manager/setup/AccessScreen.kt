@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.privacy.AggregateExportControls
 import com.distractionmanager.manager.settings.PauseControls
 import com.distractionmanager.manager.settings.SavedDataControls
 
@@ -105,6 +106,7 @@ internal fun AccessScreen(
                     TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
                     PauseControls()
                     SavedDataControls(deleteSavedData)
+                    AggregateExportControls()
                 } else {
                     Button(onClick = selectManual, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.setup_manual_action))
