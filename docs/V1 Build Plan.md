@@ -327,6 +327,8 @@ The API 36 combined turnover fixture measured 99,710,768 bytes at peak and 84,95
 
 **Batched expiry.** Inbox maintenance now deletes at most 250 expired entries per transaction and attempts a checkpoint between commits. Each batch removes its search entries in the same transaction. If a later batch fails, an ordinary retry removes the remaining expired entries. API 28 and 36 tests cover this retry and reader contention. The API 36 combined turnover fixture peaked at 98,679,840 bytes and checkpointed to 85,045,248 bytes. The fixture still excludes other app files and representative source previews.
 
+**Retention reduction.** The API 36 combined fixture changed Inbox retention from 90 days to 7 after filling the database. Before cleanup, the unread total already reflected only the 5,250 unread items within the new period. One cleanup pass removed 83,000 rows in 15.4 seconds, leaving 7,000 total. The test verified a retained preview, absence of an expired search reference and SQLite integrity. The sampled peak stayed at 94,353,616 bytes and the final checkpointed footprint was 12,656,640 bytes. Add `-e includeInsightsStorage true -e measureRetentionReduction true` to the measurement command to reproduce.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
