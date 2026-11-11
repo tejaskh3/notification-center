@@ -205,26 +205,30 @@ internal interface UsageDao {
         """
         SELECT epochDay, hour, offsetSeconds, SUM(coveredMillis) AS coveredMillis
         FROM usage_hour_coverage
-        WHERE epochDay >= :firstDay AND epochDay <= :lastDay
+        INNER JOIN usage_window ON usage_window.startMillis = usage_hour_coverage.windowStartMillis
+        WHERE epochDay >= :firstDay AND epochDay <= :lastDay AND (:zoneId IS NULL OR usage_window.zoneId = :zoneId)
         GROUP BY epochDay, hour, offsetSeconds
         """,
     )
     suspend fun coverageTotals(
         firstDay: Long,
         lastDay: Long,
+        zoneId: String? = null,
     ): List<UsageHourCoverageTotal>
 
     @Query(
         """
         SELECT epochDay, hour, offsetSeconds, packageName, SUM(foregroundMillis) AS foregroundMillis, SUM(launches) AS launches
         FROM usage_app_hour
-        WHERE epochDay >= :firstDay AND epochDay <= :lastDay
+        INNER JOIN usage_window ON usage_window.startMillis = usage_app_hour.windowStartMillis
+        WHERE epochDay >= :firstDay AND epochDay <= :lastDay AND (:zoneId IS NULL OR usage_window.zoneId = :zoneId)
         GROUP BY epochDay, hour, offsetSeconds, packageName
         """,
     )
     suspend fun appHourTotals(
         firstDay: Long,
         lastDay: Long,
+        zoneId: String? = null,
     ): List<UsageAppHourTotal>
 
     @Query(

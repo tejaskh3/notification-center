@@ -60,6 +60,8 @@ class UsageStoreTest {
             assertEquals(Duration.ofSeconds(40), totals.coverage.values.single())
             assertEquals(Duration.ofSeconds(15), totals.apps.single().foreground)
             assertEquals(1L, totals.apps.single().launches)
+            assertEquals(totals, store.totals(date, date, zone))
+            assertEquals(UsageHourTotals(emptyMap(), emptyList()), store.totals(date, date, ZoneOffset.UTC))
             assertEquals(listOf(packageName), store.observedPackages(date, date))
             assertTrue(store.observedPackages(date.minusDays(1), date.minusDays(1)).isEmpty())
             assertEquals(UsageStoreState(3, observation(end), ForegroundCheckpoint(end, emptySet())), store.readState())

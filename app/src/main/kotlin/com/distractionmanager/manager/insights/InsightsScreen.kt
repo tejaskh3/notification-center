@@ -74,6 +74,7 @@ private sealed interface InsightsScreenData {
         val appLabels: Map<String, String>,
         val range: UsageTrendRange,
         val trends: UsageTrends?,
+        val observation: ForegroundObservation?,
     ) : InsightsScreenData
 }
 
@@ -112,12 +113,24 @@ internal fun InsightsRoute(
                 withContext(Dispatchers.IO) {
                     val now = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault())
                     val today = now.toLocalDate()
-                    val totals = store.totals(today.minusDays(period.days - 1L), today).showingApps(displayStore.hiddenPackages())
+                    val hidden = displayStore.hiddenPackages()
+                    val totals = store.totals(today.minusDays(period.days - 1L), today).showingApps(hidden)
                     val summary = summarizeRecentUsage(totals, now)
                     val range = UsageTrendRange(totals, now, period.days)
                     val trends = if (period == InsightsPeriod.TODAY) null else range.trends()
                     val labels = (trends?.apps ?: summary.topApps).associate { it.packageName to packages.labelFor(it.packageName) }
-                    InsightsScreenData.Ready(summary, labels, range, trends)
+                    val observation =
+                        if (period == InsightsPeriod.TODAY) {
+                            try {
+                                val recent = store.totals(today.minusDays(2), today.minusDays(1), now.zone).showingApps(hidden)
+                                compareRecentForeground(recent, now)
+                            } catch (_: SQLiteException) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                    InsightsScreenData.Ready(summary, labels, range, trends, observation)
                 }
             } catch (_: SQLiteException) {
                 InsightsScreenData.Failed
@@ -260,6 +273,9 @@ private fun InsightsScreen(
                                         openApp = openApp,
                                     )
                                 }
+                                data.observation?.let { observation ->
+                                    item { ForegroundObservationText(observation, dateFormatter) }
+                                }
                                 item { InsightsHeading(stringResource(R.string.insights_recent_days)) }
                                 items(data.summary.recentDays, key = { it.date.toEpochDay() }) { day ->
                                     Text(
@@ -276,6 +292,22 @@ private fun InsightsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ForegroundObservationText(
+    observation: ForegroundObservation,
+    dates: DateTimeFormatter,
+) {
+    val label = if (observation.change.isNegative) R.string.insights_foreground_lower else R.string.insights_foreground_higher
+    Text(
+        stringResource(
+            label,
+            formatUsageDuration(observation.change.abs()),
+            dates.format(observation.recentDate),
+            dates.format(observation.previousDate),
+        ),
+    )
 }
 
 @Composable

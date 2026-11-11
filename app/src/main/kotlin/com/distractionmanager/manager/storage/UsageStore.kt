@@ -141,17 +141,18 @@ internal class UsageStore(
     suspend fun totals(
         firstDate: LocalDate,
         lastDateInclusive: LocalDate,
+        zone: ZoneId? = null,
     ): UsageHourTotals =
         database.withTransaction {
             require(firstDate <= lastDateInclusive)
             val firstDay = firstDate.toEpochDay()
             val lastDay = lastDateInclusive.toEpochDay()
             val coverage =
-                dao.coverageTotals(firstDay, lastDay).associate {
+                dao.coverageTotals(firstDay, lastDay, zone?.id).associate {
                     usageHour(it.epochDay, it.hour, it.offsetSeconds) to Duration.ofMillis(it.coveredMillis)
                 }
             val apps =
-                dao.appHourTotals(firstDay, lastDay).map {
+                dao.appHourTotals(firstDay, lastDay, zone?.id).map {
                     UsageAppTotals(
                         usageHour(it.epochDay, it.hour, it.offsetSeconds),
                         it.packageName,
@@ -159,7 +160,7 @@ internal class UsageStore(
                         it.launches,
                     )
                 }
-            UsageHourTotals(coverage, apps, deviceTotals(firstDate, lastDateInclusive))
+            UsageHourTotals(coverage, apps, deviceTotals(firstDate, lastDateInclusive, zone))
         }
 
     suspend fun deviceTotals(
