@@ -1,5 +1,8 @@
 package com.distractionmanager.manager.storage
 
+import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -7,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -167,6 +171,41 @@ class InboxStoreTest {
             assertEquals(1, configured.prune(now))
             days = 90
             assertEquals(listOf(fresh), configured.active(now).map(InboxEntry::id))
+        }
+
+    @Test
+    fun pruningCommitsWithAReaderAndTruncatesWalWhenAvailable() =
+        runBlocking {
+            val file = File.createTempFile("inbox-prune-", ".db", context.noBackupFilesDir)
+            val wal = File(file.path + "-wal")
+            val onDisk = ManagerDatabase.open(context, file)
+            try {
+                val persisted = InboxStore(onDisk) { 7 }
+                val expired = sample.copy(savedAtMillis = now.minus(7, ChronoUnit.DAYS).toEpochMilli())
+                persisted.save(expired)
+                onDisk.fixtureExec("PRAGMA busy_timeout = 500")
+                BundledSQLiteDriver().open(file.path).use { reader ->
+                    reader.execSQL("BEGIN")
+                    reader.prepare("SELECT count(*) FROM inbox_entry").use {
+                        assertTrue(it.step())
+                        assertEquals(1, it.getInt(0))
+                    }
+                    assertEquals(1, persisted.prune(now))
+                    assertTrue(wal.length() > 0)
+                    reader.execSQL("ROLLBACK")
+                }
+                persisted.save(expired.copy(generation = 2))
+                assertEquals(1, persisted.prune(now))
+                assertEquals(0L, wal.length())
+                onDisk.fixtureQuery("PRAGMA busy_timeout") {
+                    assertTrue(it.step())
+                    assertEquals(500, it.getInt(0))
+                }
+                assertTrue(persisted.active(now, retentionDays = 90).isEmpty())
+            } finally {
+                onDisk.close()
+                SQLiteDatabase.deleteDatabase(file)
+            }
         }
 
     @Test

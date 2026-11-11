@@ -182,6 +182,9 @@ internal interface InboxDao {
     @Query("DELETE FROM inbox_entry")
     suspend fun clearAll()
 
+    @Query("SELECT EXISTS(SELECT 1 FROM inbox_entry WHERE savedAtMillis <= :cutoff)")
+    suspend fun hasExpiredEntries(cutoff: Long): Boolean
+
     @Query("DELETE FROM inbox_entry WHERE savedAtMillis <= :cutoff")
     suspend fun prune(cutoff: Long): Int
 }

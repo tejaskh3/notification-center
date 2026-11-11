@@ -5,6 +5,10 @@ import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,6 +19,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class InboxStorageMeasurementTest {
     @Test
@@ -28,18 +33,31 @@ class InboxStorageMeasurementTest {
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
             val database = ManagerDatabase.open(context, path)
+            val wal = File(path.path + "-wal")
+            val sharedMemory = File(path.path + "-shm")
+
+            fun footprint() = path.length() + wal.length() + sharedMemory.length()
+            val peak = AtomicLong()
+
+            fun sampleFootprint() {
+                peak.accumulateAndGet(footprint(), ::maxOf)
+            }
+            val sampler =
+                if (turnoverDays > 0) {
+                    launch(Dispatchers.IO) {
+                        while (true) {
+                            sampleFootprint()
+                            delay(5)
+                        }
+                    }
+                } else {
+                    null
+                }
             try {
                 val store = InboxStore(database) { 90 }
                 val now = Instant.parse("2026-11-11T10:00:00Z")
-                val wal = File(path.path + "-wal")
-                val sharedMemory = File(path.path + "-shm")
-
-                fun footprint() = path.length() + wal.length() + sharedMemory.length()
-                var peak = 0L
                 if (includeInsights) {
-                    seedInsightsHistory(database, now.atOffset(ZoneOffset.UTC).toLocalDate()) {
-                        peak = maxOf(peak, footprint())
-                    }
+                    seedInsightsHistory(database, now.atOffset(ZoneOffset.UTC).toLocalDate(), ::sampleFootprint)
                 }
                 val insightsBytes = if (includeInsights) footprint() else 0L
                 var previewBytes = 0L
@@ -74,16 +92,16 @@ class InboxStorageMeasurementTest {
                                     ),
                                 )
                             if (row % 4 == 0) store.markHandled(id, Instant.ofEpochMilli(saved + 10_000))
-                            if (withinDay % 250 == 0) peak = maxOf(peak, footprint())
+                            if (withinDay % 250 == 0) sampleFootprint()
                         }
                     }
-                    peak = maxOf(peak, footprint())
-                    if (day == 89) fillPeak = peak
+                    sampleFootprint()
+                    if (day == 89) fillPeak = peak.get()
                     if (day >= 90) {
                         val removed = store.prune(Instant.ofEpochMilli(saved + 1_000))
                         assertEquals(1_000, removed)
                         expiredRows += removed
-                        peak = maxOf(peak, footprint())
+                        sampleFootprint()
                     }
                 }
                 val writeMillis = SystemClock.elapsedRealtime() - started
@@ -122,6 +140,7 @@ class InboxStorageMeasurementTest {
                     assertTrue(rows.step())
                     assertEquals("ok", rows.getText(0))
                 }
+                sampler?.cancelAndJoin()
                 database.fixtureQuery("PRAGMA wal_checkpoint(TRUNCATE)") { rows ->
                     assertTrue(rows.step())
                     assertEquals(0, rows.getInt(0))
@@ -129,9 +148,10 @@ class InboxStorageMeasurementTest {
                 val report =
                     "rows=90000 expired_rows=$expiredRows insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
-                        "peak_sampled_bytes=$peak checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
+                        "peak_sampled_bytes=${peak.get()} checkpointed_bytes=${footprint()} write_ms=$writeMillis prefix_search_us=$searchMicros"
                 instrumentation.sendStatus(0, Bundle().apply { putString("inbox_storage", report) })
             } finally {
+                sampler?.cancelAndJoin()
                 database.close()
                 android.database.sqlite.SQLiteDatabase
                     .deleteDatabase(path)

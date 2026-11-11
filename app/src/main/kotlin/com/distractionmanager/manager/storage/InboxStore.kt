@@ -1,5 +1,7 @@
 package com.distractionmanager.manager.storage
 
+import androidx.room.PooledConnection
+import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,7 +122,17 @@ internal class InboxStore(
     suspend fun prune(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
-    ) = dao.prune(inboxRetentionCutoff(now, retentionDays))
+    ): Int {
+        val cutoff = inboxRetentionCutoff(now, retentionDays)
+        return database.useWriterConnection { connection ->
+            if (!dao.hasExpiredEntries(cutoff)) return@useWriterConnection 0
+            if (connection.inTransaction()) return@useWriterConnection dao.prune(cutoff)
+
+            // Give the expiry write its own WAL space and release that space when it commits.
+            connection.tryTruncateWal()
+            dao.prune(cutoff).also { connection.tryTruncateWal() }
+        }
+    }
 
     private suspend fun searchQuery(text: String): String = database.useWriterConnection { it.inboxSearchQuery(text) }
 
@@ -131,6 +143,21 @@ internal class InboxStore(
             } else {
                 this
             }
+    }
+}
+
+private suspend fun PooledConnection.tryTruncateWal() {
+    val busyTimeout =
+        usePrepared("PRAGMA busy_timeout") { statement ->
+            check(statement.step())
+            statement.getInt(0)
+        }
+    execSQL("PRAGMA busy_timeout = 0")
+    try {
+        // SQLite reports a busy checkpoint as a result row. Let a later checkpoint retry.
+        execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+    } finally {
+        execSQL("PRAGMA busy_timeout = $busyTimeout")
     }
 }
 
