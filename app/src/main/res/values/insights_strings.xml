@@ -51,4 +51,6 @@
     <string name="insights_display_empty">Apps with recent usage will appear here.</string>
     <string name="insights_display_load_failed">Couldn’t load apps.</string>
     <string name="insights_display_save_failed">Couldn’t update app visibility. Try again.</string>
+    <string name="insights_foreground_higher">Combined app foreground time was %1$s higher on %2$s than on %3$s.</string>
+    <string name="insights_foreground_lower">Combined app foreground time was %1$s lower on %2$s than on %3$s.</string>
 </resources>
