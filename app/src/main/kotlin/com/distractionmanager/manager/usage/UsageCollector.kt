@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.usage
 
 import android.content.Context
+import com.distractionmanager.domain.usage.DeviceUsageSessions
 import com.distractionmanager.domain.usage.ForegroundEvent
 import com.distractionmanager.domain.usage.ForegroundSessions
 import com.distractionmanager.domain.usage.UsageCollectionObservation
@@ -8,6 +9,7 @@ import com.distractionmanager.domain.usage.UsageCollectionResult
 import com.distractionmanager.domain.usage.UsageInterval
 import com.distractionmanager.domain.usage.finishUsageCollection
 import com.distractionmanager.domain.usage.planUsageCollection
+import com.distractionmanager.domain.usage.reduceDeviceUsageSessions
 import com.distractionmanager.domain.usage.reduceForegroundSessions
 import com.distractionmanager.manager.storage.UsageStore
 import com.distractionmanager.manager.storage.UsageStoreState
@@ -32,7 +34,7 @@ internal class UsageCollector(
     private val observe: () -> UsageCollectionObservation,
     private val query: (UsageInterval) -> UsageEventRead,
     private val readState: suspend () -> UsageStoreState,
-    private val record: suspend (Long, UsageCollectionResult, ForegroundSessions?) -> UsageWriteResult,
+    private val record: suspend (Long, UsageCollectionResult, ForegroundSessions?, DeviceUsageSessions?) -> UsageWriteResult,
     private val io: CoroutineDispatcher,
 ) {
     private val refreshMutex = Mutex()
@@ -73,8 +75,9 @@ internal class UsageCollector(
                 }
 
                 val sessions = reduceForegroundSessions(window, read.events, previous.foreground)
+                val deviceSessions = reduceDeviceUsageSessions(window, read.deviceEvents, previous.device)
                 val completed = finishUsageCollection(plan, readSucceeded = true)
-                when (record(previous.revision, completed, sessions)) {
+                when (record(previous.revision, completed, sessions, deviceSessions)) {
                     UsageWriteResult.APPLIED -> UsageRefreshResult.COLLECTED
                     UsageWriteResult.STALE -> UsageRefreshResult.STALE
                     UsageWriteResult.OVERLAP ->
@@ -92,7 +95,7 @@ internal class UsageCollector(
         baseline: UsageCollectionResult,
         status: UsageRefreshResult,
     ): UsageRefreshResult =
-        when (record(revision, baseline, null)) {
+        when (record(revision, baseline, null, null)) {
             UsageWriteResult.APPLIED -> status
             UsageWriteResult.STALE -> UsageRefreshResult.STALE
             UsageWriteResult.OVERLAP -> error("A baseline has no coverage window")

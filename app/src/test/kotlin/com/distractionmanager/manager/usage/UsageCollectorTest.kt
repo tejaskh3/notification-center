@@ -1,9 +1,13 @@
 package com.distractionmanager.manager.usage
 
+import com.distractionmanager.domain.usage.DeviceUsageCheckpoint
+import com.distractionmanager.domain.usage.DeviceUsageEvent
+import com.distractionmanager.domain.usage.DeviceUsageSessions
 import com.distractionmanager.domain.usage.ForegroundCheckpoint
 import com.distractionmanager.domain.usage.ForegroundEvent
 import com.distractionmanager.domain.usage.ForegroundSessions
 import com.distractionmanager.domain.usage.ForegroundSpan
+import com.distractionmanager.domain.usage.ScreenState
 import com.distractionmanager.domain.usage.UsageActivity
 import com.distractionmanager.domain.usage.UsageCollectionObservation
 import com.distractionmanager.domain.usage.UsageCollectionResult
@@ -53,8 +57,37 @@ class UsageCollectorTest {
                         emptyList(),
                         ForegroundCheckpoint(endObservation.wallTime, emptySet()),
                     ),
+                    DeviceUsageSessions(null, emptyList(), emptySet(), DeviceUsageCheckpoint(endObservation.wallTime, null)),
                 ),
                 fixture.writes.single(),
+            )
+        }
+
+    @Test
+    fun carriesVerifiedDeviceStateAndWritesUnlocksWithTheForegroundBatch() =
+        runBlocking {
+            val previousDevice = DeviceUsageCheckpoint(start, ScreenState.INTERACTIVE)
+            val fixture = Fixture(activeCheckpoint().copy(device = previousDevice), endObservation, endObservation)
+            val screenOffAt = start.plusSeconds(5)
+            val unlockedAt = start.plusSeconds(3)
+            fixture.read =
+                UsageEventRead.Observed(
+                    emptyList(),
+                    listOf(
+                        DeviceUsageEvent.ScreenChanged(screenOffAt, ScreenState.NON_INTERACTIVE),
+                        DeviceUsageEvent.KeyguardHidden(unlockedAt),
+                    ),
+                )
+
+            assertEquals(UsageRefreshResult.COLLECTED, fixture.collector.refresh())
+            assertEquals(
+                DeviceUsageSessions(
+                    window,
+                    listOf(UsageInterval(start, screenOffAt)),
+                    setOf(unlockedAt),
+                    DeviceUsageCheckpoint(endObservation.wallTime, ScreenState.NON_INTERACTIVE),
+                ),
+                fixture.writes.single().device,
             )
         }
 
@@ -165,6 +198,7 @@ class UsageCollectorTest {
         val revision: Long,
         val result: UsageCollectionResult,
         val sessions: ForegroundSessions?,
+        val device: DeviceUsageSessions? = null,
     )
 
     private class Fixture(
@@ -185,8 +219,8 @@ class UsageCollectorTest {
                     read
                 },
                 readState = { state },
-                record = { revision, result, sessions ->
-                    writes.add(Write(revision, result, sessions))
+                record = { revision, result, sessions, device ->
+                    writes.add(Write(revision, result, sessions, device))
                     results.removeFirstOrNull() ?: UsageWriteResult.APPLIED
                 },
                 io = Dispatchers.Unconfined,

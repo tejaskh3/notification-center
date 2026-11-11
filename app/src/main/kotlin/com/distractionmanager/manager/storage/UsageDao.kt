@@ -59,6 +59,28 @@ internal data class UsageAppHourRecord(
     val launches: Long,
 )
 
+@Entity(
+    tableName = "usage_device_day",
+    primaryKeys = ["windowStartMillis", "epochDay"],
+    foreignKeys = [
+        ForeignKey(
+            entity = UsageWindowRecord::class,
+            parentColumns = ["startMillis"],
+            childColumns = ["windowStartMillis"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("epochDay")],
+)
+internal data class UsageDeviceDayRecord(
+    val windowStartMillis: Long,
+    val epochDay: Long,
+    val eventCoverageMillis: Long,
+    val screenStateCoverageMillis: Long,
+    val interactiveMillis: Long,
+    val observedUnlocks: Long,
+)
+
 @Entity(tableName = "usage_checkpoint", primaryKeys = ["id"])
 internal data class UsageCheckpointRecord(
     val id: Int = 1,
@@ -68,6 +90,7 @@ internal data class UsageCheckpointRecord(
     val bootCount: Int?,
     val zoneId: String?,
     val hasForegroundState: Boolean,
+    val screenInteractive: Boolean? = null,
 )
 
 @Entity(
@@ -102,6 +125,14 @@ internal data class UsageAppHourTotal(
     val packageName: String,
     val foregroundMillis: Long,
     val launches: Long,
+)
+
+internal data class UsageDeviceDayTotal(
+    val epochDay: Long,
+    val eventCoverageMillis: Long,
+    val screenStateCoverageMillis: Long,
+    val interactiveMillis: Long,
+    val observedUnlocks: Long,
 )
 
 @Dao
@@ -149,6 +180,24 @@ internal interface UsageDao {
 
     @Insert
     suspend fun insertAppHours(appHours: List<UsageAppHourRecord>)
+
+    @Insert
+    suspend fun insertDeviceDays(deviceDays: List<UsageDeviceDayRecord>)
+
+    @Query(
+        """
+        SELECT epochDay, SUM(eventCoverageMillis) AS eventCoverageMillis,
+            SUM(screenStateCoverageMillis) AS screenStateCoverageMillis,
+            SUM(interactiveMillis) AS interactiveMillis, SUM(observedUnlocks) AS observedUnlocks
+        FROM usage_device_day
+        WHERE epochDay >= :firstDay AND epochDay <= :lastDay
+        GROUP BY epochDay
+        """,
+    )
+    suspend fun deviceDayTotals(
+        firstDay: Long,
+        lastDay: Long,
+    ): List<UsageDeviceDayTotal>
 
     @Query(
         """

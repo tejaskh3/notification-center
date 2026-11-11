@@ -99,7 +99,7 @@ private fun intersectIntervals(
         }
     }
 
-private fun hourlyDurations(
+internal fun hourlyDurations(
     intervals: List<UsageInterval>,
     zone: ZoneId,
 ): Map<UsageHour, Duration> =

@@ -1,13 +1,18 @@
 package com.distractionmanager.manager.storage
 
 import androidx.room.withTransaction
+import com.distractionmanager.domain.usage.DeviceDailyUsage
+import com.distractionmanager.domain.usage.DeviceUsageCheckpoint
+import com.distractionmanager.domain.usage.DeviceUsageSessions
 import com.distractionmanager.domain.usage.ForegroundCheckpoint
 import com.distractionmanager.domain.usage.ForegroundSessions
+import com.distractionmanager.domain.usage.ScreenState
 import com.distractionmanager.domain.usage.UsageActivity
 import com.distractionmanager.domain.usage.UsageCollectionObservation
 import com.distractionmanager.domain.usage.UsageCollectionResult
 import com.distractionmanager.domain.usage.UsageHour
 import com.distractionmanager.domain.usage.UsageInterval
+import com.distractionmanager.domain.usage.aggregateDeviceUsageDays
 import com.distractionmanager.domain.usage.aggregateForegroundUsage
 import java.time.Duration
 import java.time.Instant
@@ -19,6 +24,7 @@ internal data class UsageStoreState(
     val revision: Long,
     val observation: UsageCollectionObservation?,
     val foreground: ForegroundCheckpoint?,
+    val device: DeviceUsageCheckpoint? = null,
 )
 
 internal enum class UsageWriteResult { APPLIED, STALE, OVERLAP }
@@ -26,6 +32,7 @@ internal enum class UsageWriteResult { APPLIED, STALE, OVERLAP }
 internal data class UsageHourTotals(
     val coverage: Map<UsageHour, Duration>,
     val apps: List<UsageAppTotals>,
+    val device: Map<LocalDate, DeviceDailyUsage> = emptyMap(),
 )
 
 internal data class UsageAppTotals(
@@ -54,7 +61,16 @@ internal class UsageStore(
                 } else {
                     null
                 }
-            UsageStoreState(record?.revision ?: 0, observation, foreground)
+            val device =
+                if (observation != null) {
+                    record?.screenInteractive?.let { interactive ->
+                        val state = if (interactive) ScreenState.INTERACTIVE else ScreenState.NON_INTERACTIVE
+                        DeviceUsageCheckpoint(observation.wallTime, state)
+                    }
+                } else {
+                    null
+                }
+            UsageStoreState(record?.revision ?: 0, observation, foreground, device)
         }
 
     /** Commit one revision. A retry with the same revision cannot insert the window twice. */
@@ -62,6 +78,7 @@ internal class UsageStore(
         expectedRevision: Long,
         result: UsageCollectionResult,
         sessions: ForegroundSessions? = null,
+        deviceSessions: DeviceUsageSessions? = null,
     ): UsageWriteResult =
         database.withTransaction {
             val current = dao.checkpoint()
@@ -70,7 +87,7 @@ internal class UsageStore(
             val checkpoint = result.checkpoint
             val window = result.coveredWindow
             if (window == null) {
-                require(sessions == null) { "Uncovered observations cannot commit foreground sessions" }
+                require(sessions == null && deviceSessions == null) { "Uncovered observations cannot commit usage sessions" }
             } else {
                 requireNotNull(checkpoint)
                 requireNotNull(sessions)
@@ -82,6 +99,21 @@ internal class UsageStore(
                 val endMillis = window.endExclusive.exactEpochMillis()
                 if (dao.overlaps(startMillis, endMillis)) return@withTransaction UsageWriteResult.OVERLAP
                 insertWindow(window, checkpoint.zone, sessions, startMillis, endMillis)
+                if (deviceSessions != null) {
+                    val days = aggregateDeviceUsageDays(window, deviceSessions, checkpoint.zone)
+                    dao.insertDeviceDays(
+                        days.map { (date, day) ->
+                            UsageDeviceDayRecord(
+                                startMillis,
+                                date.toEpochDay(),
+                                day.eventCoverage.toMillis(),
+                                day.screenStateCoverage.toMillis(),
+                                day.interactiveTime.toMillis(),
+                                day.observedUnlocks,
+                            )
+                        },
+                    )
+                }
             }
 
             require(checkpoint == null || checkpoint.accessVerified && checkpoint.bootCount != null)
@@ -93,6 +125,7 @@ internal class UsageStore(
                     bootCount = checkpoint?.bootCount,
                     zoneId = checkpoint?.zone?.id,
                     hasForegroundState = sessions != null,
+                    screenInteractive = deviceSessions?.checkpoint?.screenState?.let { it == ScreenState.INTERACTIVE },
                 ),
             )
             dao.clearCheckpointActivities()
@@ -126,7 +159,17 @@ internal class UsageStore(
                         it.launches,
                     )
                 }
-            UsageHourTotals(coverage, apps)
+            val device =
+                dao.deviceDayTotals(firstDay, lastDay).associate {
+                    LocalDate.ofEpochDay(it.epochDay) to
+                        DeviceDailyUsage(
+                            Duration.ofMillis(it.eventCoverageMillis),
+                            Duration.ofMillis(it.screenStateCoverageMillis),
+                            Duration.ofMillis(it.interactiveMillis),
+                            it.observedUnlocks,
+                        )
+                }
+            UsageHourTotals(coverage, apps, device)
         }
 
     private suspend fun insertWindow(
