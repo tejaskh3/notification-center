@@ -22,10 +22,70 @@ if ! grep -Eq "A: ${android_namespace}:allowBackup\(0x[[:xdigit:]]+\)=false$" <<
 fi
 
 resources=$("$aapt2" dump resources "$apk")
+
+verify_backup_rules() {
+    local resource_file=$1 root=$2 sections=$3 xml
+    xml=$("$aapt2" dump xmltree "$apk" --file "$resource_file")
+    awk -v root="$root" -v sections="$sections" '
+        function record_exclusion() {
+            if (exclusion && whole_domain && scope != "") excluded[scope, domain] = 1
+            exclusion = whole_domain = 0
+            domain = ""
+        }
+        $1 == "E:" {
+            record_exclusion()
+            if ($0 ~ /^E:/) {
+                actual_root = $2
+                scope = ($2 == "full-backup-content" ? $2 : "")
+            } else if ($2 == "cloud-backup" || $2 == "device-transfer") {
+                scope = $2
+            } else if ($2 == "exclude") {
+                exclusion = 1
+            } else if ($2 == "include") {
+                has_include = 1
+            }
+        }
+        $1 == "A:" && exclusion {
+            if ($2 ~ /^domain="/) {
+                domain = $2
+                sub(/^domain="/, "", domain)
+                sub(/"$/, "", domain)
+            }
+            if ($2 == "path=\".\"") whole_domain = 1
+        }
+        END {
+            record_exclusion()
+            if (actual_root != root || has_include) {
+                print "Expected " root " rules with exclusions only"
+                exit 1
+            }
+            section_count = split(sections, section_names, " ")
+            domain_count = split("root file database sharedpref external device_root device_file device_database device_sharedpref", domains, " ")
+            for (i = 1; i <= section_count; i++) {
+                for (j = 1; j <= domain_count; j++) {
+                    if (!excluded[section_names[i], domains[j]]) {
+                        print section_names[i] " must exclude the entire " domains[j] " domain"
+                        invalid = 1
+                    }
+                }
+            }
+            exit invalid
+        }
+    ' <<< "$xml" >&2
+}
+
 for backup_attribute in fullBackupContent dataExtractionRules; do
     case "$backup_attribute" in
-        fullBackupContent) expected_resource=legacy_backup_exclusions ;;
-        dataExtractionRules) expected_resource=backup_exclusions ;;
+        fullBackupContent)
+            expected_resource=legacy_backup_exclusions
+            root=full-backup-content
+            sections=full-backup-content
+            ;;
+        dataExtractionRules)
+            expected_resource=backup_exclusions
+            root=data-extraction-rules
+            sections="cloud-backup device-transfer"
+            ;;
     esac
     resource_id=$(awk -v name="xml/$expected_resource" '$1 == "resource" && $3 == name { print $2 }' <<< "$resources")
     if [[ -z "$resource_id" ]] ||
@@ -33,7 +93,21 @@ for backup_attribute in fullBackupContent dataExtractionRules; do
         echo "Release APK must link $backup_attribute to xml/$expected_resource" >&2
         exit 1
     fi
+    resource_file=$(awk -v name="xml/$expected_resource" '
+        $1 == "resource" { match_resource = ($3 == name) }
+        match_resource && $2 == "(file)" { print $3 }
+    ' <<< "$resources")
+    if [[ -z "$resource_file" ]]; then
+        echo "Release APK must package xml/$expected_resource" >&2
+        exit 1
+    fi
+    verify_backup_rules "$resource_file" "$root" "$sections"
 done
+
+"$(dirname "$aapt2")/zipalign" -c -P 16 4 "$apk" || {
+    echo "Release APK failed 16 KB ZIP alignment checks" >&2
+    exit 1
+}
 
 bytes=$(wc -c < "$apk")
 bytes=${bytes//[[:space:]]/}
@@ -42,4 +116,4 @@ if (( bytes >= 10000000 )); then
     exit 1
 fi
 
-echo "Release APK passed permission, backup manifest, and size checks ($bytes bytes)"
+echo "Release APK passed permission, backup rules, 16 KB ZIP alignment, and size checks ($bytes bytes)"
