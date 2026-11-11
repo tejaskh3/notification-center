@@ -117,6 +117,7 @@ internal fun AccessScreen(
                     style = MaterialTheme.typography.headlineLarge,
                 )
                 Text(stringResource(R.string.setup_intro), style = MaterialTheme.typography.bodyLarge)
+                LocalPrivacyDisclosure()
                 NotificationAccessCard(
                     notificationStatus,
                     notificationSettingsUnavailable,
