@@ -11,7 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DEFAULT_INBOX_RETENTION_DAYS
+import kotlinx.coroutines.launch
 
 internal class InboxRetention(
     context: Context,
@@ -40,7 +43,10 @@ internal class InboxRetention(
 internal fun InboxRetentionControls() {
     val app = LocalContext.current.applicationContext as DistractionManagerApplication
     val retention = app.inboxRetention
+    val generation = app.resetGeneration
+    val scope = rememberCoroutineScope()
     var days by remember(retention) { mutableIntStateOf(retention.days()) }
+    var saving by remember { mutableStateOf(false) }
     Column {
         Text(stringResource(R.string.inbox_retention_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.inbox_retention_explanation))
@@ -48,10 +54,17 @@ internal fun InboxRetentionControls() {
             RETENTION_OPTIONS.forEachIndexed { index, choice ->
                 SegmentedButton(
                     selected = choice == days,
+                    enabled = !saving,
                     onClick = {
-                        if (app.writesAllowed()) {
-                            retention.select(choice)
-                            days = choice
+                        if (!saving && choice != days) {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    if (app.selectInboxRetention(generation, choice)) days = choice
+                                } finally {
+                                    saving = false
+                                }
+                            }
                         }
                     },
                     shape = SegmentedButtonDefaults.itemShape(index, RETENTION_OPTIONS.size),
