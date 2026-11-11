@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.rules.AppRulesScreen
@@ -28,6 +30,7 @@ import com.distractionmanager.manager.setup.AccessStatusNotificationListener
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.setup.notificationAccessStatus
 import com.distractionmanager.manager.storage.InboxStore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
@@ -37,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
     private var resumeRevision by mutableIntStateOf(0)
+    private var usageRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
     private var usageGranted by mutableStateOf(false)
     private var manualSelected by mutableStateOf(false)
@@ -106,6 +110,15 @@ class MainActivity : ComponentActivity() {
         refreshNotificationGrant()
         usageGranted = hasUsageAccess()
         resumeRevision++
+        lifecycleScope.launch {
+            try {
+                managerApplication.usageCollector.refresh()
+            } catch (_: SQLiteException) {
+                // Usage is optional. A failed refresh must not prevent opening the inbox.
+            } finally {
+                usageRevision++
+            }
+        }
     }
 
     private fun refreshNotificationGrant() {

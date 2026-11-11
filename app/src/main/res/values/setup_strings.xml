@@ -14,7 +14,7 @@
     <string name="setup_notification_recovery">Check that Distraction Manager access is on in Android settings. Android continues delivering notifications normally.</string>
     <string name="setup_notification_settings_unavailable">Android could not open notification access settings on this device.</string>
     <string name="setup_usage_title">Usage access</string>
-    <string name="setup_usage_disclosure">Optional. Android can share which apps you use and for how long. This access is for on-device Insights. Usage history is not collected in this build.</string>
+    <string name="setup_usage_disclosure">Optional. Android can share which apps you use and for how long. Distraction Manager uses recent Android activity to build local usage totals for Insights.</string>
     <string name="setup_usage_open_settings">Open usage access</string>
     <string name="setup_usage_manage">Manage usage access</string>
     <string name="setup_usage_off">Optional · access off</string>
