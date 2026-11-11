@@ -2,12 +2,50 @@ package com.distractionmanager.manager.capture
 
 import android.app.Notification
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.BadParcelableException
 import android.os.Bundle
+import android.os.Process
+import android.provider.Telephony
+import android.service.notification.StatusBarNotification
 import com.distractionmanager.domain.capture.NotificationSafetyInput
 import com.distractionmanager.domain.capture.SafetyEvidence
 import com.distractionmanager.domain.capture.SourceSafetyContext
 import com.distractionmanager.domain.capture.classifyVerificationText
+
+/**
+ * Assesses current-profile alerts using the system's default SMS app. If the SMS role cannot
+ * be resolved on a telephony-capable device, unreadable content stays visible.
+ */
+internal fun readCurrentProfileSafetyEvidence(
+    context: Context,
+    postedAlert: StatusBarNotification,
+    sourceContext: SourceSafetyContext = SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL,
+): NotificationSafetyInput {
+    if (postedAlert.user != Process.myUserHandle()) {
+        return NotificationSafetyInput(
+            SourceSafetyContext.POSSIBLE_SAFETY_ALERT,
+            SafetyEvidence.INCONCLUSIVE,
+            emptyList(),
+            isGroupSummary = false,
+        )
+    }
+
+    val smsPackage =
+        try {
+            Telephony.Sms.getDefaultSmsPackage(context)
+        } catch (_: SecurityException) {
+            null
+        }
+    val smsRoleUnavailable = smsPackage == null && context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    val effectiveContext =
+        if (postedAlert.packageName == smsPackage || smsRoleUnavailable) {
+            SourceSafetyContext.POSSIBLE_SAFETY_ALERT
+        } else {
+            sourceContext
+        }
+    return readAndroidSafetyEvidence(context, postedAlert.notification, effectiveContext)
+}
 
 /**
  * Reads the whole Android alert without logging, storing, or dereferencing message content URIs.

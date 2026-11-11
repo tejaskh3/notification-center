@@ -35,7 +35,8 @@ Work down the first unblocked item. When an item needs a device, a product decis
 | Done | M1 whole-notification JVM policy | Eight tests cover protected evidence anywhere in the alert, group summaries, and unreadable content from credible sensitive sources. |
 | Done | M1 Android evidence adapter and synthetic fixtures | Instrumented checks cover structured metadata, redacted SMS fixtures, older protected messages, malformed payloads, and group summaries. |
 | Done | M1 initial verification text evidence | Match explicit English verification labels near a standalone numeric code. Missing or unrecognized text remains inconclusive. |
-| Ready | M1 verified source classification | Resolve the SMS role and credible source/channel cues, then test against sanitized source fixtures. The adapter still receives source credibility from its caller. |
+| Done | M1 Android default SMS role evidence | Resolve the current profile’s default SMS app with a scoped Android query and keep unreadable content visible. |
+| Ready | M1 other verified source/channel evidence | Add credible source or channel cues for bank, ride and other sensitive alerts from sanitized fixtures. Keep production capture disabled. |
 | Ready | M1 dismissal evidence and calendar contracts | Specify ambiguous listener attribution, slot alias conflicts, and schedule revisions across rollback. Separate implementation decisions from proposed user-facing behavior. |
 | Ready after adapter contract | M2 setup and local inbox foundation | Build grant/recovery UX, Room storage and manual browsing with synthetic fixtures. Connect production removal only after M0 and M1 capture gates. |
 | Queued | M3–M7 feature and release slices | Follow the dependency graph and acceptance checks below. |
