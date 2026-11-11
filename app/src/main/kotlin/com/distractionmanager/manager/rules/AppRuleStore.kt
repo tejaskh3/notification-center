@@ -1,8 +1,11 @@
 package com.distractionmanager.manager.rules
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 
@@ -40,18 +43,16 @@ internal class AppRuleStore(
         if (!current.alwaysAllow) save(source, current.copy(alwaysAllow = true))
     }
 
-    fun addCommerceTransaction(
+    suspend fun addCommerceTransaction(
         source: AppSource,
         text: String,
-    ): Boolean {
-        val phrase = normalizeCommerceTransactionPhrase(text) ?: return false
-        val current = get(source)
-        if (!current.commerceEnabled) return false
-        if (phrase !in current.commerceTransactions) {
-            save(source, current.copy(commerceTransactions = current.commerceTransactions + phrase))
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val phrase = normalizeCommerceTransactionPhrase(text) ?: return@withContext false
+            val current = get(source)
+            if (!current.commerceEnabled) return@withContext false
+            editRule(source, current.copy(commerceTransactions = current.commerceTransactions + phrase)).commit()
         }
-        return true
-    }
 
     fun configuredSources(): Set<AppSource> =
         preferences.all.keys.mapNotNullTo(mutableSetOf()) { key ->
@@ -63,7 +64,12 @@ internal class AppRuleStore(
     fun save(
         source: AppSource,
         settings: AppRuleSettings,
-    ) {
+    ) = editRule(source, settings).apply()
+
+    private fun editRule(
+        source: AppSource,
+        settings: AppRuleSettings,
+    ): SharedPreferences.Editor {
         val phrases = settings.commerceTransactions.mapNotNull(::normalizeCommerceTransactionPhrase).toSet()
         val editor = preferences.edit()
         if (settings.copy(commerceTransactions = phrases) == AppRuleSettings()) {
@@ -79,7 +85,7 @@ internal class AppRuleStore(
                 }
             editor.putString(source.key(), "${settings.mode.name}:$allow$suffix")
         }
-        editor.apply()
+        return editor
     }
 
     /** Call on an I/O dispatcher during reset. */

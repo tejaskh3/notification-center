@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.capture
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -114,6 +116,8 @@ class SyntheticInboxCaptureTest {
         val store = InboxStore(database.inboxDao())
         val source = AppSource("com.distractionmanager.spikesource", 0)
         val saved = mutableListOf<Pair<AppSource, String>>()
+        val firstWrite = CompletableDeferred<Boolean>()
+        var attempts = 0
         compose.setContent {
             ManagerTheme {
                 InboxRoute(
@@ -124,7 +128,9 @@ class SyntheticInboxCaptureTest {
                     openSource = { SourceHandoffResult.UNAVAILABLE },
                     openInsights = {},
                     commerceEnabled = { it == source },
-                    saveCommerceTransaction = { app, text -> saved.add(app to text) },
+                    saveCommerceTransaction = { app, text ->
+                        if (++attempts == 1) firstWrite.await() else saved.add(app to text)
+                    },
                 )
             }
         }
@@ -136,6 +142,11 @@ class SyntheticInboxCaptureTest {
         compose.runOnIdle { assertTrue(saved.isEmpty()) }
         compose.onNodeWithText("This was important").performClick()
         compose.onNodeWithText("Full notification text").performTextReplacement("Order delivered. Coupon saved.")
+        compose.onNodeWithText("Save exact text").performClick()
+        compose.onNodeWithText("Saving…").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").assertIsNotEnabled()
+        compose.runOnIdle { firstWrite.complete(false) }
+        compose.onNodeWithText("Couldn’t save this text.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Save exact text").performClick()
         compose.runOnIdle { assertEquals(listOf(source to "Order delivered. Coupon saved."), saved) }
     }

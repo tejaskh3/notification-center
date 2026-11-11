@@ -13,25 +13,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.rules.AppSource
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ImportantTransactionDialog(
     source: AppSource,
     preview: String,
     dismiss: () -> Unit,
-    save: (String) -> Boolean,
+    save: suspend (String) -> Boolean,
 ) {
     var text by remember(source, preview) { mutableStateOf(preview) }
     var saveFailed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = dismiss,
+        onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(R.string.inbox_mark_important)) },
         text = {
             Column(
@@ -47,24 +54,38 @@ internal fun ImportantTransactionDialog(
                         saveFailed = false
                     },
                     label = { Text(stringResource(R.string.inbox_important_text)) },
+                    enabled = !saving,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (saveFailed) Text(stringResource(R.string.inbox_important_failed))
+                if (saveFailed) {
+                    Text(
+                        stringResource(R.string.inbox_important_failed),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = normalizeCommerceTransactionPhrase(text) != null,
+                enabled = !saving && normalizeCommerceTransactionPhrase(text) != null,
                 onClick = {
-                    if (save(text)) dismiss() else saveFailed = true
+                    saving = true
+                    saveFailed = false
+                    scope.launch {
+                        try {
+                            if (save(text)) dismiss() else saveFailed = true
+                        } finally {
+                            saving = false
+                        }
+                    }
                 },
             ) {
-                Text(stringResource(R.string.inbox_important_save))
+                Text(stringResource(if (saving) R.string.inbox_important_saving else R.string.inbox_important_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = dismiss) { Text(stringResource(R.string.inbox_cancel)) }
+            TextButton(onClick = dismiss, enabled = !saving) { Text(stringResource(R.string.inbox_cancel)) }
         },
     )
 }

@@ -92,7 +92,7 @@ internal fun InboxRoute(
     notificationCoverageInterrupted: Boolean = false,
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
-    saveCommerceTransaction: (AppSource, String) -> Boolean = { _, _ -> false },
+    saveCommerceTransaction: suspend (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
