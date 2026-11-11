@@ -1,5 +1,7 @@
 package com.distractionmanager.manager.privacy
 
+import com.distractionmanager.manager.storage.DailyNotificationCountRecord
+import com.distractionmanager.manager.storage.UsageHourTotals
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -83,6 +85,30 @@ class AggregateExportTest {
         assertTrue(unavailable.has("unlockProxyCount") && unavailable.isNull("unlockProxyCount"))
         assertTrue(unavailable.has("notifications") && unavailable.isNull("notifications"))
         assertEquals(0, unavailable.getJSONArray("apps").length())
+    }
+
+    @Test
+    fun observationOnlyRowsExportNullOutcomesWithoutProfileIdentifiers() {
+        val days =
+            projectAggregateExportDays(
+                UsageHourTotals(emptyMap(), emptyList()),
+                listOf(
+                    DailyNotificationCountRecord("com.example.app", 0, start.toEpochDay(), 2, 0, 0),
+                    DailyNotificationCountRecord("com.example.app", 10, start.toEpochDay(), 3, 0, 0),
+                ),
+            )
+        val day = JSONObject(serializeAggregateExport(start, end, days)).getJSONArray("days").getJSONObject(0)
+        assertEquals("partial", day.getJSONObject("coverage").getString("notifications"))
+        assertEquals("unavailable", day.getJSONObject("coverage").getString("usage"))
+        val app = day.getJSONArray("apps").getJSONObject(0)
+        assertKeys(app, "packageName", "foregroundMillis", "notifications")
+
+        for (totals in listOf(day.getJSONObject("notifications"), app.getJSONObject("notifications"))) {
+            assertKeys(totals, "observed", "confirmedHeld", "leftToAndroid")
+            assertEquals(5L, totals.getLong("observed"))
+            assertTrue(totals.isNull("confirmedHeld"))
+            assertTrue(totals.isNull("leftToAndroid"))
+        }
     }
 
     @Test

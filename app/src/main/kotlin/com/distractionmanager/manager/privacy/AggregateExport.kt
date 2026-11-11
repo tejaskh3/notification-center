@@ -17,11 +17,13 @@ enum class AggregateCoverage(
 
 data class NotificationTotals(
     val observed: Long,
-    val confirmedHeld: Long,
-    val leftToAndroid: Long,
+    val confirmedHeld: Long?,
+    val leftToAndroid: Long?,
 ) {
     init {
-        require(observed >= 0 && confirmedHeld in 0..observed && leftToAndroid in 0..(observed - confirmedHeld)) {
+        val held = confirmedHeld ?: 0L
+        val left = leftToAndroid ?: 0L
+        require(observed >= 0 && held in 0..observed && left in 0..(observed - held)) {
             "Notification outcomes must fit within observed notifications"
         }
     }
@@ -109,5 +111,5 @@ private fun DailyAggregate.toJson(date: LocalDate): JSONObject {
 private fun NotificationTotals.toJson(): JSONObject =
     JSONObject()
         .put("observed", observed)
-        .put("confirmedHeld", confirmedHeld)
-        .put("leftToAndroid", leftToAndroid)
+        .put("confirmedHeld", confirmedHeld ?: JSONObject.NULL)
+        .put("leftToAndroid", leftToAndroid ?: JSONObject.NULL)
