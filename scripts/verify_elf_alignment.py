@@ -1,4 +1,4 @@
-"""Verify 16 KiB load segment alignment for native libraries packaged in an APK."""
+"""Verify 16 KiB ELF LOAD alignment and 64-bit RELRO layout in an APK."""
 
 import argparse
 import struct
@@ -7,6 +7,8 @@ import zipfile
 
 PAGE_SIZE = 16 * 1024
 PT_LOAD = 1
+PT_GNU_RELRO = 0x6474E552
+PF_WRITE = 2
 
 
 def check_library(data):
@@ -29,9 +31,19 @@ def check_library(data):
         raise ValueError("invalid program header table")
 
     has_load_segment = False
+    writable_ranges = []
+    relro_ends = []
     for index in range(entry_count):
         fields = segment.unpack_from(data, table_offset + index * entry_size)
-        if fields[0] != PT_LOAD:
+        segment_type = fields[0]
+        if elf_class == 2:
+            flags, _, address, _, _, memory_size, _ = fields[1:]
+            if segment_type == PT_GNU_RELRO and memory_size:
+                relro_ends.append(address + memory_size)
+            if segment_type == PT_LOAD and flags & PF_WRITE and memory_size:
+                writable_ranges.append((address, address + memory_size))
+
+        if segment_type != PT_LOAD:
             continue
         has_load_segment = True
         offset, address = fields[1:3] if elf_class == 1 else fields[2:4]
@@ -43,6 +55,11 @@ def check_library(data):
 
     if not has_load_segment:
         raise ValueError("no LOAD segments")
+
+    for end in relro_ends:
+        page_end = ((end + PAGE_SIZE - 1) // PAGE_SIZE) * PAGE_SIZE
+        if any(max(start, end) < min(stop, page_end) for start, stop in writable_ranges):
+            raise ValueError(f"writable LOAD data follows GNU_RELRO end {end:#x} on the same 16 KB page")
 
 
 def main():
@@ -61,7 +78,7 @@ def main():
             except (ValueError, struct.error) as error:
                 print(f"{entry.filename}: {error}", file=sys.stderr)
                 return 1
-        print(f"Verified 16 KB ELF LOAD alignment in {len(libraries)} native libraries")
+        print(f"Verified 16 KB ELF LOAD alignment in {len(libraries)} native libraries and RELRO layout for 64-bit libraries")
         return 0
 
 
