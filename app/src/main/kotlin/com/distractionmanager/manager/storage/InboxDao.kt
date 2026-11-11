@@ -134,6 +134,9 @@ internal interface InboxDao {
     @Query("DELETE FROM inbox_entry WHERE id = :id")
     suspend fun clear(id: Long)
 
+    @Query("DELETE FROM inbox_entry")
+    suspend fun clearAll()
+
     @Query("DELETE FROM inbox_entry WHERE savedAtMillis <= :cutoff")
     suspend fun prune(cutoff: Long): Int
 }
