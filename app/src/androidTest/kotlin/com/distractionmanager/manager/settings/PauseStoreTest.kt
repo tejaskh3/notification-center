@@ -3,6 +3,7 @@ package com.distractionmanager.manager.settings
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,25 @@ class PauseStoreTest {
             assertTrue(reopened.resume(earlyEnd))
             assertNull(initialStore.activeUntil(earlyEnd))
             assertEquals(earlyEnd, initialStore.lastDeadline())
+        } finally {
+            context.deleteSharedPreferences(fileName)
+        }
+    }
+
+    @Test
+    fun clearRejectsDelayedCommandsFromAnOlderSetup() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fileName = "pause-test-${UUID.randomUUID()}"
+        val now = Instant.parse("2026-11-11T09:00:00Z")
+        try {
+            val store = PauseStore(context.getSharedPreferences(fileName, Context.MODE_PRIVATE))
+            val oldGeneration = store.generation
+            assertTrue(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), oldGeneration))
+            assertTrue(store.clear())
+            assertFalse(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), oldGeneration))
+            assertFalse(store.resume(now, oldGeneration))
+            assertNull(store.lastDeadline())
+            assertTrue(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), store.generation))
         } finally {
             context.deleteSharedPreferences(fileName)
         }

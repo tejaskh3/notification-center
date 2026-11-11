@@ -7,6 +7,8 @@ internal class SavedDataStore(
 ) {
     suspend fun delete() {
         database.withTransaction {
+            database.digestClockDao().clearRevisions()
+            database.digestClockDao().clearCheckpoint()
             database.digestClaimDao().clearAttempts()
             database.inboxDao().clearAll()
             val usage = database.usageDao()

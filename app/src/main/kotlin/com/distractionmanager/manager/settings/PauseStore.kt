@@ -31,8 +31,14 @@ internal fun pauseDeadline(
 
 internal class PauseStore(
     private val preferences: SharedPreferences,
+    private val writesAllowed: () -> Boolean = { true },
 ) {
-    constructor(context: Context) : this(context.getSharedPreferences("pause", Context.MODE_PRIVATE))
+    constructor(context: Context, writesAllowed: () -> Boolean = { true }) :
+        this(context.getSharedPreferences("pause", Context.MODE_PRIVATE), writesAllowed)
+
+    @Volatile
+    var generation = 0L
+        private set
 
     /** Keep the last deadline available to resume planning after an automatic expiry. */
     fun lastDeadline(): Instant? =
@@ -45,16 +51,29 @@ internal class PauseStore(
         period: PausePeriod,
         now: Instant,
         zone: ZoneId,
+        expectedGeneration: Long = generation,
     ): Boolean =
         synchronized(preferences) {
+            if (generation != expectedGeneration || !writesAllowed()) return@synchronized false
             preferences.edit().putLong(PAUSE_UNTIL, pauseDeadline(period, now, zone).toEpochMilli()).commit()
         }
 
     /** Record the actual end of an active pause so past digest slots remain suppressed. */
-    fun resume(now: Instant): Boolean =
+    fun resume(
+        now: Instant,
+        expectedGeneration: Long = generation,
+    ): Boolean =
         synchronized(preferences) {
+            if (generation != expectedGeneration || !writesAllowed()) return@synchronized false
             if (activeUntil(now) == null) return@synchronized true
             preferences.edit().putLong(PAUSE_UNTIL, now.toEpochMilli()).commit()
+        }
+
+    /** Clear the deadline and reject pending commands from the previous setup. */
+    fun clear(): Boolean =
+        synchronized(preferences) {
+            generation++
+            preferences.edit().clear().commit()
         }
 }
 

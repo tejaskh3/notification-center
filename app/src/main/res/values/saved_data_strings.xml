@@ -1,11 +1,10 @@
 <resources>
-    <string name="delete_saved_data">Delete saved data</string>
-    <string name="delete_saved_data_title">Delete saved data?</string>
-    <string name="delete_saved_data_scope">This removes saved notifications and history, digest records, local usage data, and cached weekly share images from this device. Manage shared or exported copies at their destinations.</string>
-    <string name="delete_saved_data_confirm">Delete</string>
-    <string name="delete_saved_data_cancel">Cancel</string>
-    <string name="deleting_saved_data">Deleting saved data…</string>
-    <string name="saved_data_deleted">Saved data deleted.</string>
-    <string name="saved_data_delete_failed">Could not delete saved data. Try again.</string>
-    <string name="saved_data_cache_failed">Saved records deleted. Could not remove some cached share files. Try again.</string>
+    <string name="delete_all_data">Delete all data</string>
+    <string name="delete_all_data_title">Delete all data?</string>
+    <string name="delete_all_data_scope">This removes saved notifications and history, digest records, usage data, and cached weekly share images from this device. It also resets app rules, Focus schedules, pause, and setup. Manage Android access in system settings and shared or exported copies at their destinations.</string>
+    <string name="delete_all_data_confirm">Delete</string>
+    <string name="delete_all_data_cancel">Cancel</string>
+    <string name="deleting_all_data">Deleting app data…</string>
+    <string name="delete_all_data_failed">Could not finish deleting app data.</string>
+    <string name="delete_all_data_retry">Try again</string>
 </resources>

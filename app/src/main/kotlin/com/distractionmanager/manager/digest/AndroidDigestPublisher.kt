@@ -17,6 +17,7 @@ import com.distractionmanager.manager.storage.DigestClaimResult
 internal const val ACTION_OPEN_DIGEST_INBOX = "com.distractionmanager.manager.action.OPEN_DIGEST_INBOX"
 internal const val DIGEST_CHANNEL_ID = "scheduled_digests"
 private const val DIGEST_NOTIFICATION_ID = 1
+private const val DIGEST_TAG_PREFIX = "digest:"
 
 internal enum class DigestPostingGate {
     ALLOWED,
@@ -78,6 +79,18 @@ internal class AndroidDigestPublisher(
         }
     }
 
+    fun cancelSummaries() {
+        val notificationManager = manager ?: return
+        for (active in notificationManager.activeNotifications) {
+            if (active.id == DIGEST_NOTIFICATION_ID &&
+                active.notification.channelId == DIGEST_CHANNEL_ID &&
+                active.tag?.startsWith(DIGEST_TAG_PREFIX) == true
+            ) {
+                notificationManager.cancel(active.tag, active.id)
+            }
+        }
+    }
+
     private fun postingGate(manager: NotificationManager?): DigestPostingGate {
         if (manager == null) return DigestPostingGate.SERVICE_UNAVAILABLE
         val hasPermission =
@@ -105,7 +118,7 @@ internal fun digestPostingGate(
         else -> DigestPostingGate.ALLOWED
     }
 
-internal fun digestNotificationTag(attemptId: Long): String = "digest:$attemptId"
+internal fun digestNotificationTag(attemptId: Long): String = "$DIGEST_TAG_PREFIX$attemptId"
 
 internal fun digestInboxIntent(context: Context): Intent =
     Intent(context, MainActivity::class.java)

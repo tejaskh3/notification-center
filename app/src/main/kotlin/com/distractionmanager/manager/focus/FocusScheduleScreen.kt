@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.focus.FocusGate
 import com.distractionmanager.domain.focus.evaluateFocusGate
 import com.distractionmanager.domain.focus.nextFocusOpening
@@ -61,6 +62,7 @@ internal fun FocusScheduleScreen(
     appRules: AppRuleStore,
     resumeRevision: Int,
     back: () -> Unit,
+    saveSchedules: suspend (DigestClockReading, List<ScheduledFocusWindow>) -> Boolean,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -89,9 +91,12 @@ internal fun FocusScheduleScreen(
         scope.launch {
             try {
                 val clock = withContext(Dispatchers.IO) { readAndroidClock(context) }
-                store.save(clock, changed)
-                schedules = changed
-                draft = null
+                if (saveSchedules(clock, changed)) {
+                    schedules = changed
+                    draft = null
+                } else {
+                    error = true
+                }
             } catch (_: SQLiteException) {
                 error = true
             } finally {

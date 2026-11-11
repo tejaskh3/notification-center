@@ -32,6 +32,10 @@ internal fun AggregateExportControls() {
     val app = context.applicationContext as DistractionManagerApplication
     val writer = remember(app) { AggregateExportWriter(app.contentResolver) }
     val scope = rememberCoroutineScope()
+    val generation = app.resetGeneration
+
+    fun canExport(): Boolean = generation == app.resetGeneration && app.writesAllowed()
+
     var preview by remember { mutableStateOf<AggregatePreview?>(null) }
     var pending by remember { mutableStateOf<AggregatePreview?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -41,7 +45,7 @@ internal fun AggregateExportControls() {
         rememberLauncherForActivityResult(AggregateExportDocument.Picker()) { destination ->
             val reviewed = pending
             pending = null
-            if (destination == null) {
+            if (destination == null || !canExport()) {
                 busy = false
             } else if (reviewed == null) {
                 status = R.string.aggregate_export_review_again
@@ -49,6 +53,7 @@ internal fun AggregateExportControls() {
             } else {
                 scope.launch {
                     try {
+                        if (!canExport()) return@launch
                         status =
                             writer
                                 .write(destination, reviewed.startInclusive, reviewed.endExclusive, reviewed.days)
@@ -93,6 +98,7 @@ internal fun AggregateExportControls() {
             confirmButton = {
                 TextButton(onClick = {
                     preview = null
+                    if (!canExport()) return@TextButton
                     pending = reviewed
                     busy = true
                     try {
