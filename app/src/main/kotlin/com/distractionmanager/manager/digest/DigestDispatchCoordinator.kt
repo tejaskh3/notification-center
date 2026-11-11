@@ -95,7 +95,7 @@ internal class DigestDispatchCoordinator(
     ): DigestDispatchResult =
         mutationMutex.withLock {
             val state = readState() ?: return@withLock DigestDispatchResult(DigestDispatchOutcome.Inactive, null)
-            if (!state.schedule.enabled || (state.schedule.weekdayMinutes.isEmpty() && state.schedule.weekendMinutes.isEmpty())) {
+            if (!state.schedule.hasSlots) {
                 return@withLock DigestDispatchResult(DigestDispatchOutcome.Inactive, null)
             }
             val plan =

@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.digest
 
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.settings.DigestScheduleStore
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.storage.DigestClockStore
@@ -18,9 +19,7 @@ internal class DigestDispatchStateReader(
         retentionDays: Int,
     ): DigestDispatchState? {
         val saved = schedules.read()
-        if (!saved.schedule.enabled || (saved.schedule.weekdayMinutes.isEmpty() && saved.schedule.weekendMinutes.isEmpty())) {
-            return null
-        }
+        if (!saved.schedule.hasSlots) return null
 
         val pauseDeadline = pause.lastDeadline()
         if (pauseDeadline != null && pauseDeadline > reading.wallTime) return null
@@ -32,3 +31,6 @@ internal class DigestDispatchStateReader(
         return DigestDispatchState(saved.schedule, dates, zone, reading, clock.checkpoint(reading).epoch, resumeAfter, retentionDays)
     }
 }
+
+internal val DigestSlotSchedule.hasSlots: Boolean
+    get() = enabled && (weekdayMinutes.isNotEmpty() || weekendMinutes.isNotEmpty())

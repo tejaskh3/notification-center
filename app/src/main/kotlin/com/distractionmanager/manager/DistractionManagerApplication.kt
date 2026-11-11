@@ -7,10 +7,14 @@ import androidx.work.await
 import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
+import com.distractionmanager.manager.digest.DigestDispatchCoordinator
+import com.distractionmanager.manager.digest.DigestDispatchStateReader
+import com.distractionmanager.manager.digest.hasSlots
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.insights.InsightsDisplayStore
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.platform.configuredHttpsUrl
+import com.distractionmanager.manager.platform.readAndroidClock
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.settings.DigestScheduleStore
 import com.distractionmanager.manager.settings.InboxRetention
@@ -22,6 +26,7 @@ import com.distractionmanager.manager.share.clearWeeklyShareCache
 import com.distractionmanager.manager.share.loadWeeklySummary
 import com.distractionmanager.manager.share.prepareWeeklyShare
 import com.distractionmanager.manager.share.renderWeeklyShareCardBitmap
+import com.distractionmanager.manager.storage.DigestClaimStore
 import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
 import com.distractionmanager.manager.storage.InboxStore
@@ -56,7 +61,14 @@ class DistractionManagerApplication : Application() {
     internal val appRules by lazy { AppRuleStore(this) }
     internal val pauseStore by lazy { PauseStore(this) { writesAllowed() } }
     internal val setupStore by lazy { SetupStore(this) }
-    internal val focusSchedules by lazy { FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(2))) }
+    private val digestClock by lazy { DigestClockStore(database, Duration.ofSeconds(2)) }
+    internal val focusSchedules by lazy { FocusScheduleStore(database, digestClock) }
+
+    private val digestLedger by lazy { DigestClaimStore(database) }
+    private val digestStateReader by lazy { DigestDispatchStateReader(digestScheduleStore, pauseStore, digestClock) }
+    private val digestCoordinator by lazy {
+        DigestDispatchCoordinator(dataWriteMutex, digestLedger, AndroidDigestPublisher(this), focusSchedules)
+    }
 
     private val dataWriteMutex = Mutex()
 
@@ -109,6 +121,29 @@ class DistractionManagerApplication : Application() {
                 val now = Instant.now()
                 if (period == null) pauseStore.resume(now) else pauseStore.activate(period, now, ZoneId.systemDefault())
             } == true
+        }
+
+    /** Return the next wakeup only for work belonging to the current persisted schedule. */
+    internal suspend fun reconcileDigest(expectedRevision: Long): Instant? =
+        withContext(Dispatchers.IO) {
+            var fallbackWakeup: Instant? = null
+            val result =
+                digestCoordinator.reconcile(
+                    readState = {
+                        val saved = digestScheduleStore.read()
+                        if (!writesAllowed() || saved.revision != expectedRevision || !saved.schedule.hasSlots) {
+                            null
+                        } else {
+                            val reading = readAndroidClock(this@DistractionManagerApplication)
+                            val pauseDeadline = pauseStore.activeUntil(reading.wallTime)
+                            // Rollback can put the trusted cutoff beyond the planner's date horizon.
+                            fallbackWakeup = pauseDeadline ?: reading.wallTime.plus(Duration.ofDays(1))
+                            digestStateReader.read(reading, ZoneId.systemDefault(), inboxRetention.days())
+                        }
+                    },
+                    readCandidates = digestLedger::candidates,
+                )
+            result.nextFuture?.nominalAt ?: fallbackWakeup
         }
 
     internal suspend fun maintainLocalData(
