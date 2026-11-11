@@ -19,4 +19,12 @@
         <item quantity="one">%1$s more tied app</item>
         <item quantity="other">%1$s more tied apps</item>
     </plurals>
+    <string name="weekly_preview_title">Weekly summary</string>
+    <string name="weekly_preview_loading">Loading weekly summary…</string>
+    <string name="weekly_preview_load_failed">Couldn’t load the weekly summary.</string>
+    <string name="weekly_preview_share">Share image</string>
+    <string name="weekly_preview_preparing">Preparing image…</string>
+    <string name="weekly_preview_share_failed">Couldn’t share the weekly image. Try again.</string>
+    <string name="weekly_preview_changed">Saved data changed. Review the updated summary before sharing.</string>
+    <string name="weekly_preview_download_unset">Sharing is unavailable until this build has an official download link.</string>
 </resources>

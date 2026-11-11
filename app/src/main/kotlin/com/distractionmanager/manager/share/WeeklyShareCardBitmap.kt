@@ -40,6 +40,7 @@ internal fun renderWeeklyShareCardBitmap(
                 gap: Int = 10,
                 color: Int = INK,
                 bold: Boolean = false,
+                maxLines: Int = 2,
             ) {
                 val paint =
                     TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -52,7 +53,7 @@ internal fun renderWeeklyShareCardBitmap(
                     StaticLayout.Builder
                         .obtain(text, 0, text.length, paint, WIDTH - PADDING * 2)
                         .setTextDirection(direction)
-                        .setMaxLines(2)
+                        .setMaxLines(maxLines)
                         .setEllipsize(TextUtils.TruncateAt.END)
                         .build()
                 top += gap
@@ -75,7 +76,7 @@ internal fun renderWeeklyShareCardBitmap(
             addText(context.getString(R.string.weekly_card_screen_time_label), size = 34f, gap = 36, color = MUTED)
             addText(content.screenTime, size = 50f, bold = true)
             content.screenTimeDetail?.let { addText(it, size = 30f, color = MUTED) }
-            addText(downloadLink, size = 30f, gap = 48, color = ACCENT)
+            addText(downloadLink, size = 30f, gap = 48, color = ACCENT, maxLines = Int.MAX_VALUE)
         }
 
     val last = rows.last()

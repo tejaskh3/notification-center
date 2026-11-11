@@ -159,18 +159,25 @@ internal class UsageStore(
                         it.launches,
                     )
                 }
-            val device =
-                dao.deviceDayTotals(firstDay, lastDay).associate {
-                    LocalDate.ofEpochDay(it.epochDay) to
-                        DeviceDailyUsage(
-                            Duration.ofMillis(it.eventCoverageMillis),
-                            Duration.ofMillis(it.screenStateCoverageMillis),
-                            Duration.ofMillis(it.interactiveMillis),
-                            it.observedUnlocks,
-                        )
-                }
-            UsageHourTotals(coverage, apps, device)
+            UsageHourTotals(coverage, apps, deviceTotals(firstDate, lastDateInclusive))
         }
+
+    suspend fun deviceTotals(
+        firstDate: LocalDate,
+        lastDateInclusive: LocalDate,
+        zone: ZoneId? = null,
+    ): Map<LocalDate, DeviceDailyUsage> {
+        require(firstDate <= lastDateInclusive)
+        return dao.deviceDayTotals(firstDate.toEpochDay(), lastDateInclusive.toEpochDay(), zone?.id).associate {
+            LocalDate.ofEpochDay(it.epochDay) to
+                DeviceDailyUsage(
+                    Duration.ofMillis(it.eventCoverageMillis),
+                    Duration.ofMillis(it.screenStateCoverageMillis),
+                    Duration.ofMillis(it.interactiveMillis),
+                    it.observedUnlocks,
+                )
+        }
+    }
 
     private suspend fun insertWindow(
         window: UsageInterval,

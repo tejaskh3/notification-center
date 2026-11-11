@@ -1,9 +1,11 @@
 package com.distractionmanager.manager
 
 import android.app.Application
+import android.content.Intent
 import android.database.sqlite.SQLiteException
 import androidx.work.await
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.digest.AndroidDigestPublisher
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
@@ -13,6 +15,10 @@ import com.distractionmanager.manager.settings.LocalResetStatus
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.setup.SetupStore
 import com.distractionmanager.manager.share.clearWeeklyShareCache
+import com.distractionmanager.manager.share.loadWeeklySummary
+import com.distractionmanager.manager.share.officialWeeklyDownloadUrl
+import com.distractionmanager.manager.share.prepareWeeklyShare
+import com.distractionmanager.manager.share.renderWeeklyShareCardBitmap
 import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
 import com.distractionmanager.manager.storage.InboxStore
@@ -99,6 +105,32 @@ class DistractionManagerApplication : Application() {
             if (resetGeneration != expectedGeneration || !writesAllowed()) return@withLock null
             write()
         }
+
+    /** Call from the visible weekly preview on main. */
+    internal suspend fun prepareWeeklyPreviewShare(expected: WeeklyShareCard): Intent? {
+        val generation = resetGeneration
+        val chooser =
+            withContext(Dispatchers.IO) {
+                val url = officialWeeklyDownloadUrl(getString(R.string.weekly_share_download_url)) ?: return@withContext null
+                withLocalDataWrite(generation) {
+                    if (loadWeeklySummary(usageStore) != expected) return@withLocalDataWrite null
+                    val bitmap =
+                        renderWeeklyShareCardBitmap(
+                            this@DistractionManagerApplication,
+                            expected,
+                            getString(R.string.app_name),
+                            url,
+                        ) { null }
+                    try {
+                        if (generation != resetGeneration || !writesAllowed()) return@withLocalDataWrite null
+                        prepareWeeklyShare(this@DistractionManagerApplication, bitmap)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            }
+        return chooser?.takeIf { generation == resetGeneration && writesAllowed() }
+    }
 
     internal fun writesAllowed(): Boolean = resetStatus.value == LocalResetStatus.IDLE && setupStore.isConfigured
 

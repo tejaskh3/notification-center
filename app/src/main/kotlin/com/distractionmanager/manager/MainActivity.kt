@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler { showingInsights = false }
                     InsightsRoute(
                         store = managerApplication.usageStore,
+                        prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
                         refreshRevision = usageRevision,
                         usageGranted = usageGranted,
                         usageSettingsUnavailable = usageSettingsUnavailable,
