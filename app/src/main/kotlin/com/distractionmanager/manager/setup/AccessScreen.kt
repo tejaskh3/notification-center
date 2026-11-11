@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.setup
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +84,7 @@ internal fun AccessScreen(
     usageSettingsUnavailable: Boolean,
     openNotificationSettings: () -> Unit,
     reconnectNotificationListener: () -> Boolean,
+    openAppInfo: () -> Boolean,
     openUsageSettings: () -> Unit,
     selectManual: () -> Unit,
     backToInbox: () -> Unit,
@@ -123,6 +125,7 @@ internal fun AccessScreen(
                 )
                 UsageAccessCard(usageGranted, usageSettingsUnavailable, openUsageSettings)
                 SafetyCoverageCard(openAppRules.takeIf { manualSelected })
+                BatteryRecoveryGuide(Build.MANUFACTURER, openAppInfo)
 
                 if (manualSelected) {
                     Row(
