@@ -5,8 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -350,7 +350,7 @@ private fun InboxContent(
                         }
                         TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
                         TextButton(onClick = openInsights) { Text(stringResource(R.string.insights_title)) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }
                         }
@@ -557,7 +557,7 @@ private fun InboxItem(
             if (canMarkRead) Text(stringResource(R.string.inbox_unread), style = MaterialTheme.typography.labelLarge)
             entry.preview?.takeIf(String::isNotBlank)?.let { Text(it) }
             if (entry.reason.isNotBlank()) Text(stringResource(R.string.inbox_held_reason, entry.reason))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canMarkRead) {
                     TextButton(onClick = markRead, enabled = actionsEnabled) {
                         Text(stringResource(R.string.inbox_mark_read))
