@@ -116,3 +116,16 @@ With a device or emulator connected, run the synthetic fixtures through Android'
 ```
 
 The tests construct notifications in memory. They require no listener grant and post no notifications. They exercise older current and historic messages, unreadable SMS-shaped content, malformed or missing message metadata, group summaries, calls, alarms, ongoing navigation, and routine text. The Samsung run also verified the Android default SMS role against the role reported by the device, using synthetic unreadable content. The Samsung required a targeted Google Messages visibility entry in addition to the standard SMS intent query. Other app classifiers and the minimum supported Android version still need their own fixtures and device checks.
+
+## Digest recovery after process death
+
+On a dedicated emulator, install the current debug app and instrumentation APKs. Then run the two-phase recovery check.
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+bash scripts/verify_digest_process_recovery.sh emulator-5554
+```
+
+Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. The first instrumentation run kills the process immediately after a durable claim. The second opens the same synthetic database and verifies that neither the original slot nor the next slot posts, and that the item remains active and unread. The recovery run deletes its fixture database.
