@@ -95,13 +95,23 @@ private data class AlertTextEvidence(
     val incomplete: Boolean = false,
 )
 
+@Suppress("DEPRECATION") // The legacy info text can still appear in notifications.
+private val supplementaryTextKeys =
+    listOf(
+        Notification.EXTRA_TITLE,
+        Notification.EXTRA_TITLE_BIG,
+        Notification.EXTRA_SUMMARY_TEXT,
+        Notification.EXTRA_SUB_TEXT,
+        Notification.EXTRA_INFO_TEXT,
+    )
+
 @Suppress("DEPRECATION") // Typed Bundle getters treat a wrong type as missing.
 private fun classifyAlertText(
     extras: Bundle,
     classifyText: (CharSequence) -> SafetyEvidence,
 ): AlertTextEvidence {
-    val title = extras.get(Notification.EXTRA_TITLE)
-    if (title is CharSequence && title.isNotBlank() && classifyText(title) == SafetyEvidence.PROTECTED) {
+    val supplementary = supplementaryTextKeys.mapNotNull(extras::get)
+    if (supplementary.any { it is CharSequence && it.isNotBlank() && classifyText(it) == SafetyEvidence.PROTECTED }) {
         return AlertTextEvidence(SafetyEvidence.PROTECTED)
     }
 
@@ -109,7 +119,7 @@ private fun classifyAlertText(
     val bigText = extras.get(Notification.EXTRA_BIG_TEXT)
     val lines = extras.get(Notification.EXTRA_TEXT_LINES)
     val incomplete =
-        listOfNotNull(title, text, bigText).any { it !is CharSequence } ||
+        (supplementary + listOfNotNull(text, bigText)).any { it !is CharSequence } ||
             (lines != null && (lines !is Array<*> || lines.any { it !is CharSequence }))
     val bodies = listOf(text, bigText).filterIsInstance<CharSequence>() + (lines as? Array<*>).orEmpty().filterIsInstance<CharSequence>()
     val evidence = bodies.filterNot(CharSequence::isBlank).distinct().map(classifyText)
