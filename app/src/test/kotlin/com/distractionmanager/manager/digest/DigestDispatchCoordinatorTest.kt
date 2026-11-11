@@ -136,6 +136,42 @@ class DigestDispatchCoordinatorTest {
         }
 
     @Test
+    fun observedPostingRecoveryWaitsForNextFutureSlot() =
+        runBlocking {
+            val ledger = FakeLedger()
+            val recoveredAt = nominalAt.plusSeconds(15)
+            var gate = DigestPostingGate.PERMISSION_DENIED
+            var wasDenied = false
+            var recovery: Instant? = null
+            val coordinator =
+                ledger.coordinator(
+                    canPost = { gate },
+                    recordPostingGate = { observed, at ->
+                        if (observed == DigestPostingGate.ALLOWED && wasDenied) recovery = at
+                        wasDenied = observed != DigestPostingGate.ALLOWED
+                        recovery
+                    },
+                    post = { DigestPostResult.Requested },
+                )
+            val beforeSlot = state.copy(clockReading = state.clockReading.copy(wallTime = nominalAt.minusSeconds(1)))
+            val blocked = coordinator.reconcile({ beforeSlot }) { _, _, _ -> error("Posting was denied") }
+            assertEquals(DigestDispatchOutcome.Blocked(gate), blocked.outcome)
+            assertFalse(DigestSlotAlias(date, 10 * 60) in ledger.aliases)
+
+            gate = DigestPostingGate.ALLOWED
+            val restored = state.copy(clockReading = state.clockReading.copy(wallTime = recoveredAt))
+            val resumed = coordinator.reconcile({ restored }) { _, _, _ -> error("Recovery must skip the overdue slot") }
+            assertEquals(DigestDispatchOutcome.NoDueSlot, resumed.outcome)
+            assertEquals(nominalAt.plusSeconds(3600), resumed.nextFuture?.nominalAt)
+
+            val next = state.copy(clockReading = state.clockReading.copy(wallTime = nominalAt.plusSeconds(3600)))
+            val backlog = candidate.copy(expiresAt = nominalAt.plusSeconds(7200))
+            val dispatched = coordinator.reconcile({ next }) { _, _, _ -> mapOf(1L to ScopedDigestCandidate(source, backlog)) }
+            assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), dispatched.outcome)
+            assertEquals(setOf(1L), ledger.claimedItems.last())
+        }
+
+    @Test
     fun failureBeforeCommitRetriesButFailureAfterCommitDoesNotRepost() =
         runBlocking {
             val ledger = FakeLedger()
@@ -221,6 +257,7 @@ class DigestDispatchCoordinatorTest {
             mutex: Mutex = Mutex(),
             canPost: () -> DigestPostingGate = { DigestPostingGate.ALLOWED },
             post: (DigestClaimResult.Ready) -> DigestPostResult = { error("Unexpected post") },
+            recordPostingGate: (DigestPostingGate, Instant) -> Instant? = { _, _ -> null },
         ) = DigestDispatchCoordinator(
             mutex,
             { _, _ -> aliases.toSet() },
@@ -235,6 +272,7 @@ class DigestDispatchCoordinatorTest {
             ::claim,
             canPost,
             post,
+            recordPostingGate,
         )
 
         private suspend fun claim(
