@@ -111,6 +111,43 @@ class FocusScheduleTest {
         assertEquals(FocusGate.Open, gate(listOf(hold), now, ZoneId.of("Asia/Kolkata")))
     }
 
+    @Test
+    fun nextOpeningAccountsForOvernightHolds() {
+        val overnight = window(FocusWindowKind.HOLD, start = 22 * 60, end = 7 * 60)
+        val morning = window(FocusWindowKind.HOLD, start = 6 * 60, end = 8 * 60, days = setOf(DayOfWeek.SATURDAY), id = 2)
+        val windows = listOf(overnight, morning)
+        assertEquals(
+            Instant.parse("2026-11-14T08:00:00Z"),
+            nextFocusOpening(windows, Instant.parse("2026-11-14T00:00:00Z"), ZoneOffset.UTC),
+        )
+        assertEquals(null, nextFocusOpening(windows, Instant.parse("2026-11-14T08:00:00Z"), ZoneOffset.UTC))
+    }
+
+    @Test
+    fun skippedStartCanOpenAtTheTransitionOrTheFollowingWeek() {
+        val spanning = window(FocusWindowKind.DELIVERY, start = 150, end = 210, days = sunday)
+        val skipped = spanning.copy(endMinute = 180)
+        val before = Instant.parse("2026-03-08T06:45:00Z")
+        assertEquals(Instant.parse("2026-03-08T07:00:00Z"), nextFocusOpening(listOf(spanning), before, newYork))
+        assertEquals(Instant.parse("2026-03-15T06:30:00Z"), nextFocusOpening(listOf(skipped), before, newYork))
+    }
+
+    @Test
+    fun repeatedHourCanOpenAtTheSecondOccurrenceOrAtTheTransition() {
+        val during = window(FocusWindowKind.DELIVERY, start = 75, end = 105, days = sunday)
+        val spanning = during.copy(startMinute = 45)
+        val before = Instant.parse("2026-11-01T05:50:00Z")
+        assertEquals(Instant.parse("2026-11-01T06:15:00Z"), nextFocusOpening(listOf(during), before, newYork))
+        assertEquals(Instant.parse("2026-11-01T06:00:00Z"), nextFocusOpening(listOf(spanning), before, newYork))
+    }
+
+    @Test
+    fun continuouslyClosedCalendarHasNoNextOpening() {
+        val delivery = window(FocusWindowKind.DELIVERY, start = 240, end = 300)
+        val coveringHold = delivery.copy(scheduleId = 2, kind = FocusWindowKind.HOLD)
+        assertEquals(null, nextFocusOpening(listOf(delivery, coveringHold), Instant.parse("2026-11-13T03:00:00Z"), ZoneOffset.UTC))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroLengthWindows() {
         window(FocusWindowKind.HOLD, start = 240, end = 240)
