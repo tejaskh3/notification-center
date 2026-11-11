@@ -34,6 +34,8 @@ internal data class InboxEntry(
     val handledAtMillis: Long? = null,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val compressedPreview: ByteArray? = null,
+    // Legacy saves cannot establish whether Batch or Focus caused the hold.
+    val digestHoldKind: String? = null,
 )
 
 internal data class InboxSource(

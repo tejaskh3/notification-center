@@ -8,6 +8,7 @@ import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +55,7 @@ class BundledInboxSearchTest {
                         assertEquals(id, rows.getLong(0))
                     }
                     val entry = requireNotNull(store.activeEntry(id, now))
+                    assertNull(entry.digestHoldKind)
                     val rollback =
                         runCatching {
                             bundled.writeTransaction {

@@ -87,6 +87,7 @@ internal interface DigestClaimDao {
         SELECT id FROM inbox_entry
         WHERE id IN (:candidateIds)
         AND savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
+        AND digestHoldKind = 'ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH'
         AND readAtMillis IS NULL AND handledAtMillis IS NULL
         AND EXISTS (SELECT 1 FROM confirmed_inbox_removal WHERE inboxId = inbox_entry.id)
         AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)

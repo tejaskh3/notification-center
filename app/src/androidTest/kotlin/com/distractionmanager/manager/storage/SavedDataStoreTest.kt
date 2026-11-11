@@ -6,6 +6,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import com.distractionmanager.domain.usage.UsageCollectionObservation
@@ -206,6 +207,7 @@ class SavedDataStoreTest {
             preview = null,
             reason = "APP_MODE",
             ordinaryDisposition = "BATCH",
+            digestHoldKind = DigestHoldKind.ORDINARY_BATCH.name,
         )
 
     private fun File.containsMarker(marker: String): Boolean = isFile && readBytes().toString(Charsets.ISO_8859_1).contains(marker)

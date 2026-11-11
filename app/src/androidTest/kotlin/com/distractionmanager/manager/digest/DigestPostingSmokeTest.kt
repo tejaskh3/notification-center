@@ -79,6 +79,7 @@ class DigestPostingSmokeTest {
                                 preview = "Synthetic private text",
                                 reason = "APP_MODE",
                                 ordinaryDisposition = "BATCH",
+                                digestHoldKind = DigestHoldKind.ORDINARY_BATCH.name,
                             ),
                         ),
                     )
