@@ -70,6 +70,8 @@ class DeviceUsageStoreTest {
                     nextDate to DeviceDailyUsage(seconds(30), seconds(30), seconds(15), 1),
                 )
             assertEquals(expected, store.totals(date, nextDate).device)
+            assertEquals(expected, store.deviceTotals(date, nextDate, ZoneOffset.UTC))
+            assertTrue(store.deviceTotals(date, nextDate, ZoneOffset.ofHours(2)).isEmpty())
             assertEquals(DeviceUsageCheckpoint(end, ScreenState.NON_INTERACTIVE), store.readState().device)
 
             SavedDataStore(database).delete()

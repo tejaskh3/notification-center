@@ -25,6 +25,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Distribution builds supply the public download page.
+        resValue("string", "weekly_share_download_url", providers.gradleProperty("weeklyShareDownloadUrl").orElse("").get())
     }
 
     sourceSets.named("androidTest") { assets.srcDir("schemas") }

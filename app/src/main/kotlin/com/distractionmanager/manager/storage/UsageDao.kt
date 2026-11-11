@@ -190,13 +190,15 @@ internal interface UsageDao {
             SUM(screenStateCoverageMillis) AS screenStateCoverageMillis,
             SUM(interactiveMillis) AS interactiveMillis, SUM(observedUnlocks) AS observedUnlocks
         FROM usage_device_day
-        WHERE epochDay >= :firstDay AND epochDay <= :lastDay
+        INNER JOIN usage_window ON usage_window.startMillis = usage_device_day.windowStartMillis
+        WHERE epochDay >= :firstDay AND epochDay <= :lastDay AND (:zoneId IS NULL OR usage_window.zoneId = :zoneId)
         GROUP BY epochDay
         """,
     )
     suspend fun deviceDayTotals(
         firstDay: Long,
         lastDay: Long,
+        zoneId: String? = null,
     ): List<UsageDeviceDayTotal>
 
     @Query(

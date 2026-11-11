@@ -60,6 +60,11 @@ data class WeeklyShareCard(
     val screenTimeComparison: ScreenTimeComparison?,
 )
 
+fun latestCompletedShareCardWeek(asOfLocalDate: LocalDate): ShareCardWeek {
+    val end = asOfLocalDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+    return ShareCardWeek(end.minusWeeks(1), end)
+}
+
 /**
  * Uses the latest completed Sunday-to-Sunday week in device-local dates. Missing dates mean
  * unavailable observations. A comparison conservatively requires complete coverage of both
@@ -70,8 +75,7 @@ fun buildWeeklyShareCard(
     heldByDate: Map<LocalDate, DailyHeldSummary>,
     screenTimeByDate: Map<LocalDate, DailyScreenTime>,
 ): WeeklyShareCard {
-    val end = asOfLocalDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
-    val week = ShareCardWeek(end.minusWeeks(1), end)
+    val week = latestCompletedShareCardWeek(asOfLocalDate)
     val previousWeek = ShareCardWeek(week.startInclusive.minusWeeks(1), week.startInclusive)
     val heldDays = observedDays(week, heldByDate)
 

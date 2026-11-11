@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.insights
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
@@ -41,7 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.share.WeeklyPreviewRoute
 import com.distractionmanager.manager.storage.UsageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,6 +80,7 @@ private sealed interface InsightsScreenData {
 @Composable
 internal fun InsightsRoute(
     store: UsageStore,
+    prepareWeeklyShare: suspend (WeeklyShareCard) -> Intent?,
     refreshRevision: Int,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
@@ -87,6 +91,12 @@ internal fun InsightsRoute(
     var period by rememberSaveable { mutableStateOf(InsightsPeriod.TODAY) }
     var appPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showingWeekly by rememberSaveable { mutableStateOf(false) }
+    if (showingWeekly) {
+        BackHandler { showingWeekly = false }
+        WeeklyPreviewRoute(store, refreshRevision, prepareWeeklyShare, backToInsights = { showingWeekly = false })
+        return
+    }
     val data = remember(store, refreshRevision, period) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
     LaunchedEffect(data) {
         data.value =
@@ -127,6 +137,7 @@ internal fun InsightsRoute(
             selectedDay = null
         },
         closeApp = closeApp,
+        openWeekly = { showingWeekly = true },
         usageGranted = usageGranted,
         usageSettingsUnavailable = usageSettingsUnavailable,
         openUsageSettings = openUsageSettings,
@@ -144,6 +155,7 @@ private fun InsightsScreen(
     selectDay: (LocalDate) -> Unit,
     openApp: (String) -> Unit,
     closeApp: () -> Unit,
+    openWeekly: () -> Unit,
     usageGranted: Boolean,
     usageSettingsUnavailable: Boolean,
     openUsageSettings: () -> Unit,
@@ -172,6 +184,7 @@ private fun InsightsScreen(
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineLarge,
                         )
+                        TextButton(onClick = openWeekly) { Text(stringResource(R.string.weekly_preview_title)) }
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             InsightsPeriod.entries.forEachIndexed { index, option ->
                                 SegmentedButton(
