@@ -163,6 +163,9 @@ class MainActivity : ComponentActivity() {
                             openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
                             openAppRules = { showingRules = true },
                             openInsights = { showingInsights = true },
+                            alwaysAllowApp = { source ->
+                                if (managerApplication.writesAllowed()) managerApplication.appRules.alwaysAllow(source)
+                            },
                             notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected),
                             focusPreview =
                                 currentInboxFocusPreview(

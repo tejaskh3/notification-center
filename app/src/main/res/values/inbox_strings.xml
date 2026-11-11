@@ -33,4 +33,7 @@
     <string name="inbox_open_source">Open source app</string>
     <string name="inbox_source_unavailable">The source app could not be opened. This notification is still in your inbox.</string>
     <string name="inbox_source_inactive">This notification is no longer in your active inbox.</string>
+    <string name="inbox_always_allow_app">Always allow app</string>
+    <string name="inbox_always_allow_title">Always allow this app?</string>
+    <string name="inbox_always_allow_description">Allow alerts from %1$s in Android profile %2$d even during Focus or when the selected mode would hold them.</string>
 </resources>
