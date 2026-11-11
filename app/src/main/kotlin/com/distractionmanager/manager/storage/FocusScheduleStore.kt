@@ -1,12 +1,17 @@
 package com.distractionmanager.manager.storage
 
+import androidx.room.withTransaction
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.digest.DigestFocusGate
+import com.distractionmanager.domain.focus.FocusGate
 import com.distractionmanager.domain.focus.FocusWindow
 import com.distractionmanager.domain.focus.FocusWindowKind
+import com.distractionmanager.domain.focus.evaluateFocusGate
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.ZoneId
 
 internal data class ScheduledFocusWindow(
     val window: FocusWindow,
@@ -27,6 +32,11 @@ internal data class FocusSource(
         require(packageName.isNotBlank()) { "A Focus source needs a package name" }
     }
 }
+
+internal data class DigestFocusGates(
+    val atCutoff: DigestFocusGate,
+    val atDispatch: DigestFocusGate,
+)
 
 internal class FocusScheduleStore(
     private val database: ManagerDatabase,
@@ -52,6 +62,34 @@ internal class FocusScheduleStore(
         nominalAt: Instant,
         plannedClockEpochId: Long,
     ): List<ScheduledFocusWindow>? = clock.revisionAtCutoff(reading, nominalAt, plannedClockEpochId)?.let { decodeSchedules(it.snapshot) }
+
+    /** Read both gates from one database snapshot using the zone in which the occurrence was planned. */
+    suspend fun digestGates(
+        sources: Set<FocusSource>,
+        reading: DigestClockReading,
+        nominalAt: Instant,
+        plannedClockEpochId: Long,
+        zone: ZoneId,
+    ): Map<FocusSource, DigestFocusGates> =
+        database.withTransaction {
+            val cutoff = atCutoff(reading, nominalAt, plannedClockEpochId)
+            val live = current()
+            sources.associateWith { source ->
+                DigestFocusGates(
+                    cutoff?.gateFor(source, nominalAt, zone) ?: DigestFocusGate.UNKNOWN,
+                    live.gateFor(source, reading.wallTime, zone),
+                )
+            }
+        }
+}
+
+private fun List<ScheduledFocusWindow>.gateFor(
+    source: FocusSource,
+    at: Instant,
+    zone: ZoneId,
+): DigestFocusGate {
+    val windows = filter { source in it.sources }.map(ScheduledFocusWindow::window)
+    return if (evaluateFocusGate(windows, at, zone) == FocusGate.Open) DigestFocusGate.OPEN else DigestFocusGate.CLOSED
 }
 
 private fun encodeSchedules(schedules: List<ScheduledFocusWindow>): String {
