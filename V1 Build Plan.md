@@ -1,0 +1,140 @@
+# Distraction Manager V1 build plan
+
+```mermaid
+flowchart TD
+    A["M0 · Scaffold and synthetic notification source"] --> B{"M0 · Pixel and budget OEM feasibility gate"}
+    A --> C["M1 · Review decisions, fixtures and pure Kotlin test setup"]
+    B --> D["M2 · Production capture, safety, inbox and setup"]
+    C --> D
+    D --> E["M3 · Focus, digest eligibility and slot ledger"]
+    D --> F["M4 · WhatsApp and commerce"]
+    D --> G["M5 · Usage, notification insights and weekly share"]
+    A --> H["M6 · Export and release privacy design"]
+    D --> H
+    E --> I{"M7 · Signed builds and real-device release matrix"}
+    F --> I
+    G --> I
+    H --> I
+    I --> J{"M7 · Two-week pilot and release decision"}
+    classDef gate fill:#fff1d6,stroke:#a15c00,color:#342000
+    class B,I,J gate
+```
+
+The critical path is the feasibility gate, production capture, integration, and release evidence. Focus/digest, source-specific rules, insights/share, and privacy work can proceed in parallel after their relevant contracts stabilize. Production hold depends on the first physical-device gate. Source-specific enablement, posting reliability, and OEM data transfer each require their own real-device evidence before release.
+
+## Sources and decisions
+
+Use the [PRD](Distraction%20Manager%20PRD.txt) for scope, the [feature flows](V1%20Feature%20Flows.md) for entry points, the [decision brief](V1%20Product%20Decisions.md) for approvals, and the [HLD](V1%20HLD.md) and [LLD](V1%20LLD.md) for technical contracts. M1 below carries forward the six findings from the design review in this chat.
+
+- **Approved in the brief** — Credible but unreadable safety alerts pass through. Mention and urgent exceptions apply within Batch groups outside Focus. Explicit Always Allow is available for an app or verified person. Export defaults to aggregates, with an unchecked inbox/history option and preview.
+- **V1 baseline** — Holding is opt-in and unconfigured apps use Instant. Save before dismissal and fail open. Batch can contribute once per item to an optional combined digest. Mute stays inbox-only. Focus holds notifications from selected sources. V1 uses local data, with no accounts, telemetry, ads, network SDKs, release INTERNET permission, app blocking, or short-video tracking.
+- **Proposed product defaults** — Confirm Focus-held Instant/Batch digest eligibility before implementing that path and omission of hours saved before implementing the card. Other proposed defaults include the detailed local calendar, digest crash and late-slot behavior, dismissal evidence required for a digest, in-app unread count when no launcher badge is possible, WhatsApp confidence criteria, commerce opt-in and conflict handling, weekly coverage criteria, export JSON, backup exclusions, and full setup reset on Delete all. Carry them as proposals in tickets and acceptance criteria.
+- **Engineering baseline** — Kotlin, Compose/Material 3, Room/FTS4, Hilt, WorkManager, Vico, Gradle and GitHub Actions as in the HLD. Scaffold with proposed minSdk 28 and the compatible stable toolchain. API 26 remains an open support decision. Recheck the Play target requirement and dependency SDK floors before pinning release settings.
+
+## Ordered milestones
+
+| Milestone | Outcome and handoff |
+| --- | --- |
+| M0 · Device feasibility | Build a two-APK spike, collect Pixel and budget-OEM results, and decide which behavior can be claimed. |
+| M1 · Design review closure | Settle capture and safety invariants before production removal. Settle digest, handoff, badge, and test contracts before their dependent slices. |
+| M2 · Core inbox and trust | Deliver access setup and recovery, safe capture, persistent inbox, app modes, explicit Always Allow and Pause. Establish a usable manual-check path. |
+| M3 · Focus and digests | Deliver one shared calendar, F9 controls, optional scheduled summaries and durable retry protection. |
+| M4 · WhatsApp and commerce | Deliver fixture-supported chat rules and opted-in commerce classification after safety tests pass. |
+| M5 · Insights and share | Deliver local usage/notification aggregates, F6 views and the F8 card. |
+| M6 · Local data and release privacy | Deliver explicit export, reset, backup exclusions and release artifact checks. Begin the data inventory during M0. |
+| M7 · Release validation and pilot | Validate signed artifacts and OEM behavior, then run the pilot and assess release blockers. |
+
+## First-level flow plan
+
+| Flow and entry point | User outcome | Depends on | Acceptance check |
+| --- | --- | --- | --- |
+| **F1 Inbox** · App icon or digest | Browse by time/app/person, search held text, see reasons, read/clear and open the source. Opened items enter retained history. | F7 listener, F5 safety, M2 Room/FTS and source handoff | Failed save leaves Android alert visible. Read leaves item active and suppresses its digest. Failed handoff keeps item active. Confirm search, scoped clear and 7/30/90-day retention. |
+| **F2 Modes and digests** · Onboarding, Settings or inbox shortcut | Choose Instant, Batch or Mute per app. Optionally choose up to four combined slots per day with weekday/weekend profiles. | F1 state, F5 Pause, F9 gate, posting permission/channel | Default Instant passes. Empty slot stays silent. Batch is included once, Mute never. Denied posting preserves backlog for the next future slot after recovery. |
+| **F3 WhatsApp and Business** · Observed chat/person or chat settings | Choose supported VIP/group rules, review expandable greetings and opt into phone-number senders. | F1, F5, F2, F9 and real-version metadata fixtures | Verified VIP passes during Focus. Duplicate display names and redacted metadata cannot create identity matches. Batch exceptions work outside Focus. Confident greetings collapse and expand. |
+| **F4 Commerce** · App rules or “This was important” | Enable suggested filtering per app and review or remove learned patterns. | F5 safety, F1 correction action, F2 mode, F9 precedence | Debit with “cashback” passes as safety. Clear opted-in promo is muted. Order update follows Focus. Test uncertain overlap and disabled classifier. |
+| **F5 Safety, Allow and Pause** · Setup, Settings or held item | Keep essential alerts visible, explicitly allow an app or verified person, and pause for 30 minutes, one hour or until tomorrow. | M1 whole-notification safety contract, F7, rule and pause storage | Credible redacted verification passes. Pause survives restart, stops holds and digests, and leaves the queue for the next future slot. |
+| **F6 Insights** · Insights tab and display settings | See today, week/month, per-app and hourly trends, plus local observations and coverage. Hide apps from displayed totals. | Optional usage access, M2 event and dismissal evidence, hourly/daily persistence | Revoking usage access leaves notification counts available. Replayed input does not double count. Coverage gaps are labeled and hidden apps retain their detail. |
+| **F7 Setup and recovery** · First launch or status banner | Understand access, choose apps or manual checking, and recover from disabled access or OEM restrictions. | Android settings, listener status, F2 onboarding preferences | Denied or revoked access stops new holds and preserves the existing inbox. Skipping usage works. Manual path never requests posting permission. |
+| **F8 Weekly share** · Sunday in-app card | Preview and optionally share dated held counts, top app(s), and a coverage-aware screen-time trend. | F6 aggregates, weekly cutoff and product decision on hours saved | Verify the Sunday boundary, ties, partial coverage, and image with app name/link and aggregate fields only. |
+| **F9 Focus** · Schedule settings or active inbox status | Set days and per-app hold or delivery windows, see the active reason and next opening. | F5 priority, M3 calendar, F2 dispatch gates | Instagram holds at 03:59, follows its ordinary rule at 04:00 and holds again at 05:00. Concurrent Sleep wins. Safety and explicit Allow pass throughout. |
+
+## Implementation slices
+
+### M0.1 — Notification feasibility spike
+
+**Prerequisites.** Android SDK, a compatible stable Gradle/AGP/JDK/Kotlin setup, Platform-Tools, and eventually a USB-debuggable Pixel plus one budget target OEM handset. Use at least one Android 15+ handset where available. ADB currently sees no connected device. The scaffold, fixture source and test harness can start now.
+
+**Deliverables.** A debug manager APK and a separate synthetic source APK. Give the source a high-importance channel configured and verified for sound, vibration and heads-up. Restrict the spike listener to the synthetic package. Add explicit Instant and Hold controls, a minimal durable inbox, and debug-only injection for evaluation exception and save rollback. Emit content-free timings for observed callback, durable commit, cancellation request and observed removal, with a trial identifier. Provide a reproducible install/run procedure and result sheet. [ADB](https://developer.android.com/tools/adb) · [Notification channels](https://developer.android.com/develop/ui/views/notifications/channels)
+
+| Physical-device case | Evidence to record on both devices |
+| --- | --- |
+| Instant baseline, unlocked and locked | Verify the channel actually produces the expected sound, vibration and visual presentation. Record shade state, heads-up/lock-screen visuals, audible sound and vibration independently. |
+| Hold, unlocked and locked | Record the same four outcomes and commit-to-cancel ordering. Confirm the held row survives process restart. |
+| Injected evaluation failure and save rollback | No cancellation request. Original stays visible. Confirm rollback produced no saved row and use synthetic text only. |
+| Reused key, in-place update, rapid repost and source removes its own alert | Record generation and attribution evidence. Check whether a request can remove a newer or unrecorded alert. |
+| Disconnect or revoke, then grant/rebind | Original remains visible while capture is inactive. Record reconnect and whether coverage gaps can be detected. |
+| Reboot, before/after first unlock, force-stop/relaunch, screen-off and restricted battery | Record listener availability, recovery steps and actual presentation in each state. Exercise default settings before changing OEM restrictions. |
+
+**Exit.** Record device/OS/OEM, APK versions, trial count, channel, lock/power state, timestamps and all four outcomes. If a request can remove unsaved content or an important alert is swallowed, stop production hold and resolve or narrow that path. If Hold reliably clears the shade but sound, vibration or heads-up already occurred, propose inbox and shade management as the V1 behavior and obtain agreement before carrying a quiet-delivery claim or broadening the pilot. Android delivers the listener callback after posting. [NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService)
+
+### M1 — Close the design review before affected work
+
+**Prerequisites.** Existing designs and review. Begin writing contracts and fixtures during M0. Use M0 results for cancellation and presentation decisions.
+
+| Finding | Deliverable and test | Must close before |
+| --- | --- | --- |
+| Whole-notification safety | Define the cancellation unit as the whole Android notification. Scan available relevant messages and credible structured safety cues before canceling. Keep mention/urgent matching scoped to newest body. Test an older verification message with a routine newest message, bundled summaries, sparse/redacted content and a newer generation arriving at cancellation. | M2 production capture |
+| Dismissal attribution and digest eligibility | Define confirmed, failed and uncertain states. The listener cancellation reason alone identifies a listener action. Correlate to a matching outstanding request and generation, with ambiguous evidence treated as uncertain. Propose digest selection only for confirmed removal while keeping saved copies readable. Test failed cancel, process death and another listener or source dismissal. | Evidence contract before M2 counters. Eligibility decision before M3 selection. |
+| Clock rollback and slot aliases | Define revision-at-cutoff across backward jumps and canonical occurrence conflict rules. Propose a durable planning checkpoint and conservative skip when cutoff history is ambiguous. Propose any terminal alias suppressing a coalesced attempt. Test DST gap alias collisions, consumed/unconsumed overlap, clock rollback followed by edits, and travel/profile changes. | M3 planner and ledger |
+| Handoff and intent boundary | Use only the OS-supplied content action on explicit foreground tap with a documented creator/profile policy. Keep same-profile fallback and active item on failure. Use an explicit immutable inbox intent for the digest. Test canceled action, inaccessible profile and missing launchable activity. | M2 open action and M3 posting |
+| Unread badge | Agree on in-app count as baseline when launchers lack independent badge support. Verify manual mode posts nothing. Measure supported launcher behavior separately. | M2 badge acceptance and release claims |
+| Test boundaries | Assign precedence/calendar to JVM tests, Room/FTS/uniqueness to on-device SQLite tests, lifecycle faults to a separate process driver, system shade to UI automation, and audio/vibration to physical observation. | Harness design and M0/M7 evidence sign-off |
+
+**Exit.** Record agreed contracts or explicitly deferred defaults in their governing decisions and tests before the affected production slice. Keep any proposed behavior unresolved in product-facing acceptance until agreed.
+
+### M2 — Core inbox, access and safe holding
+
+| Slice | Prerequisites and deliverables | Tests and exit |
+| --- | --- | --- |
+| M2.1 · Setup, modes and manual path | M0 scaffold. Build access disclosure, separate grant/connection state, skipped usage, app picker, scoped rules, Instant/Batch/Mute settings, OEM recovery banner and best-effort health work. Leave production removal disabled until M0 and the relevant M1 findings clear. | Denial/revocation, unsupported device/profile, reconnect, manual setup with no digest posting permission request. |
+| M2.2 · Capture and durable history | M0 gate, M1 safety/evidence. Build normalization, dedupe and generation checks, rule order, atomic Room writes plus FTS, post-commit dismissal and evidence transitions. Build retention, search, read/clear and history. | Rollback, read/clear races, duplicate/update/repost, whole-alert safety, disconnected listener and 7/30/90-day retention. A physical run shows saved content before removal. |
+| M2.3 · Allow, Pause and handoff | M2.2 and M1 handoff/badge. Add app Always Allow, hooks for verified-person matches, timed Pause, source launch fallback and active unread count. | Safety and Allow bypass Focus in evaluator fixtures. Verify pause across restart, correct history only after accepted handoff, failed launch remains active, and no unread-counter notification. |
+
+### M3 — Focus calendar and durable digest dispatch
+
+| Slice | Prerequisites and deliverables | Tests and exit |
+| --- | --- | --- |
+| M3.1 · Shared calendar and F9 UI | M1 clock contract and M2 policy interfaces. Implement local hold/allow windows, overnight start-day attribution, union and overlap precedence, effective revisions, presets and next opening. | Boundary, DST, travel, overlap, closed days and zero-length validation pass on fake clock. Saved edits change live evaluation immediately. |
+| M3.2 · Ledger and eligibility | M2 dismissal state, M3.1 and M1 alias/evidence decisions. Add Room claims with unique aliases and per-item membership, nominal cutoff/live gates, next-future resume and provisional late grace. | Verify clock/alias cases, exact cutoff, empty slot, two-worker race, read/open/clear/Pause races, and known posting denial without consuming items. Cover Focus-held ordinary Instant/Batch only after the product decision. |
+| M3.3 · Posting and recovery | M3.2. Wire WorkManager, weekday/weekend slots, posting opt-in and channel checks, and the immutable inbox summary. Reconcile after reboot, relaunch and clock/settings changes. | Pre-commit failure retries once. Kill after claim before post produces zero posts and intact inbox. Kill after post and dismiss produces zero retries. Measure late/missed slots under Doze and OEM restrictions before any timing promise. |
+
+### M4 — Source-specific rule slices
+
+- **M4.1 WhatsApp and Business.** Start synthetic fixtures alongside M1. After M2, wire observed identifiers, VIPs, group modes and Batch exceptions, expandable greetings and opt-in phone-number sender routing. Collect sanitized fixtures from both real variants across duplicate names, renamed groups, DM/group identity, repeated history, captions, stickers and redaction. Exit when each enabled identity/payload behavior has fixture and physical-app evidence. Leave ambiguous chats on broader rules.
+- **M4.2 Commerce.** After M2 safety and rule ordering, add pre-tag suggestions, explicit opt-in, editable scoped patterns and the proposed conservative overlap handling. Test recognized debit/OTP versus promo terms, transaction under Focus, and redacted sensitive sources. Exit with source/pattern fixtures and representative real notifications. Unknown or unsupported language patterns follow broader rules.
+
+### M5 — Insights and share
+
+- **M5.1 Usage and counts.** Develop the usage reducer against fake event streams in parallel with M2. Integrate optional usage access, checkpoint/replay, local hourly/daily aggregates, coverage, 12-month retention and observed notification counts once dismissal evidence is stable. Exit after replay, midnight/DST, travel, access revocation, concurrent foreground apps, hidden app and partial coverage cases pass. Verify usage and unlock availability on real devices.
+- **M5.2 Views and weekly card.** Add today, trends, details, heatmap and deterministic observations. After the weekly-card scope decision, add the dated Sunday aggregate preview and share image with a temporary URI grant. Exit after complete/partial comparisons, ties, payload inspection, accessibility and real share-sheet handoff pass.
+
+### M6 — Data controls and artifact privacy
+
+- **M6.1 Export and reset.** Requires stable schemas and dispatch reset hooks. Implement aggregate-only default, unchecked previewable inbox/history, proposed optional rules/schedules and versioned JSON, and explicit document destination. Implement confirmed delete/reset with worker epoch invalidation and owned summary/cache cleanup. Exit after local/provider export, canceled and failed export, secret omission, reset during capture/dispatch, and restart recovery pass.
+- **M6.2 Manifest and transfer controls.** Inventory storage during scaffolding, then apply legacy and current backup exclusions and verify merged manifest and packaged permissions. Audit dependency graph, app-attributed traffic and external handoffs. Exit after synthetic markers are absent on backup restore and real OEM device transfer, including cross-platform transfer if offered, and signed builds have no INTERNET permission or unintended egress.
+
+### M7 — Release validation and pilot
+
+**Prerequisites.** M2–M6 exits, signed Play/F-Droid artifacts and a device pool covering Pixel, Xiaomi/Redmi, Vivo, Oppo/Realme and Samsung, including API 28 and Android 15+. Add a device or emulator at the current target OS. Use release artifacts for the final manifest, permission, privacy and regression checks.
+
+**Tests and exit.** Run schema migrations, real-world listener/WorkManager recovery and source-action regressions, backup/restore and transfer, Play disclosure and Data safety checks, accessibility with TalkBack and large text, and the PRD budgets for latency, battery, size, storage and rules/parser coverage. Run the 20–50 tester two-week pilot with voluntary baseline and day 7/14 reports. Record denominators and missing responses. Investigate every credible important-alert miss before expansion. Keep aggregate Play Console retention separate from pilot feedback. Record the final go/no-go decision and known device limitations.
+
+## While a phone is unavailable
+
+Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
+
+## Exact first task and input needed
+
+**First task.** Scaffold the minimal debug manager and separate synthetic notification source. Build both APKs. Add one audible/high-importance synthetic channel, Instant/Hold toggles, a durable single-table inbox, and evaluation-failure and save-rollback switches. On an available emulator, demonstrate Instant, successful save-before-dismiss, and failure leaving the original visible. Record install commands and trial markers so the same APKs can go straight onto the two phones.
+
+**Input from you.** None to start the scaffold. For the physical gate, provide access to a Pixel and one budget Android handset with USB debugging enabled, or arrange for a tester to run the APKs and return the trial sheet. Decisions needed later are the shade-only product promise if that is what the tests show, the Focus-held digest behavior, the weekly card’s hours-saved scope, and the unread-count baseline where a launcher badge is unavailable.
