@@ -1,0 +1,31 @@
+<resources>
+    <string name="focus_title">Focus schedules</string>
+    <string name="focus_editor">Edit Focus schedule</string>
+    <string name="focus_back">Back to inbox</string>
+    <string name="focus_cancel">Cancel editing</string>
+    <string name="focus_error">Couldn’t update Focus schedules. Try again.</string>
+    <string name="focus_retry">Retry</string>
+    <string name="focus_explanation">Choose when selected apps can deliver alerts once notification holding is available.</string>
+    <string name="focus_add">New schedule</string>
+    <string name="focus_unnamed">Focus schedule</string>
+    <string name="focus_summary">%1$s to %2$s</string>
+    <string name="focus_disabled">Disabled</string>
+    <string name="focus_edit">Edit</string>
+    <string name="focus_disable">Disable</string>
+    <string name="focus_enable">Enable</string>
+    <string name="focus_name">Schedule name</string>
+    <string name="focus_sleep">Sleep</string>
+    <string name="focus_work">Work</string>
+    <string name="focus_study">Study</string>
+    <string name="focus_hold">Hold during window</string>
+    <string name="focus_delivery">Allow only during window</string>
+    <string name="focus_start">Start (HH:mm)</string>
+    <string name="focus_end">End (HH:mm)</string>
+    <string name="focus_save">Save schedule</string>
+    <string name="focus_delete">Delete schedule</string>
+    <string name="focus_sources">Choose apps</string>
+    <string name="focus_search_apps">Search apps</string>
+    <string name="focus_other_profile">%1$s · Other profile</string>
+    <string name="focus_next_opening">%1$s opens for delivery at %2$s</string>
+    <string name="focus_no_opening">%1$s has no upcoming delivery window</string>
+</resources>
