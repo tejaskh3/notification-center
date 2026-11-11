@@ -1,0 +1,9 @@
+<resources>
+    <string name="insights_notifications_today">Notifications today</string>
+    <string name="insights_notifications_loading">Loading notification counts…</string>
+    <string name="insights_notifications_unavailable">No observed notification data for today.</string>
+    <string name="insights_notifications_failed">Couldn’t load notification counts.</string>
+    <string name="insights_notifications_observed">Observed notifications: %1$d</string>
+    <string name="insights_notifications_left_to_android">Left to Android: %1$d</string>
+    <string name="insights_notifications_confirmed_held">Confirmed holds: %1$d</string>
+</resources>
