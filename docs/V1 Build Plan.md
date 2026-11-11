@@ -271,6 +271,8 @@ The storage transactions now use Room's driver-compatible writer connection API.
 
 The upgrade exceeded 100 MB both at its sampled peak and after checkpointing. Manual compaction was a diagnostic on the synthetic fixture. The app does not run it during upgrade. Low-free-space upgrade behavior and total app storage on a representative physical workload, including usage and digest data, remain open.
 
+A host SQLite 3.51 comparison rebuilt the same 90,000 Inbox previews in one transaction from copies of the same v9 fixture. WAL peaked at 274,601,912 bytes with cache spill either enabled or disabled. Disabling spill deferred WAL writes to commit. A rollback journal in DELETE mode peaked at 272,887,744 bytes. All three copies passed integrity, prefix lookup and the unread-count check. These host results isolate the journal settings. Room's Android migration and the full app workload have separate measurements.
+
 ## While a phone is unavailable
 
 Proceed with the two APKs, API-level emulator checks for grants and shade behavior, timing and fault hooks, synthetic fixtures, JVM rules and calendar tests, Room schema/FTS/ledger tests on an emulator, the usage reducer, and the privacy storage inventory. Draft the signed-release validation steps and capture worksheet. Physical presentation, OEM recovery, WhatsApp metadata claims, Doze/battery measurements and real transfer results remain open. Keep emulator and physical evidence labeled in the result sheet.
