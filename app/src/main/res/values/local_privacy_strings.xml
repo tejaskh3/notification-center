@@ -1,0 +1,9 @@
+<resources>
+    <string name="local_privacy_title">Privacy and data</string>
+    <string name="local_privacy_storage">Distraction Manager processes data on this device and stores it in private app storage. The app has no account, ads, or usage reporting. It disables Android app backup and excludes its data from Android backup and transfer rules.</string>
+    <string name="local_privacy_notifications">If you grant notification access and enable counting, the app records daily counts by app and Android profile. Counting uses notification metadata. Automatic holding and digest delivery are unavailable in this build.</string>
+    <string name="local_privacy_usage">If you grant Usage access, the app uses Android activity events to calculate time spent in apps, screen activity, and observed unlocks for Insights. You can revoke either permission in Android Settings.</string>
+    <string name="local_privacy_sharing">When you export or share, Android passes the file to the destination you choose. Exports start with usage and notification totals. You can include rules, schedules, and inbox metadata. The weekly image contains summary statistics. Your chosen destination may keep or sync its copy.</string>
+    <string name="local_privacy_deletion">Saved Inbox items expire after the retention period you choose. The default is 30 days. Use Delete all data in Access settings to clear local records and reset setup. Manage exported or shared copies at their destinations.</string>
+    <string name="local_privacy_close">Close</string>
+</resources>
