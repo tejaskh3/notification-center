@@ -123,5 +123,43 @@ class CommerceTextTest {
         )
     }
 
+    @Test
+    fun confirmedTransactionsProtectOnlyExactReadableBodiesFromTheEnabledSource() {
+        val text = "Get cashback on your next payment"
+        val phrase = requireNotNull(normalizeCommerceTransactionPhrase(text))
+        val confirmed = filter.copy(confirmedTransactions = setOf(phrase))
+
+        assertEquals(
+            CommerceMatch(8, CommerceKind.CLEAR_TRANSACTION),
+            matchCommerceText(source, confirmed, title = null, body = "  GET   CASHBACK on your next payment  "),
+        )
+        assertEquals(
+            CommerceMatch(8, CommerceKind.CLEAR_PROMOTION),
+            matchCommerceText(source, confirmed, title = text, body = "Get cashback on your next payment today"),
+        )
+        assertNull(matchCommerceText(source.copy(profileId = 2), confirmed, title = null, body = text))
+        assertNull(matchCommerceText(source, confirmed.copy(enabled = false), title = null, body = text))
+        assertNull(matchCommerceText(source, confirmed, title = text, body = "Content  hidden"))
+        assertNull(matchCommerceText(source, confirmed, title = text, body = null))
+        assertNull(normalizeCommerceTransactionPhrase("Your OTP is 000000. Use coupon SAVE20."))
+    }
+
+    @Test
+    fun confirmationDoesNotInventCommerceMatchesAndSafetyStillWins() {
+        val plain = "Delivery information"
+        val promo = "Payment update: cashback details"
+        val confirmed =
+            filter.copy(confirmedTransactions = setOf(plain, promo).mapNotNull(::normalizeCommerceTransactionPhrase).toSet())
+        val commerce = matchCommerceText(source, confirmed, title = null, body = promo)
+        assertNull(matchCommerceText(source, confirmed, title = null, body = plain))
+        assertEquals(CommerceMatch(8, CommerceKind.CLEAR_TRANSACTION), commerce)
+        val unreadableSafety =
+            NotificationSafetyInput(SourceSafetyContext.POSSIBLE_SAFETY_ALERT, SafetyEvidence.INCONCLUSIVE, emptyList(), false)
+        assertEquals(
+            CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.POSSIBLE_SAFETY_ALERT)),
+            evaluateCapturePolicy(CapturePolicyInput(safety = unreadableSafety, enabledCommerce = commerce)),
+        )
+    }
+
     private fun match(body: CharSequence): CommerceMatch? = matchCommerceText(source, filter, title = null, body = body)
 }

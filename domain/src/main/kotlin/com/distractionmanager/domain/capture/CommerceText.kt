@@ -9,11 +9,14 @@ data class CommerceFilterRule(
     val ruleId: Long,
     val source: CommerceSource,
     val enabled: Boolean,
+    val confirmedTransactions: Set<String> = emptySet(),
 )
 
 private const val CLAUSE_START = """(?:^|[.!?\n])\s*"""
 private const val STATEMENT = """(?![^.!?\n]*\?)"""
 private const val PERCENT_OFF = """(?<![0-9])[0-9]{1,3}\s*%\s*off\b"""
+
+private val phraseWhitespace = Regex("""\s+""")
 
 private val unavailableBody =
     Regex(
@@ -62,6 +65,14 @@ private val clearPromotion =
         RegexOption.IGNORE_CASE,
     )
 
+/** Normalizes confirmed whole-alert text while preserving wording and punctuation. */
+fun normalizeCommerceTransactionPhrase(text: CharSequence): String? {
+    val normalized = text.trim().replace(phraseWhitespace, " ").lowercase()
+    return normalized.takeIf {
+        it.isNotEmpty() && !unavailableBody.matches(it) && classifyVerificationText(it) != SafetyEvidence.PROTECTED
+    }
+}
+
 /**
  * Matches the initial English commerce fixtures. Pass unavailable or redacted previews as
  * null; absent or inconclusive text leaves the commerce rule unmatched. The text alone
@@ -76,13 +87,17 @@ fun matchCommerceText(
     if (filter == null || !filter.enabled || filter.source != source) return null
 
     val readableBody = body?.trim() ?: return null
-    if (readableBody.isEmpty() || unavailableBody.matches(readableBody)) return null
+    if (readableBody.isEmpty() || unavailableBody.matches(readableBody.replace(phraseWhitespace, " "))) return null
 
     val fields = listOfNotNull(title, readableBody)
+    val hasPromotionSignal = fields.any(promotionHint::containsMatchIn)
     val kind =
         when {
             fields.any(::isClearTransaction) -> CommerceKind.CLEAR_TRANSACTION
-            fields.any(promotionHint::containsMatchIn) && fields.any(transactionHint::containsMatchIn) ->
+            hasPromotionSignal &&
+                filter.confirmedTransactions.isNotEmpty() &&
+                normalizeCommerceTransactionPhrase(readableBody) in filter.confirmedTransactions -> CommerceKind.CLEAR_TRANSACTION
+            hasPromotionSignal && fields.any(transactionHint::containsMatchIn) ->
                 CommerceKind.UNCERTAIN_OVERLAP
             fields.any(clearPromotion::containsMatchIn) -> CommerceKind.CLEAR_PROMOTION
             else -> return null

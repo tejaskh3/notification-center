@@ -2,6 +2,9 @@ package com.distractionmanager.manager.rules
 
 import android.content.Context
 import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
+import org.json.JSONArray
+import org.json.JSONException
 
 internal data class AppSource(
     val packageName: String,
@@ -12,6 +15,7 @@ internal data class AppRuleSettings(
     val mode: DeliveryMode = DeliveryMode.INSTANT,
     val alwaysAllow: Boolean = false,
     val commerceEnabled: Boolean = false,
+    val commerceTransactions: Set<String> = emptySet(),
 )
 
 internal class AppRuleStore(
@@ -21,12 +25,13 @@ internal class AppRuleStore(
 
     fun get(source: AppSource): AppRuleSettings {
         val stored = preferences.getString(source.key(), null) ?: return AppRuleSettings()
-        val fields = stored.split(':', limit = 3)
+        val fields = stored.split(':', limit = 4)
         val mode = DeliveryMode.entries.firstOrNull { it.name == fields.first() } ?: DeliveryMode.INSTANT
         return AppRuleSettings(
             mode = mode,
             alwaysAllow = fields.getOrNull(1) == "allow",
             commerceEnabled = fields.getOrNull(2) == "commerce",
+            commerceTransactions = readCommerceTransactions(fields.getOrNull(3)),
         )
     }
 
@@ -41,19 +46,38 @@ internal class AppRuleStore(
         source: AppSource,
         settings: AppRuleSettings,
     ) {
+        val phrases = settings.commerceTransactions.mapNotNull(::normalizeCommerceTransactionPhrase).toSet()
         val editor = preferences.edit()
-        if (settings == AppRuleSettings()) {
+        if (settings.copy(commerceTransactions = phrases) == AppRuleSettings()) {
             editor.remove(source.key())
         } else {
             val allow = if (settings.alwaysAllow) "allow" else ""
-            val commerce = if (settings.commerceEnabled) ":commerce" else ""
-            editor.putString(source.key(), "${settings.mode.name}:$allow$commerce")
+            val commerce = if (settings.commerceEnabled) "commerce" else ""
+            val suffix =
+                when {
+                    phrases.isNotEmpty() -> ":$commerce:${JSONArray(phrases.sorted())}"
+                    commerce.isNotEmpty() -> ":$commerce"
+                    else -> ""
+                }
+            editor.putString(source.key(), "${settings.mode.name}:$allow$suffix")
         }
         editor.apply()
     }
 
     /** Call on an I/O dispatcher during reset. */
     fun clear(): Boolean = preferences.edit().clear().commit()
+
+    private fun readCommerceTransactions(stored: String?): Set<String> {
+        if (stored == null) return emptySet()
+        return try {
+            val phrases = JSONArray(stored)
+            (0 until phrases.length()).mapNotNullTo(mutableSetOf()) { index ->
+                (phrases.opt(index) as? String)?.let(::normalizeCommerceTransactionPhrase)
+            }
+        } catch (_: JSONException) {
+            emptySet()
+        }
+    }
 
     private fun AppSource.key() = "$profileId:$packageName"
 }

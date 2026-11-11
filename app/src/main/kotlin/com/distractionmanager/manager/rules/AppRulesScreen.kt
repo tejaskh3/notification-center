@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.InboxStore
 
@@ -66,6 +67,7 @@ internal fun AppRulesScreen(
     var draftMode by rememberSaveable { mutableStateOf(DeliveryMode.INSTANT) }
     var draftAllow by rememberSaveable { mutableStateOf(false) }
     var draftCommerce by rememberSaveable { mutableStateOf(false) }
+    var draftTransactions by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(context, inboxStore, ruleStore, retry, resumeRevision) {
         loadFailed = false
@@ -93,14 +95,16 @@ internal fun AppRulesScreen(
                             mode = draftMode,
                             alwaysAllow = draftAllow,
                             commerceEnabled = draftCommerce,
+                            transactionText = draftTransactions,
                             chooseMode = { draftMode = it },
                             chooseAlwaysAllow = { draftAllow = it },
                             chooseCommerce = { draftCommerce = it },
+                            changeTransactionText = { draftTransactions = it },
                             goBack = leaveEditor,
-                            save = {
+                            save = { transactions ->
                                 ruleStore.save(
                                     selected.source,
-                                    AppRuleSettings(draftMode, alwaysAllow = draftAllow, commerceEnabled = draftCommerce),
+                                    AppRuleSettings(draftMode, draftAllow, draftCommerce, transactions),
                                 )
                                 leaveEditor()
                                 retry++
@@ -148,6 +152,7 @@ internal fun AppRulesScreen(
                                         draftMode = settings.mode
                                         draftAllow = settings.alwaysAllow
                                         draftCommerce = settings.commerceEnabled
+                                        draftTransactions = settings.commerceTransactions.sorted().joinToString("\n")
                                         selectedProfile = option.source.profileId
                                         selectedPackage = option.source.packageName
                                     },
@@ -170,12 +175,17 @@ private fun AppRuleEditor(
     mode: DeliveryMode,
     alwaysAllow: Boolean,
     commerceEnabled: Boolean,
+    transactionText: String,
     chooseMode: (DeliveryMode) -> Unit,
     chooseAlwaysAllow: (Boolean) -> Unit,
     chooseCommerce: (Boolean) -> Unit,
+    changeTransactionText: (String) -> Unit,
     goBack: () -> Unit,
-    save: () -> Unit,
+    save: (Set<String>) -> Unit,
 ) {
+    val lines = transactionText.lines().filter(String::isNotBlank)
+    val transactions = lines.mapNotNull(::normalizeCommerceTransactionPhrase)
+    val invalidPhrases = transactions.size != lines.size
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = goBack) { Text(stringResource(R.string.app_rules_back_picker)) }
         RulesHeading(option.label)
@@ -221,7 +231,22 @@ private fun AppRuleEditor(
             checked = commerceEnabled,
             onChange = chooseCommerce,
         )
-        Button(onClick = save) {
+        if (commerceEnabled || transactionText.isNotBlank()) {
+            OutlinedTextField(
+                value = transactionText,
+                onValueChange = changeTransactionText,
+                label = { Text(stringResource(R.string.app_rules_transaction_phrases)) },
+                supportingText = {
+                    Text(
+                        stringResource(if (invalidPhrases) R.string.app_rules_transaction_invalid else R.string.app_rules_transaction_help),
+                    )
+                },
+                isError = invalidPhrases,
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Button(onClick = { save(transactions.toSet()) }, enabled = !invalidPhrases) {
             Text(stringResource(R.string.app_rules_save))
         }
     }
