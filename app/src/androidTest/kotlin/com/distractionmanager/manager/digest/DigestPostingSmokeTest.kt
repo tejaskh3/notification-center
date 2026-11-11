@@ -7,11 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
-import com.distractionmanager.domain.digest.DigestDismissalEvidence
-import com.distractionmanager.domain.digest.DigestFocusGate
 import com.distractionmanager.domain.digest.DigestHoldKind
-import com.distractionmanager.domain.digest.DigestInboxState
-import com.distractionmanager.domain.digest.DigestItemCandidate
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DigestClaimStore
@@ -84,23 +80,6 @@ class DigestPostingSmokeTest {
                         ),
                     )
                 database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
-                val candidates =
-                    mapOf(
-                        id to
-                            ScopedDigestCandidate(
-                                source,
-                                DigestItemCandidate(
-                                    savedAt = saved,
-                                    expiresAt = nominal.plusSeconds(7200),
-                                    inboxState = DigestInboxState.ACTIVE_UNREAD,
-                                    alreadyClaimed = false,
-                                    holdKind = DigestHoldKind.ORDINARY_BATCH,
-                                    focusAtCutoff = DigestFocusGate.UNKNOWN,
-                                    focusAtDispatch = DigestFocusGate.UNKNOWN,
-                                    dismissal = DigestDismissalEvidence.ConfirmedAppRemoval,
-                                ),
-                            ),
-                    )
                 val date = nominal.atOffset(ZoneOffset.UTC).toLocalDate()
                 val state =
                     DigestDispatchState(
@@ -114,7 +93,7 @@ class DigestPostingSmokeTest {
                     )
                 val ledger = DigestClaimStore(database)
                 val coordinator = DigestDispatchCoordinator(Mutex(), ledger, publisher, schedules)
-                val result = coordinator.reconcile({ state }) { _, _ -> candidates }
+                val result = coordinator.reconcile({ state }, ledger::candidates)
                 assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
                 val summary =
                     withTimeout(5_000) {
@@ -136,9 +115,9 @@ class DigestPostingSmokeTest {
                     while (manager.activeNotifications.any { it.key == summary.key }) delay(50)
                 }
 
-                assertEquals(DigestDispatchOutcome.NoDueSlot, coordinator.reconcile({ state }) { _, _ -> candidates }.outcome)
+                assertEquals(DigestDispatchOutcome.NoDueSlot, coordinator.reconcile({ state }, ledger::candidates).outcome)
                 val nextReading = dispatch.copy(wallTime = nominal.plusSeconds(3600), elapsedRealtimeMillis = 3_611_000)
-                val next = coordinator.reconcile({ state.copy(clockReading = nextReading) }) { _, _ -> candidates }
+                val next = coordinator.reconcile({ state.copy(clockReading = nextReading) }, ledger::candidates)
                 assertEquals(DigestDispatchOutcome.Empty, next.outcome)
                 assertTrue(manager.activeNotifications.none { it.notification.channelId == DIGEST_CHANNEL_ID })
                 assertEquals(1, inbox.unreadCount(nextReading.wallTime))
