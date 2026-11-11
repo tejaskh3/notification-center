@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -87,6 +88,15 @@ internal fun InboxRoute(
     var editError by remember { mutableStateOf<Int?>(null) }
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
+    var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(store, reload, resumeRevision) {
+        unreadCount =
+            try {
+                store.unreadCount(Instant.now())
+            } catch (_: SQLiteException) {
+                null
+            }
+    }
 
     val query = search.trim()
     // An old request can only update the state allocated for its own inputs.
@@ -125,6 +135,7 @@ internal fun InboxRoute(
 
     InboxContent(
         section = section,
+        unreadCount = unreadCount,
         selectSection = { section = it },
         search = search,
         onSearchChange = { search = it },
@@ -174,6 +185,7 @@ internal fun InboxRoute(
 @Composable
 private fun InboxContent(
     section: InboxSection,
+    unreadCount: Int?,
     selectSection: (InboxSection) -> Unit,
     search: String,
     onSearchChange: (String) -> Unit,
@@ -212,6 +224,12 @@ private fun InboxContent(
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineLarge,
                         )
+                        unreadCount?.let { count ->
+                            Text(
+                                pluralStringResource(R.plurals.inbox_unread_count, count, count),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
                         TextButton(onClick = openInsights) { Text(stringResource(R.string.insights_title)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
