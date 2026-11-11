@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -113,7 +114,11 @@ internal fun InsightsRoute(
         InsightsDisplayRoute(store, displayStore, refreshRevision, saveHidden, back = { showingDisplay = false })
         return
     }
-    val data = remember(store, displayStore, refreshRevision, period) { mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading) }
+    var usageLoadAttempt by remember { mutableIntStateOf(0) }
+    val data =
+        remember(store, displayStore, refreshRevision, period, usageLoadAttempt) {
+            mutableStateOf<InsightsScreenData>(InsightsScreenData.Loading)
+        }
     LaunchedEffect(data) {
         data.value =
             try {
@@ -157,6 +162,7 @@ internal fun InsightsRoute(
         data = data.value,
         period = period,
         selectPeriod = { period = it },
+        retryUsage = { usageLoadAttempt++ },
         appPackage = appPackage,
         selectedDay = selectedDay?.let(LocalDate::ofEpochDay),
         selectDay = { selectedDay = it.toEpochDay() },
@@ -180,6 +186,7 @@ private fun InsightsScreen(
     data: InsightsScreenData,
     period: InsightsPeriod,
     selectPeriod: (InsightsPeriod) -> Unit,
+    retryUsage: () -> Unit,
     appPackage: String?,
     selectedDay: LocalDate?,
     selectDay: (LocalDate) -> Unit,
@@ -250,7 +257,18 @@ private fun InsightsScreen(
 
                 when (data) {
                     InsightsScreenData.Loading -> item { Text(stringResource(R.string.insights_loading)) }
-                    InsightsScreenData.Failed -> item { Text(stringResource(R.string.insights_load_failed)) }
+                    InsightsScreenData.Failed ->
+                        item {
+                            Column {
+                                Text(
+                                    stringResource(R.string.insights_load_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                TextButton(onClick = retryUsage) {
+                                    Text(stringResource(R.string.insights_retry_loading))
+                                }
+                            }
+                        }
                     is InsightsScreenData.Ready ->
                         when {
                             appPackage != null ->

@@ -6,7 +6,8 @@
     <string name="insights_access_off">Usage access is off</string>
     <string name="insights_access_explanation">Allow usage access to collect new app activity. Saved usage stays on this device.</string>
     <string name="insights_loading">Loading usage…</string>
-    <string name="insights_load_failed">Couldn’t load usage. Reopen Insights to retry.</string>
+    <string name="insights_load_failed">Couldn’t load usage.</string>
+    <string name="insights_retry_loading">Retry loading usage</string>
     <string name="insights_no_observed_data">No observed data</string>
     <string name="insights_screen_on">Screen on: %1$s</string>
     <string name="insights_screen_on_unavailable">Screen on: Unavailable</string>
