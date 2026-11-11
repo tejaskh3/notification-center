@@ -1,0 +1,17 @@
+<resources>
+    <string name="inbox_focus_title">Focus schedules</string>
+    <string name="inbox_focus_preview">Schedule preview. Automatic holding is unavailable.</string>
+    <string name="inbox_focus_show">Show app schedules</string>
+    <string name="inbox_focus_hide">Hide app schedules</string>
+    <string name="inbox_focus_open">Delivery open by schedule</string>
+    <string name="inbox_focus_hold">Delivery closed by a hold window</string>
+    <string name="inbox_focus_outside_delivery">Outside delivery windows</string>
+    <string name="inbox_focus_hold_window">Active hold window · %1$s</string>
+    <string name="inbox_focus_delivery_window">Active delivery window · %1$s</string>
+    <string name="inbox_focus_next_opening">Next opening · %1$s</string>
+    <plurals name="inbox_focus_active_apps">
+        <item quantity="one">%d app has an active window</item>
+        <item quantity="other">%d apps have active windows</item>
+    </plurals>
+    <string name="inbox_focus_no_opening">No upcoming opening found</string>
+</resources>
