@@ -1,0 +1,47 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/source_instructions" />
+
+        <Button
+            android:id="@+id/post_now"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/post_now" />
+
+        <Button
+            android:id="@+id/post_later"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/post_later" />
+
+        <Button
+            android:id="@+id/clear_notification"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/clear_notification" />
+
+        <Button
+            android:id="@+id/channel_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/channel_settings" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" />
+    </LinearLayout>
+</ScrollView>

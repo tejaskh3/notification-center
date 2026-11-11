@@ -1,0 +1,15 @@
+<resources>
+    <string name="channel_name">Audible test notifications</string>
+    <string name="notification_title">Synthetic notification</string>
+    <string name="notification_body">Test trial %1$s</string>
+    <string name="post_now">Post now</string>
+    <string name="post_later">Post in 10 seconds</string>
+    <string name="clear_notification">Clear test notification</string>
+    <string name="channel_settings">Open channel settings</string>
+    <string name="source_instructions">Posts synthetic data on one notification key. Clear the shade between baseline trials. Use the delay to lock the screen before posting.</string>
+    <string name="notification_permission_needed">Allow notifications, then try posting again.</string>
+    <string name="notification_blocked">Android is blocking notifications. Check app and channel settings.</string>
+    <string name="scheduled">Posting in 10 seconds.</string>
+    <string name="posted">Requested post for trial %1$s. Check the Android shade.</string>
+    <string name="cleared">Cleared the test notification and any pending post.</string>
+</resources>
