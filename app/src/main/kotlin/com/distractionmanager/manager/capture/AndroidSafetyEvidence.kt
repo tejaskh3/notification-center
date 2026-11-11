@@ -77,8 +77,8 @@ internal fun readAndroidSafetyEvidence(
 
     val messages = readMessages(context, notification, extras)
     val messageEvidence = messages.texts.map { it?.takeIf(CharSequence::isNotBlank)?.let(classifyText) ?: SafetyEvidence.INCONCLUSIVE }
-    // Malformed content prevents inspection of the whole notification that Android would remove.
-    return if (alert.incomplete || messages.incomplete) {
+    // Standard extras do not describe the full content of a custom layout.
+    return if (alert.incomplete || messages.incomplete || notification.hasOpaqueLayout()) {
         NotificationSafetyInput(
             SourceSafetyContext.POSSIBLE_SAFETY_ALERT,
             alert.evidence,
@@ -89,6 +89,9 @@ internal fun readAndroidSafetyEvidence(
         NotificationSafetyInput(sourceContext, alert.evidence, messageEvidence, isGroupSummary = false)
     }
 }
+
+@Suppress("DEPRECATION") // Notification exposes its RemoteViews through these fields on supported APIs.
+private fun Notification.hasOpaqueLayout(): Boolean = contentView != null || bigContentView != null || headsUpContentView != null
 
 private data class AlertTextEvidence(
     val evidence: SafetyEvidence,
