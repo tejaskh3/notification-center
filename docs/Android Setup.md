@@ -49,7 +49,7 @@ Open notification access settings from the manager and enable Distraction Manage
 | Inject evaluation failure | The original stays visible. No commit or cancellation request for the ID. |
 | Inject save rollback | The original stays visible. No committed row or cancellation request for the ID. |
 
-Use a new trial ID for each run. A removal callback records Android's reason and does not by itself identify which listener made the request. Record sound, vibration, heads-up and shade outcomes separately using the physical-device matrix in the [build plan](V1%20Build%20Plan.md).
+Use a new trial ID for each run. A removal callback records Android's reason. The debug log adds a correlation marker only if the same key and trial match a recent request in the current listener connection. Android does not identify the caller, so the marker does not prove attribution. Record sound, vibration, heads-up and shade outcomes separately using the physical-device matrix in the [build plan](V1%20Build%20Plan.md).
 
 ## Emulator smoke results
 
