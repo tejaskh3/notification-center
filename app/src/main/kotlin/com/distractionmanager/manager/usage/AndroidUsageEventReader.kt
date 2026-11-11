@@ -11,8 +11,11 @@ import android.os.Process
 import android.os.UserManager
 import com.distractionmanager.domain.usage.ForegroundEvent
 import com.distractionmanager.domain.usage.UsageActivity
+import com.distractionmanager.domain.usage.UsageCollectionObservation
 import com.distractionmanager.domain.usage.UsageInterval
+import com.distractionmanager.manager.platform.readAndroidClock
 import java.time.Instant
+import java.time.ZoneId
 
 internal sealed interface UsageEventRead {
     /** A successful query can still return partial history. This result carries no coverage claim. */
@@ -31,6 +34,25 @@ internal class AndroidUsageEventReader(
     context: Context,
 ) {
     private val appContext = context.applicationContext
+
+    fun observe(): UsageCollectionObservation {
+        val accessVerified =
+            try {
+                val ops = appContext.getSystemService(AppOpsManager::class.java)
+                val users = appContext.getSystemService(UserManager::class.java)
+                ops != null && users?.isUserUnlocked == true && hasUsageAccess(ops)
+            } catch (_: SecurityException) {
+                false
+            }
+        val clock = readAndroidClock(appContext)
+        return UsageCollectionObservation(
+            wallTime = clock.wallTime,
+            elapsedRealtimeMillis = clock.elapsedRealtimeMillis,
+            bootCount = clock.bootCount,
+            zone = ZoneId.systemDefault(),
+            accessVerified = accessVerified,
+        )
+    }
 
     /** Performs a system query and copies its event cursor. Call from the collector's I/O context. */
     @SuppressLint("MissingPermission") // The usage-stats AppOp is checked around the protected query.
@@ -51,10 +73,13 @@ internal class AndroidUsageEventReader(
             val cursor =
                 stats.queryEvents(ceilingMillis(window.start), ceilingMillis(window.endExclusive))
                     ?: return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
+            // Android also uses an empty cursor for certain service failures.
+            if (!cursor.hasNextEvent()) return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
             val event = UsageEvents.Event()
             val observed =
                 buildList {
-                    while (cursor.hasNextEvent() && cursor.getNextEvent(event)) {
+                    while (cursor.hasNextEvent()) {
+                        if (!cursor.getNextEvent(event)) return UsageEventRead.Unavailable.QUERY_UNAVAILABLE
                         normalizeForegroundEvent(event.eventType, event.timeStamp, event.packageName, event.className)?.let(::add)
                     }
                 }
