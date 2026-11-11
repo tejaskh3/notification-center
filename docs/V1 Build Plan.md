@@ -170,6 +170,23 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 **Tests and exit.** Run schema migrations, real-world listener/WorkManager recovery and source-action regressions, backup/restore and transfer, Play disclosure and Data safety checks, accessibility with TalkBack and large text, and the PRD budgets for latency, battery, size, storage and rules/parser coverage. Run the 20–50 tester two-week pilot with voluntary baseline and day 7/14 reports. Record denominators and missing responses. Investigate every credible important-alert miss before expansion. Keep aggregate Play Console retention separate from pilot feedback. Record the final go/no-go decision and known device limitations.
 
+**Samsung rule latency.** The API 36 Samsung SM-M075F debug instrumentation run used 200 warmups and 1,000 measured evaluations per fixture. Each evaluation included the Android safety adapter and policy evaluator, with commerce text matching for the promotion. All expected decisions passed.
+
+| Synthetic alert | p95 (ms) | Maximum (ms) |
+| --- | --- | --- |
+| Routine app alert | 0.087 | 0.404 |
+| Redacted sensitive alert | 0.079 | 0.119 |
+| Commerce promotion | 0.192 | 0.289 |
+| 25-message bundle containing an OTP | 0.627 | 0.735 |
+
+The measured paths stayed under the 20 ms target. This run covers warm evaluation with a supplied source context. Cold startup, source discovery, persistence and listener callback timing remain outside this measurement. With the debug app and test APK installed, run:
+
+```sh
+adb shell am instrument -w -r \
+  -e class com.distractionmanager.manager.capture.CaptureLatencyTest \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 **Inbox storage measurement.** On the API 36 emulator, a separate SQLite database used the exported Room v7 schema, including its inbox indexes and FTS4 sync triggers. Each fixture inserted 90 daily batches across 25 synthetic apps and two profiles, with distinct notification keys and text references. After truncating the WAL, each database passed integrity and an indexed lookup for the last row's unique reference.
 
 | Alerts per day | Rows | ASCII preview bytes per row | Database bytes |
