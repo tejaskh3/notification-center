@@ -9,19 +9,8 @@ fi
 aapt2=$1
 apk=$2
 if [[ $# -eq 3 ]]; then
-    expected_signer=$(printf '%s' "$3" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-    if [[ ! "$expected_signer" =~ ^[[:xdigit:]]{64}$ ]]; then
-        echo "Expected a SHA-256 signing certificate fingerprint" >&2
-        exit 2
-    fi
-
-    certificate_report=$("$(dirname "$aapt2")/apksigner" verify --print-certs "$apk")
-    actual_signer=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' <<< "$certificate_report")
-    if [[ "$actual_signer" != "$expected_signer" ]]; then
-        echo "Release APK signing certificate does not match the expected SHA-256 fingerprint" >&2
-        exit 1
-    fi
-    echo "Release APK signature and signing certificate verified"
+    source "$(dirname "${BASH_SOURCE[0]}")/apk_signing.sh"
+    verify_apk_signer "$(dirname "$aapt2")/apksigner" "$apk" "$3"
 fi
 
 permissions=$("$aapt2" dump permissions "$apk")
