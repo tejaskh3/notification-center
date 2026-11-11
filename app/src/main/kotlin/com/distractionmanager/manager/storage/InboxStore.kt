@@ -128,15 +128,23 @@ internal class InboxStore(
             if (!dao.hasExpiredEntries(cutoff)) return@useWriterConnection 0
             if (connection.inTransaction()) return@useWriterConnection dao.prune(cutoff)
 
-            // Give the expiry write its own WAL space and release that space when it commits.
+            // Checkpoint between batches to bound the WAL growth of a large expiry pass.
             connection.tryTruncateWal()
-            dao.prune(cutoff).also { connection.tryTruncateWal() }
+            var removed = 0
+            do {
+                val batch = dao.pruneBatch(cutoff, PRUNE_BATCH_SIZE)
+                removed += batch
+                if (batch > 0) connection.tryTruncateWal()
+            } while (batch == PRUNE_BATCH_SIZE)
+            removed
         }
     }
 
     private suspend fun searchQuery(text: String): String = database.useWriterConnection { it.inboxSearchQuery(text) }
 
     private companion object {
+        const val PRUNE_BATCH_SIZE = 250
+
         suspend fun List<InboxEntry>.withDecodedPreviews(): List<InboxEntry> =
             if (any { it.compressedPreview != null }) {
                 withContext(Dispatchers.Default) { map(InboxEntry::withDecodedPreview) }

@@ -187,4 +187,16 @@ internal interface InboxDao {
 
     @Query("DELETE FROM inbox_entry WHERE savedAtMillis <= :cutoff")
     suspend fun prune(cutoff: Long): Int
+
+    @Query(
+        """
+        DELETE FROM inbox_entry WHERE id IN (
+            SELECT id FROM inbox_entry WHERE savedAtMillis <= :cutoff ORDER BY savedAtMillis, id LIMIT :limit
+        )
+        """,
+    )
+    suspend fun pruneBatch(
+        cutoff: Long,
+        limit: Int,
+    ): Int
 }
