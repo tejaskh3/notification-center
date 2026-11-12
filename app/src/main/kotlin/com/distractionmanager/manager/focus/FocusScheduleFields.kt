@@ -1,8 +1,8 @@
 package com.distractionmanager.manager.focus
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
@@ -66,19 +66,19 @@ internal fun FocusScheduleFields(
             )
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = current.start,
             onValueChange = { update(current.copy(start = it.take(5))) },
             label = { Text(stringResource(R.string.focus_start)) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
         OutlinedTextField(
             value = current.end,
             onValueChange = { update(current.copy(end = it.take(5))) },
             label = { Text(stringResource(R.string.focus_end)) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
     }
