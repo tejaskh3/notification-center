@@ -12,4 +12,5 @@
     <string name="insights_notifications_on_date">Notifications on %1$s</string>
     <string name="insights_notifications_date_unavailable">No observed notification data for this date.</string>
     <string name="insights_notifications_no_past_days">No earlier dates with observed notifications.</string>
+    <string name="insights_notifications_interrupted_day">Notification counting was interrupted on this date. Counts may be incomplete.</string>
 </resources>

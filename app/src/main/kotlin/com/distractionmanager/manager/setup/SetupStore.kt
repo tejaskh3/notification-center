@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 internal data class NotificationCountPreference(
     val enabled: Boolean,
@@ -17,6 +18,10 @@ internal class SetupStore(
     private val mutableNotificationCounts =
         MutableStateFlow(NotificationCountPreference(preferences.getBoolean(COUNT_NOTIFICATIONS, false), 0))
     val notificationCounts = mutableNotificationCounts.asStateFlow()
+
+    private val mutableLastCountInterruption =
+        MutableStateFlow(preferences.getLong(LAST_COUNT_INTERRUPTION, Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE })
+    val lastCountInterruption = mutableLastCountInterruption.asStateFlow()
 
     val isConfigured: Boolean
         get() = !resetPending && preferences.getBoolean(MANUAL_CHECKING, false)
@@ -34,6 +39,13 @@ internal class SetupStore(
         updateNotificationCounts(enabled)
     }
 
+    fun recordCountInterruption(date: LocalDate) {
+        val epochDay = date.toEpochDay()
+        if (!isConfigured || !notificationCounts.value.enabled || lastCountInterruption.value == epochDay) return
+        preferences.edit().putLong(LAST_COUNT_INTERRUPTION, epochDay).apply()
+        mutableLastCountInterruption.value = epochDay
+    }
+
     // Persist intent before clearing data in other stores, so a restart can finish deletion.
     fun beginReset(): Boolean {
         val saved =
@@ -42,7 +54,10 @@ internal class SetupStore(
                 .clear()
                 .putBoolean(RESET_PENDING, true)
                 .commit()
-        if (saved) updateNotificationCounts(false)
+        if (saved) {
+            updateNotificationCounts(false)
+            mutableLastCountInterruption.value = null
+        }
         return saved
     }
 
@@ -56,5 +71,6 @@ internal class SetupStore(
         const val MANUAL_CHECKING = "manual_checking"
         const val RESET_PENDING = "reset_pending"
         const val COUNT_NOTIFICATIONS = "count_notifications"
+        const val LAST_COUNT_INTERRUPTION = "last_count_interruption"
     }
 }

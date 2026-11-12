@@ -9,6 +9,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.setup.AccessStatusNotificationListener
+import com.distractionmanager.manager.setup.SetupStore
 import com.distractionmanager.manager.setup.hasNotificationListenerAccess
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class LocalMaintenanceRecoveryTest {
     @Test
@@ -44,6 +46,15 @@ class LocalMaintenanceRecoveryTest {
             app.setupStore.completeManualSetup()
             runMaintenance(workManager)
             withTimeout(15_000) { connected.first { it } }
+
+            app.setupStore.setNotificationCountsEnabled(true)
+            NotificationListenerService.requestUnbind(listener)
+            withTimeout(15_000) { connected.first { !it } }
+            val interruptionDay = LocalDate.now().toEpochDay()
+            assertEquals(interruptionDay, app.setupStore.lastCountInterruption.value)
+            runMaintenance(workManager)
+            withTimeout(15_000) { connected.first { it } }
+            assertEquals(interruptionDay, SetupStore(app).lastCountInterruption.value)
         }
     }
 
