@@ -225,6 +225,7 @@ private fun AppRuleEditor(
             onChange = chooseAlwaysAllow,
         )
         HorizontalDivider()
+        CommerceCategorySuggestion(option.source.packageName)
         AppRuleSwitch(
             title = R.string.app_rules_commerce,
             description = R.string.app_rules_commerce_description,
@@ -251,6 +252,25 @@ private fun AppRuleEditor(
         }
     }
 }
+
+@Composable
+private fun CommerceCategorySuggestion(packageName: String) {
+    val category = commerceCategorySuggestion(packageName) ?: return
+    Text(
+        stringResource(R.string.app_rules_commerce_category_suggestion, stringResource(category)),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@StringRes
+private fun commerceCategorySuggestion(packageName: String): Int? =
+    when (packageName) {
+        "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.myntra.android" -> R.string.app_rules_commerce_shopping
+        "in.swiggy.android", "com.application.zomato" -> R.string.app_rules_commerce_food
+        "com.phonepe.app", "net.one97.paytm" -> R.string.app_rules_commerce_fintech
+        "com.makemytrip" -> R.string.app_rules_commerce_travel
+        else -> null
+    }
 
 @Composable
 private fun AppRuleSwitch(

@@ -19,6 +19,11 @@
     <string name="app_rules_always_allow">Always Allow</string>
     <string name="app_rules_always_allow_description">Let Android deliver alerts even during Focus or when the selected mode would hold them.</string>
     <string name="app_rules_commerce">Filter commerce alerts</string>
+    <string name="app_rules_commerce_category_suggestion">Suggested category: %1$s</string>
+    <string name="app_rules_commerce_shopping">Shopping</string>
+    <string name="app_rules_commerce_food">Food</string>
+    <string name="app_rules_commerce_fintech">Fintech</string>
+    <string name="app_rules_commerce_travel">Travel</string>
     <string name="app_rules_commerce_description">The filter checks English alert text when automatic holding is available. Clear promotions go to the inbox without a digest. Clear transactions follow Instant and may wait during Focus. When promotion and transaction signals overlap and the transaction is uncertain, your mode applies, with Batch in place of Mute.</string>
     <string name="app_rules_transaction_phrases">Confirmed transaction text</string>
     <string name="app_rules_transaction_help">Enter the full alert text, one confirmed transaction per line. Remove a line to forget it. Matching ignores case and repeated spaces. Focus still applies.</string>
