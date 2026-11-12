@@ -61,7 +61,7 @@ adb devices -l
 python3 scripts/spike_emulator_smoke.py emulator-5554
 ```
 
-Replace `emulator-5554` with the listed emulator serial. The script checks Instant, Hold, both failure modes, and listener permission revocation and recovery.
+Replace `emulator-5554` with the listed emulator serial. The script checks Instant, Hold, both failure modes, listener permission revocation and recovery, and a same-key replacement before the debug cancellation generation check. It uses the active Android user. Use a disposable emulator user to isolate the saved synthetic trials and permission changes.
 
 On 11 November 2026, the debug APKs from commit `7d92d36` passed the following smoke cases on an ARM64 Android 16 (API 36) emulator. Both apps were exercised through their launcher activities. The shade checks used Android's active notification list, and the saved-state checks used the manager's refresh action.
 
@@ -75,6 +75,8 @@ On 11 November 2026, the debug APKs from commit `7d92d36` passed the following s
 The scripted rerun also passed access revocation and recovery. An alert posted with access revoked stayed active and out of the inbox. After access was restored, a fresh Hold trial was saved and removed.
 
 This run used a headless emulator with audio disabled. Sound, vibration, heads-up and lock-screen presentation, OEM recovery, and physical-device race cases remain pending on the Pixel and budget handset. Use the [build plan's feasibility matrix](V1%20Build%20Plan.md) for that gate.
+
+A fresh API 36 16 KB emulator user reran the smoke from `78e3de1` with the added same-key case. The replacement used the original Android key. The first trial logged a stale cancellation skip, the replacement committed before its cancellation request, and both copies remained saved. This trial covers replacement before the generation check.
 
 ## Samsung physical-device results
 

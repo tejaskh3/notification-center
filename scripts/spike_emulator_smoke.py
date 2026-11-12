@@ -19,6 +19,7 @@ WINDOW = "/data/local/tmp/distraction-manager-spike-window.xml"
 class Emulator:
     def __init__(self, serial):
         self.serial = serial
+        self.user = self.adb("shell", "am", "get-current-user").strip()
 
     def adb(self, *args):
         return subprocess.check_output(
@@ -26,7 +27,7 @@ class Emulator:
         )
 
     def launch(self, package, activity):
-        self.adb("shell", "am", "start", "-W", "-n", f"{package}/.{activity}")
+        self.adb("shell", "am", "start", "-W", "--user", self.user, "-n", f"{package}/.{activity}")
 
     def nodes(self):
         self.adb("shell", "uiautomator", "dump", WINDOW)
@@ -45,7 +46,7 @@ class Emulator:
 
     def source_keys(self):
         lines = self.adb("shell", "cmd", "notification", "list").splitlines()
-        return [line.strip() for line in lines if f"|{SOURCE}|" in line]
+        return [line.strip() for line in lines if line.strip().startswith(f"{self.user}|{SOURCE}|")]
 
     def post(self):
         self.tap("Post now")
@@ -68,7 +69,7 @@ class Emulator:
         marker = "listener_connected" if enabled else "listener_disconnected"
         previous_count = self.logs().count(marker)
         action = "allow_listener" if enabled else "disallow_listener"
-        self.adb("shell", "cmd", "notification", action, LISTENER)
+        self.adb("shell", "cmd", "notification", action, LISTENER, self.user)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             if self.logs().count(marker) > previous_count:
@@ -82,10 +83,10 @@ class Emulator:
         if self.adb("shell", "getprop", "sys.boot_completed").strip() != "1":
             raise AssertionError("Wait for the emulator to finish booting")
         self.adb("shell", "wm", "dismiss-keyguard")
-        self.adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk")
-        self.adb("install", "-r", "spike-source/build/outputs/apk/debug/spike-source-debug.apk")
-        self.adb("shell", "pm", "grant", SOURCE, "android.permission.POST_NOTIFICATIONS")
-        self.adb("shell", "cmd", "notification", "disallow_listener", LISTENER)
+        self.adb("install", "--no-incremental", "--user", self.user, "-r", "app/build/outputs/apk/debug/app-debug.apk")
+        self.adb("install", "--no-incremental", "--user", self.user, "-r", "spike-source/build/outputs/apk/debug/spike-source-debug.apk")
+        self.adb("shell", "pm", "grant", "--user", self.user, SOURCE, "android.permission.POST_NOTIFICATIONS")
+        self.adb("shell", "cmd", "notification", "disallow_listener", LISTENER, self.user)
         self.set_listener_access(True)
 
 
@@ -117,7 +118,7 @@ def exercise_mode(emulator, mode):
         )
         if emulator.source_keys():
             raise AssertionError(f"Held trial {trial} is still active")
-        emulator.adb("shell", "am", "force-stop", MANAGER)
+        emulator.adb("shell", "am", "force-stop", "--user", emulator.user, MANAGER)
     else:
         require_order(events, ("callback", "left_to_android"))
         if not emulator.source_keys() or any("commit" in line or "cancel_requested" in line for line in events):
@@ -145,6 +146,48 @@ def exercise_revoke_and_recover(emulator):
     print("PASS access revocation and recovery", flush=True)
 
 
+def exercise_same_key_replacement(emulator):
+    emulator.launch(MANAGER, "SpikeActivity")
+    emulator.tap("Hold with delayed cancellation")
+    emulator.launch(SOURCE, "SyntheticSourceActivity")
+    emulator.tap("Clear test notification")
+    first = emulator.post()
+    require_order(emulator.trial_events(first), ("callback", "commit"))
+    original_keys = emulator.source_keys()
+    if len(original_keys) != 1:
+        raise AssertionError(f"Expected one active source key for trial {first}")
+
+    replacement = emulator.post()
+    if replacement == first or emulator.source_keys() != original_keys:
+        raise AssertionError("The source did not replace the first trial on the same active key")
+
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        first_events = emulator.trial_events(first)
+        replacement_events = emulator.trial_events(replacement)
+        if (
+            any("cancel_skipped_stale" in event for event in first_events)
+            and any("removed_reason_10" in event for event in replacement_events)
+            and not emulator.source_keys()
+        ):
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError(f"Replacement did not settle: {first_events}, {replacement_events}")
+
+    require_order(first_events, ("callback", "commit", "cancel_skipped_stale"))
+    if any("cancel_requested" in event for event in first_events):
+        raise AssertionError(f"Trial {first} requested cancellation after it was replaced")
+    require_order(
+        replacement_events,
+        ("callback", "commit", "cancel_requested", "removed_reason_10"),
+    )
+    emulator.launch(MANAGER, "SpikeActivity")
+    emulator.assert_inbox(first, True)
+    emulator.assert_inbox(replacement, True)
+    print("PASS same-key replacement before the generation check", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", help="ADB serial of a dedicated emulator")
@@ -157,6 +200,7 @@ def main():
     for mode in ("Instant", "Hold", "Inject evaluation failure", "Inject save rollback"):
         exercise_mode(emulator, mode)
     exercise_revoke_and_recover(emulator)
+    exercise_same_key_replacement(emulator)
 
 
 if __name__ == "__main__":
