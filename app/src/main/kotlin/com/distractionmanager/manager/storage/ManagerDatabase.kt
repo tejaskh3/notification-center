@@ -32,7 +32,7 @@ import java.io.File
         DailyNotificationCountRecord::class,
         NotificationCountCheckpointRecord::class,
     ],
-    version = 18,
+    version = 19,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -78,14 +78,15 @@ internal abstract class ManagerDatabase : RoomDatabase() {
 
         private fun RoomDatabase.Builder<ManagerDatabase>.configure(): RoomDatabase.Builder<ManagerDatabase> =
             setDriver(BundledSQLiteDriver())
-                .addMigrations(MigrateInboxSearchToFts5)
-                .addCallback(InboxSearchCallback)
+                .addMigrations(MigrateInboxSearchToFts5, MigrateInboxGenerationIdentity)
+                .addCallback(InboxStorageCallback)
     }
 }
 
-private object InboxSearchCallback : RoomDatabase.Callback() {
+private object InboxStorageCallback : RoomDatabase.Callback() {
     override fun onCreate(connection: SQLiteConnection) {
         connection.createInboxSearch()
+        connection.createInboxGenerationIdentity()
     }
 }
 

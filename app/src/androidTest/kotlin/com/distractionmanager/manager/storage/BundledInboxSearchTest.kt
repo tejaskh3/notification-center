@@ -271,7 +271,7 @@ class BundledInboxSearchTest {
                     Room
                         .databaseBuilder(context, ManagerDatabase::class.java, file.path)
                         .setDriver(cappedDriver)
-                        .addMigrations(MigrateInboxSearchToFts5)
+                        .addMigrations(MigrateInboxSearchToFts5, MigrateInboxGenerationIdentity)
                         .build()
                 try {
                     val failure = runCatching { InboxStore(capped).unreadCount(now) }.exceptionOrNull()

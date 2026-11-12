@@ -314,17 +314,22 @@ class InboxStorageMeasurementTest {
         }
 
     @Test
-    fun measurePopulatedV17Upgrade() =
+    fun measurePopulatedV17Upgrade() = measurePopulatedUpgrade(17)
+
+    @Test
+    fun measurePopulatedV18Upgrade() = measurePopulatedUpgrade(18)
+
+    private fun measurePopulatedUpgrade(sourceVersion: Int) =
         runBlocking {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
-            assumeTrue(InstrumentationRegistry.getArguments().getString("measurePopulatedV17Upgrade") == "true")
+            assumeTrue(InstrumentationRegistry.getArguments().getString("measurePopulatedV${sourceVersion}Upgrade") == "true")
             val context = instrumentation.targetContext
-            val path = File(context.noBackupFilesDir, "v17-upgrade-fixture.db")
-            check(path.isFile) { "Seed the Room v17 fixture before running this measurement" }
+            val path = File(context.noBackupFilesDir, "v$sourceVersion-upgrade-fixture.db")
+            check(path.isFile) { "Seed the Room v$sourceVersion fixture before running this measurement" }
             BundledSQLiteDriver().open(path.path).use { old ->
                 old.prepare("PRAGMA user_version").use { rows ->
                     assertTrue(rows.step())
-                    assertEquals(17, rows.getInt(0))
+                    assertEquals(sourceVersion, rows.getInt(0))
                 }
             }
             val wal = File(path.path + "-wal")
@@ -353,6 +358,7 @@ class InboxStorageMeasurementTest {
                 val latest = 119_999
                 assertEquals(fixturePreview(latest), store.search(reference(latest), history = false, now).single().preview)
                 assertRowCount(database, "inbox_entry", 90_000)
+                assertRowCount(database, "inbox_generation", 90_000)
                 assertRowCount(database, "confirmed_inbox_removal", 67_500)
                 assertRowCount(database, "digest_item_claim", 67_500)
                 database.fixtureQuery("SELECT COUNT(verifiedSenderValue), COUNT(verifiedConversationId) FROM inbox_entry") { rows ->
@@ -369,7 +375,7 @@ class InboxStorageMeasurementTest {
                     assertEquals(0, rows.getInt(0))
                 }
                 val report =
-                    "source_version=17 rows=90000 initial_bytes=$initial peak_sampled_bytes=${peak.get()} " +
+                    "source_version=$sourceVersion rows=90000 initial_bytes=$initial peak_sampled_bytes=${peak.get()} " +
                         "checkpointed_bytes=${footprint()} first_access_ms=$upgradeMillis"
                 instrumentation.sendStatus(0, Bundle().apply { putString("populated_upgrade", report) })
             } finally {

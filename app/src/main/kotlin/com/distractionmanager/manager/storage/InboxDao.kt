@@ -14,10 +14,7 @@ import com.distractionmanager.domain.capture.ChatSource
 
 @Entity(
     tableName = "inbox_entry",
-    indices = [
-        Index(value = ["sourcePackage", "profileId", "sourceKey", "generation"], unique = true),
-        Index("savedAtMillis"),
-    ],
+    indices = [Index("savedAtMillis")],
 )
 internal data class InboxEntry(
     val sourcePackage: String,
