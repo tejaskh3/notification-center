@@ -16,6 +16,8 @@ class NotificationSafetyTest {
                 "₹500 debited from your account. Cashback was applied.",
                 "Transaction completed. INR 1,250.00 was credited to your bank account.",
                 "Rs. 250.00 has been credited to your account.",
+                "₹ १,२५०.०० debited from your account.",
+                "INR ২৫০.০০ credited to your bank account.",
             )
         for (receipt in receipts) assertEquals(receipt, SafetyEvidence.PROTECTED, classifyVisibleSafetyText(receipt))
     }
@@ -26,6 +28,8 @@ class NotificationSafetyTest {
             listOf(
                 "Get ₹500 credited to your account today.",
                 "₹500 credited to your account? Check this offer.",
+                "Get ₹ ५०० credited to your account today.",
+                "₹ ৫০ credited to your account? Check this offer.",
                 "Earn cashback on your next payment.",
             )
         for (text in marketing) assertEquals(text, SafetyEvidence.INCONCLUSIVE, classifyVisibleSafetyText(text))

@@ -56,11 +56,13 @@ class AndroidSafetyEvidenceTest {
 
     @Test
     fun debitReceiptWithCashbackBypassesFocusWithoutCommerceOptIn() {
-        val alert = builder().setContentText("₹500 debited from your account. Cashback was applied.").build()
-        val evidence = readAndroidSafetyEvidence(context, alert, SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL)
-        val decision = evaluateCapturePolicy(CapturePolicyInput(evidence, focusHold = FocusHold(1)))
+        for (amount in listOf("₹500", "₹ ५००")) {
+            val alert = builder().setContentText("$amount debited from your account. Cashback was applied.").build()
+            val evidence = readAndroidSafetyEvidence(context, alert, SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL)
+            val decision = evaluateCapturePolicy(CapturePolicyInput(evidence, focusHold = FocusHold(1)))
 
-        assertEquals(CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT)), decision)
+            assertEquals(CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT)), decision)
+        }
     }
 
     @Test
