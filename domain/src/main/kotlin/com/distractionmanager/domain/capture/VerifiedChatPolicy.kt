@@ -130,7 +130,7 @@ fun matchVerifiedChatRules(
                 .minWithOrNull(compareBy({ it.kind != AllowKind.EXPLICIT }, AllowMatch::ruleId))
         }
 
-    val groupKey = evidence.groupKey()
+    val groupKey = evidence.verifiedGroupKey()
     val groupRule = groupKey?.let { key -> groups.asSequence().filter { it.group == key }.singleOrNull() }
     val chat =
         groupRule?.let {
@@ -161,8 +161,7 @@ fun greetingGroupForHeldChat(
     evidence: VerifiedChatEvidence,
     decision: CaptureDecision,
 ): ChatGroupKey? {
-    if (!evidence.hasUsableChatContext()) return null
-    val group = evidence.groupKey() ?: return null
+    val group = evidence.verifiedGroupKey() ?: return null
     val held =
         when (decision) {
             is CaptureDecision.HoldForFocus -> true
@@ -186,7 +185,9 @@ private fun VerifiedChatEvidence.hasUsableChatContext(): Boolean =
 
 private fun ChatContext.Direct.exactPhoneTitle(): String? = phoneNumberTitle?.takeIf(canonicalPhoneNumber::matches)
 
-private fun VerifiedChatEvidence.groupKey(): ChatGroupKey? {
+/** Identity established by the source adapter for an observed group. */
+fun VerifiedChatEvidence.verifiedGroupKey(): ChatGroupKey? {
+    if (!hasUsableChatContext()) return null
     val group = context as? ChatContext.Group ?: return null
     val id = group.stableConversationId?.takeUnless(String::isBlank) ?: return null
     return ChatGroupKey(source, id)

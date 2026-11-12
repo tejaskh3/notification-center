@@ -9,6 +9,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.SkipQueryVerification
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 
 @Entity(
     tableName = "inbox_entry",
@@ -39,7 +41,12 @@ internal data class InboxEntry(
     val digestHoldKind: String? = null,
     @Embedded(prefix = "verifiedSender") val verifiedSender: InboxVerifiedSender? = null,
     val greetingConversationId: String? = null,
-)
+    val verifiedConversationId: String? = null,
+) {
+    // Greeting rows saved before verifiedConversationId was added already carry a verified group.
+    fun verifiedGroup(): ChatGroupKey? =
+        (verifiedConversationId ?: greetingConversationId)?.let { ChatGroupKey(ChatSource(sourcePackage, profileId.toLong()), it) }
+}
 
 internal data class InboxSource(
     val sourcePackage: String,
