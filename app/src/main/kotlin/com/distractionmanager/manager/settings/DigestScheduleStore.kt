@@ -20,8 +20,9 @@ internal class DigestScheduleStore(
 ) {
     constructor(context: Context) : this(context.getSharedPreferences("digest_schedule", Context.MODE_PRIVATE))
 
-    fun read(): SavedDigestSchedule {
-        val values = preferences.all
+    fun read(): SavedDigestSchedule = read(preferences.all)
+
+    private fun read(values: Map<String, *>): SavedDigestSchedule {
         val revision = (values[REVISION_KEY] as? Long)?.coerceAtLeast(0) ?: 0
         val fallback = emptySchedule.copy(revision = revision)
         val encoded = values[SCHEDULE_KEY] as? String ?: return fallback
@@ -49,7 +50,8 @@ internal class DigestScheduleStore(
         schedule: DigestSlotSchedule,
         changedAt: Instant,
     ): Boolean {
-        val previous = read()
+        val values = preferences.all
+        val previous = read(values)
         if (previous.schedule == schedule) return true
         val document =
             JSONObject()
@@ -57,11 +59,21 @@ internal class DigestScheduleStore(
                 .put("weekdays", JSONArray(schedule.weekdayMinutes.sorted()))
                 .put("weekends", JSONArray(schedule.weekendMinutes.sorted()))
                 .put("resumeAfter", changedAt.toEpochMilli())
-        return preferences
+        val saved =
+            preferences
+                .edit()
+                .putString(SCHEDULE_KEY, document.toString())
+                .putLong(REVISION_KEY, Math.incrementExact(previous.revision))
+                .commit()
+        if (saved) return true
+
+        // SharedPreferences changes the in-memory values even if the write fails.
+        preferences
             .edit()
-            .putString(SCHEDULE_KEY, document.toString())
-            .putLong(REVISION_KEY, Math.incrementExact(previous.revision))
-            .commit()
+            .putString(SCHEDULE_KEY, values[SCHEDULE_KEY] as? String)
+            .restoreLong(REVISION_KEY, values[REVISION_KEY] as? Long)
+            .apply()
+        return false
     }
 
     /** Persist observed posting denial so recovery skips slots that have already passed. */
@@ -77,7 +89,18 @@ internal class DigestScheduleStore(
         val recovery = if (allowed) maxOf(previousRecovery ?: observedAt, observedAt) else previousRecovery
         val editor = preferences.edit().putBoolean(POSTING_ALLOWED_KEY, allowed)
         if (recovery != null) editor.putLong(POSTING_RECOVERY_KEY, recovery.toEpochMilli())
-        if (!editor.commit()) throw SQLException("Could not save digest posting availability")
+        if (!editor.commit()) {
+            val restore = preferences.edit().restoreLong(POSTING_RECOVERY_KEY, previousRecovery?.toEpochMilli())
+            if (previouslyAllowed ==
+                null
+            ) {
+                restore.remove(POSTING_ALLOWED_KEY)
+            } else {
+                restore.putBoolean(POSTING_ALLOWED_KEY, previouslyAllowed)
+            }
+            restore.apply()
+            throw SQLException("Could not save digest posting availability")
+        }
         return recovery
     }
 
@@ -96,5 +119,10 @@ internal class DigestScheduleStore(
         val emptySchedule = SavedDigestSchedule(DigestSlotSchedule(false, emptySet(), emptySet()), 0, null)
     }
 }
+
+private fun SharedPreferences.Editor.restoreLong(
+    key: String,
+    value: Long?,
+): SharedPreferences.Editor = if (value == null) remove(key) else putLong(key, value)
 
 private fun JSONArray.minutes(): Set<Int> = (0 until length()).mapTo(mutableSetOf()) { getInt(it) }
