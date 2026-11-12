@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +64,7 @@ import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.storage.INBOX_PAGE_SIZE
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
+import com.distractionmanager.manager.storage.InboxVerifiedSender
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -78,6 +81,38 @@ private enum class InboxSection(
     ACTIVE(R.string.inbox_active),
     HISTORY(R.string.inbox_history),
 }
+
+private enum class InboxView(
+    val title: Int,
+) {
+    TIME(R.string.inbox_by_time),
+    APP(R.string.inbox_by_app),
+    PERSON(R.string.inbox_by_person),
+}
+
+private sealed interface InboxGroup {
+    data class App(
+        val source: AppSource,
+    ) : InboxGroup
+
+    data class Person(
+        val source: AppSource,
+        val sender: InboxVerifiedSender,
+    ) : InboxGroup
+
+    data object Other : InboxGroup
+}
+
+private fun List<InboxEntry>.groupFor(view: InboxView): Map<InboxGroup?, List<InboxEntry>> =
+    when (view) {
+        InboxView.TIME -> mapOf(null to this)
+        InboxView.APP -> groupBy { InboxGroup.App(AppSource(it.sourcePackage, it.profileId)) }
+        InboxView.PERSON ->
+            groupBy { entry ->
+                entry.verifiedSender?.let { InboxGroup.Person(AppSource(entry.sourcePackage, entry.profileId), it) }
+                    ?: InboxGroup.Other
+            }
+    }
 
 private data class InboxAppClearTarget(
     val source: AppSource,
@@ -114,7 +149,7 @@ internal fun InboxRoute(
 ) {
     var section by rememberSaveable { mutableStateOf(InboxSection.ACTIVE) }
     var search by rememberSaveable { mutableStateOf("") }
-    var byApp by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableStateOf(InboxView.TIME) }
     var reload by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
     var editError by remember { mutableStateOf<Int?>(null) }
@@ -206,8 +241,8 @@ internal fun InboxRoute(
         sourceDirectory = sourceDirectory,
         unreadCount = unreadCount,
         selectSection = { section = it },
-        byApp = byApp,
-        selectByApp = { byApp = it },
+        view = view,
+        selectView = { view = it },
         search = search,
         onSearchChange = { search = it },
         rows = rows.value,
@@ -333,8 +368,8 @@ private fun InboxContent(
     sourceDirectory: InboxSourceDirectory,
     unreadCount: Int?,
     selectSection: (InboxSection) -> Unit,
-    byApp: Boolean,
-    selectByApp: (Boolean) -> Unit,
+    view: InboxView,
+    selectView: (InboxView) -> Unit,
     search: String,
     onSearchChange: (String) -> Unit,
     rows: InboxRows,
@@ -403,20 +438,16 @@ private fun InboxContent(
                                 }
                             }
                         }
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            SegmentedButton(
-                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                onClick = { selectByApp(false) },
-                                selected = !byApp,
-                            ) {
-                                Text(stringResource(R.string.inbox_by_time))
-                            }
-                            SegmentedButton(
-                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                onClick = { selectByApp(true) },
-                                selected = byApp,
-                            ) {
-                                Text(stringResource(R.string.inbox_by_app))
+                        FlowRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            InboxView.entries.forEach { option ->
+                                FilterChip(
+                                    selected = view == option,
+                                    onClick = { selectView(option) },
+                                    label = { Text(stringResource(option.title)) },
+                                )
                             }
                         }
                         OutlinedTextField(
@@ -471,18 +502,38 @@ private fun InboxContent(
                         if (rows.entries.isEmpty()) {
                             item { InboxEmpty(section, hasSearch = search.isNotBlank()) }
                         }
-                        val groups =
-                            if (byApp) {
-                                rows.entries.groupBy { AppSource(it.sourcePackage, it.profileId) }.toList()
-                            } else {
-                                listOf(null to rows.entries)
-                            }
-                        for ((source, entries) in groups) {
-                            if (source != null) {
-                                item(key = "app:${source.profileId}:${source.packageName}") {
-                                    val label = entries.firstNotNullOfOrNull { it.sourceLabel?.takeIf(String::isNotBlank) }
-                                    InboxAppHeader(source, label, !editing, clear = { requestClearApp(source) })
+                        val groups = rows.entries.groupFor(view)
+                        for ((group, entries) in groups) {
+                            when (group) {
+                                is InboxGroup.App -> {
+                                    val source = group.source
+                                    item(key = "app:${source.profileId}:${source.packageName}") {
+                                        val label = entries.firstNotNullOfOrNull { it.sourceLabel?.takeIf(String::isNotBlank) }
+                                        InboxAppHeader(source, label, !editing, clear = { requestClearApp(source) })
+                                    }
                                 }
+                                is InboxGroup.Person -> {
+                                    // Anchor the header to a row ID so LazyColumn state never contains a raw sender ID.
+                                    item(key = "person:${entries.first().id}") {
+                                        val label = entries.firstNotNullOfOrNull { it.senderLabel?.takeIf(String::isNotBlank) }
+                                        Column {
+                                            InboxGroupHeading(label ?: stringResource(R.string.inbox_verified_sender))
+                                            Text(
+                                                stringResource(
+                                                    R.string.inbox_app_profile,
+                                                    group.source.packageName,
+                                                    group.source.profileId,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+                                InboxGroup.Other ->
+                                    item(key = "other-notifications") {
+                                        InboxGroupHeading(stringResource(R.string.inbox_other_notifications))
+                                    }
+                                null -> Unit
                             }
                             items(entries, key = InboxEntry::id) { entry ->
                                 val source = AppSource(entry.sourcePackage, entry.profileId)
@@ -540,16 +591,17 @@ private fun InboxAppHeader(
     val scope = stringResource(R.string.inbox_app_profile, source.packageName, source.profileId)
     val displayName = label?.takeUnless { it == source.packageName }
     Column {
-        Text(
-            displayName ?: scope,
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-        )
+        InboxGroupHeading(displayName ?: scope)
         if (displayName != null) Text(scope, style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = clear, enabled = actionsEnabled) {
             Text(stringResource(R.string.inbox_clear_app))
         }
     }
+}
+
+@Composable
+private fun InboxGroupHeading(label: String) {
+    Text(label, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable

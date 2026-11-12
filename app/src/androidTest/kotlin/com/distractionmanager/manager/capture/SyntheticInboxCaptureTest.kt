@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +26,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.SenderIdScope
+import com.distractionmanager.domain.capture.VerifiedSenderId
 import com.distractionmanager.manager.SpikeMode
 import com.distractionmanager.manager.SyntheticTrial
 import com.distractionmanager.manager.captureTrial
@@ -31,6 +37,7 @@ import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
+import com.distractionmanager.manager.storage.InboxVerifiedSender
 import com.distractionmanager.manager.storage.ManagerDatabase
 import com.distractionmanager.manager.storage.fixtureExec
 import com.distractionmanager.manager.storage.writeTransaction
@@ -270,6 +277,109 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
+    fun personViewUsesVerifiedIdentityAcrossRenamesWithoutMergingProfilesOrNamesakes() {
+        val store = InboxStore(database)
+        val firstPerson = InboxVerifiedSender.from(VerifiedSenderId.StableId("fixture-first", SenderIdScope.DIRECT))
+        val namesake = InboxVerifiedSender.from(VerifiedSenderId.StableId("fixture-second", SenderIdScope.DIRECT))
+        val sameValueInGroup = firstPerson.copy(scope = SenderIdScope.GROUP)
+        val unknown = 1L
+        val otherProfile = 2L
+        val otherApp = 3L
+        val groupContext = 4L
+        val renamed = 5L
+        val sameName = 6L
+        val latest = 7L
+        val history = 8L
+        val ids =
+            runBlocking {
+                val savedIds = mutableMapOf<Long, Long>()
+
+                suspend fun savePerson(
+                    sequence: Long,
+                    sender: InboxVerifiedSender?,
+                    label: String = "Alex",
+                    profileId: Int = 0,
+                    sourcePackage: String = "com.example.messaging",
+                ): Long =
+                    checkNotNull(
+                        store.save(
+                            InboxEntry(
+                                sourcePackage = sourcePackage,
+                                profileId = profileId,
+                                sourceKey = "person-$sequence",
+                                generation = 1,
+                                postedAtMillis = now.toEpochMilli() + sequence,
+                                savedAtMillis = now.toEpochMilli(),
+                                title = "Fixture message $sequence",
+                                preview = "Synthetic message",
+                                reason = "APP_MODE",
+                                ordinaryDisposition = "BATCH",
+                                senderLabel = label,
+                                verifiedSender = sender,
+                            ),
+                        ),
+                    ).also { savedIds[sequence] = it }
+
+                store.markHandled(savePerson(history, firstPerson), now)
+                savePerson(unknown, null)
+                savePerson(otherProfile, firstPerson, profileId = 10)
+                savePerson(otherApp, firstPerson, sourcePackage = "com.example.other")
+                savePerson(groupContext, sameValueInGroup)
+                savePerson(renamed, firstPerson, label = "Older label")
+                savePerson(sameName, namesake)
+                savePerson(latest, firstPerson)
+                savedIds
+            }
+
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+
+        fun indexForKey(key: Any): Int = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+
+        fun rowIndex(sequence: Long): Int = indexForKey(ids.getValue(sequence))
+
+        fun personKey(sequence: Long): String = "person:${ids.getValue(sequence)}"
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(latest) >= 0 }
+        compose.onNodeWithText("By time").assertIsSelected()
+        assertEquals(rowIndex(latest) + 1, rowIndex(sameName))
+        compose.onNodeWithText("By person").performClick().assertIsSelected()
+        assertEquals(rowIndex(latest) + 1, rowIndex(renamed))
+        for (separate in listOf(sameName, groupContext, otherApp, otherProfile)) {
+            assertEquals(rowIndex(separate) - 1, indexForKey(personKey(separate)))
+        }
+        assertEquals(rowIndex(unknown) - 1, indexForKey("other-notifications"))
+        list.performScrollToKey(personKey(latest))
+        compose.onNodeWithText("Alex").assertIsDisplayed()
+        list.performScrollToKey("other-notifications")
+        compose.onNodeWithText("Other notifications").assertIsDisplayed()
+
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("Search app, title, or text").performTextReplacement("Older label")
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(renamed) >= 0 && rowIndex(latest) < 0 }
+        list.performScrollToKey(personKey(renamed))
+        compose.onNode(hasText("Older label") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
+
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("Search app, title, or text").performTextReplacement("")
+        compose.onNodeWithText("History").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(history) >= 0 }
+        assertEquals(rowIndex(history) - 1, indexForKey(personKey(history)))
+        compose.onNodeWithText("By person").assertIsSelected()
+    }
+
+    @Test
     fun inboxActionsWrapAndKeepMinimumSizeAtLargeText() {
         save(trial, rollback = false)
         val store = InboxStore(database)
@@ -295,6 +405,11 @@ class SyntheticInboxCaptureTest {
         assertTrue(refresh.getUnclippedBoundsInRoot().top > access.getUnclippedBoundsInRoot().top)
         access.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         refresh.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        compose
+            .onNodeWithText("By person")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
 
         val list = compose.onNode(hasScrollAction())
         compose.waitUntil(timeoutMillis = 5_000) {

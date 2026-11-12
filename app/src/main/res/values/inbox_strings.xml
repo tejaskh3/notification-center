@@ -26,6 +26,9 @@
     <string name="inbox_cancel">Cancel</string>
     <string name="inbox_by_time">By time</string>
     <string name="inbox_by_app">By app</string>
+    <string name="inbox_by_person">By person</string>
+    <string name="inbox_verified_sender">Verified sender</string>
+    <string name="inbox_other_notifications">Other notifications</string>
     <string name="inbox_app_profile">%1$s · Android profile %2$d</string>
     <string name="inbox_clear_app">Clear this app</string>
     <string name="inbox_clear_app_title">Clear this app?</string>
