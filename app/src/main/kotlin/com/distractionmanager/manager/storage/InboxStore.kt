@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
+internal const val INBOX_PAGE_SIZE = 50
+
 internal data class InboxPage(
     val entries: List<InboxEntry>,
     val hasMore: Boolean,
@@ -75,7 +77,7 @@ internal class InboxStore(
         history: Boolean,
         now: Instant,
         after: InboxEntry? = null,
-        pageSize: Int = 50,
+        pageSize: Int = INBOX_PAGE_SIZE,
     ): InboxPage {
         require(pageSize in 1 until Int.MAX_VALUE)
         val cutoff = inboxRetentionCutoff(now, configuredRetentionDays())
@@ -98,10 +100,9 @@ internal class InboxStore(
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.exportMetadata(inboxRetentionCutoff(now, retentionDays))
 
-    fun observeUnreadCount(): Flow<Int> =
-        database.invalidationTracker.createFlow("inbox_entry").map {
-            unreadCount(Instant.now())
-        }
+    fun observeChanges(): Flow<Unit> = database.invalidationTracker.createFlow("inbox_entry").map { Unit }
+
+    fun observeUnreadCount(): Flow<Int> = observeChanges().map { unreadCount(Instant.now()) }
 
     suspend fun unreadCount(
         now: Instant,

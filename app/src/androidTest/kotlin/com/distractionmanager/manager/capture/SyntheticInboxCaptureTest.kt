@@ -115,7 +115,7 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
-    fun unreadCountUpdatesForCommittedWritesWhileInboxStaysOpen() {
+    fun rowsAndUnreadCountUpdateForCommittedWritesWhileInboxStaysOpen() {
         val store = InboxStore(database)
         compose.setContent {
             ManagerTheme {
@@ -135,12 +135,14 @@ class SyntheticInboxCaptureTest {
 
         assertTrue(captureTrial(trial, SpikeMode.HOLD, ::save) {})
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("1 unread").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("1 unread").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         val id = runBlocking { store.active(now).single().id }
         runBlocking { store.markRead(id, Instant.now()) }
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Mark read").fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -221,6 +223,14 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Load more").fetchSemanticsNodes().isEmpty() &&
                 compose.onAllNodesWithText("Loading saved notifications…").fetchSemanticsNodes().isEmpty()
+        }
+        list.performScrollToKey(1L)
+        compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
+
+        save(SyntheticTrial(52, now.plusMillis(1).toEpochMilli()), rollback = false)
+        list.performScrollToIndex(0)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Synthetic trial 52", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         list.performScrollToKey(1L)
         compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
