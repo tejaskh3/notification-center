@@ -2,6 +2,7 @@ package com.distractionmanager.manager.insights
 
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +15,7 @@ import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.ManagerDatabase
 import com.distractionmanager.manager.storage.NotificationCountStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +26,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 class NotificationTodayCoverageTest {
+    // Queue Room's asynchronous invalidations so the test clock applies frames on the UI thread.
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createComposeRule(effectContext = StandardTestDispatcher())
 
     @Test
     fun interruptionAndNewSavedCountsUpdateWithoutLeavingTheCard() {
