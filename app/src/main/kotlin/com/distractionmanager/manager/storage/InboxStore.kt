@@ -4,6 +4,8 @@ import androidx.room.PooledConnection
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -95,6 +97,11 @@ internal class InboxStore(
         now: Instant,
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.exportMetadata(inboxRetentionCutoff(now, retentionDays))
+
+    fun observeUnreadCount(): Flow<Int> =
+        database.invalidationTracker.createFlow("inbox_entry").map {
+            unreadCount(Instant.now())
+        }
 
     suspend fun unreadCount(
         now: Instant,

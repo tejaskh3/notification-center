@@ -45,12 +45,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -110,13 +114,16 @@ internal fun InboxRoute(
     var importantEntry by remember { mutableStateOf<InboxEntry?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(store, reload, resumeRevision) {
-        unreadCount =
-            try {
-                store.unreadCount(Instant.now())
-            } catch (_: SQLException) {
-                null
-            }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(store, reload, resumeRevision, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            store
+                .observeUnreadCount()
+                .catch { failure ->
+                    if (failure !is SQLException) throw failure
+                    unreadCount = null
+                }.collect { unreadCount = it }
+        }
     }
 
     val query = search.trim()
