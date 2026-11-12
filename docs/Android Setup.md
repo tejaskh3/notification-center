@@ -146,6 +146,19 @@ adb -s emulator-5554 shell am instrument -w -r \
 
 Skip the permission command on older Android versions. The test aborts the first SQLite claim, removes the injected failure after WorkManager schedules a retry, and waits for the automatic retry to post one summary. It verifies that the Inbox item stays unread throughout.
 
+## WorkManager pause-end scheduling
+
+Use a fresh, unlocked emulator user with the current debug app and instrumentation APKs. The fixture completes manual setup and saves a timed pause and a digest schedule. It verifies that opening the app queues work for the pause deadline and disabling the schedule cancels that work.
+
+```bash
+adb -s emulator-5554 shell am instrument --user USER_ID -w -r \
+  -e class com.distractionmanager.manager.digest.DigestReconciliationWorkerTest \
+  -e runPausedDigestWorkerSmoke true \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Replace `USER_ID` with the disposable user's ID. Remove the user after the test.
+
 ## Android digest permission recovery
 
 Use a fresh API 33 or newer synthetic emulator with both debug APKs installed. The preparation command creates a channel, saves one synthetic Batch item, and prints `digestMissedAt` and `digestNextAt` as Unix epoch milliseconds.
