@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,8 +71,8 @@ internal fun FocusScheduleScreen(
     val scope = rememberCoroutineScope()
     var schedules by remember(store) { mutableStateOf<List<ScheduledFocusWindow>?>(null) }
     var options by remember { mutableStateOf<List<AppRuleOption>>(emptyList()) }
-    var draft by remember { mutableStateOf<FocusDraft?>(null) }
-    var filter by remember { mutableStateOf("") }
+    var draft by rememberSaveable(stateSaver = FocusDraftSaver) { mutableStateOf<FocusDraft?>(null) }
+    var filter by rememberSaveable { mutableStateOf("") }
     var loadFailed by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
