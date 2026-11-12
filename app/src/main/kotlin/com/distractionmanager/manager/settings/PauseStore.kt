@@ -81,7 +81,7 @@ internal class PauseStore(
                 val duration = Duration.between(reading.wallTime, deadline).toMillis()
                 editor.putLong(PAUSE_ELAPSED_UNTIL, reading.elapsedRealtimeMillis + duration).putInt(PAUSE_BOOT, bootCount)
             }
-            editor.commit()
+            commitPause(editor)
         }
 
     /** Record the actual end of an active pause so past digest slots remain suppressed. */
@@ -92,14 +92,35 @@ internal class PauseStore(
         synchronized(preferences) {
             if (generation != expectedGeneration || !writesAllowed()) return@synchronized false
             if (activeUntil(reading) == null) return@synchronized true
+            val editor =
+                preferences
+                    .edit()
+                    .putLong(PAUSE_UNTIL, reading.wallTime.toEpochMilli())
+                    .putBoolean(PAUSE_RESUMED, true)
+                    .remove(PAUSE_ELAPSED_UNTIL)
+                    .remove(PAUSE_BOOT)
+            commitPause(editor)
+        }
+
+    private fun commitPause(editor: SharedPreferences.Editor): Boolean {
+        val previous = preferences.all
+        if (editor.commit()) return true
+
+        // Android changes the in-memory values even when a commit fails.
+        val restore =
             preferences
                 .edit()
-                .putLong(PAUSE_UNTIL, reading.wallTime.toEpochMilli())
-                .putBoolean(PAUSE_RESUMED, true)
+                .remove(PAUSE_UNTIL)
                 .remove(PAUSE_ELAPSED_UNTIL)
                 .remove(PAUSE_BOOT)
-                .commit()
-        }
+                .remove(PAUSE_RESUMED)
+        (previous[PAUSE_UNTIL] as? Long)?.let { restore.putLong(PAUSE_UNTIL, it) }
+        (previous[PAUSE_ELAPSED_UNTIL] as? Long)?.let { restore.putLong(PAUSE_ELAPSED_UNTIL, it) }
+        (previous[PAUSE_BOOT] as? Int)?.let { restore.putInt(PAUSE_BOOT, it) }
+        (previous[PAUSE_RESUMED] as? Boolean)?.let { restore.putBoolean(PAUSE_RESUMED, it) }
+        restore.apply()
+        return false
+    }
 
     /** Clear the deadline and reject pending commands from the previous setup. */
     fun clear(): Boolean =
