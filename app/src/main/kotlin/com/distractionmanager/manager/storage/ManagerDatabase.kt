@@ -18,6 +18,7 @@ import java.io.File
         FocusRevisionRecord::class,
         InboxEntry::class,
         VipRuleRecord::class,
+        GroupRuleRecord::class,
         DigestAttemptRecord::class,
         DigestAliasClaim::class,
         DigestItemClaim::class,
@@ -31,7 +32,7 @@ import java.io.File
         DailyNotificationCountRecord::class,
         NotificationCountCheckpointRecord::class,
     ],
-    version = 15,
+    version = 16,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -46,6 +47,7 @@ import java.io.File
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
         AutoMigration(from = 14, to = 15),
+        AutoMigration(from = 15, to = 16),
     ],
 )
 internal abstract class ManagerDatabase : RoomDatabase() {
@@ -54,6 +56,8 @@ internal abstract class ManagerDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao
 
     abstract fun vipRuleDao(): VipRuleDao
+
+    abstract fun groupRuleDao(): GroupRuleDao
 
     abstract fun digestClaimDao(): DigestClaimDao
 

@@ -14,6 +14,7 @@ internal class SavedDataStore(
             database.digestClaimDao().clearAttempts()
             database.inboxDao().clearAll()
             database.vipRuleDao().clear()
+            database.groupRuleDao().clear()
             execSQL("INSERT INTO inbox_search(inbox_search) VALUES ('delete-all')")
             NotificationCountStore(database).clearForReset()
             val usage = database.usageDao()
