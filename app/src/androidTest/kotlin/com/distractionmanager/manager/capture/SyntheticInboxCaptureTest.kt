@@ -186,6 +186,7 @@ class SyntheticInboxCaptureTest {
 
         val store = InboxStore(database)
         val allowedSources = mutableListOf<AppSource>()
+        var failNextAllow = true
         compose.setContent {
             ManagerTheme {
                 InboxRoute(
@@ -195,7 +196,14 @@ class SyntheticInboxCaptureTest {
                     openAppRules = {},
                     openSource = { SourceHandoffResult.UNAVAILABLE },
                     openInsights = {},
-                    alwaysAllowApp = { allowedSources.add(it) },
+                    alwaysAllowApp = {
+                        if (failNextAllow) {
+                            failNextAllow = false
+                            false
+                        } else {
+                            allowedSources.add(it)
+                        }
+                    },
                 )
             }
         }
@@ -208,6 +216,10 @@ class SyntheticInboxCaptureTest {
         compose.onNodeWithText("1 unread").assertIsDisplayed()
         compose.onNodeWithText("Always allow app").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertTrue(allowedSources.isEmpty()) }
+        compose.onNodeWithText("Always allow app").performScrollTo().performClick()
+        compose.onNodeWithText("Always Allow").performClick()
+        compose.onNodeWithText("Could not save Always Allow for this app. Try again.").assertIsDisplayed()
         compose.runOnIdle { assertTrue(allowedSources.isEmpty()) }
         compose.onNodeWithText("Always allow app").performScrollTo().performClick()
         compose.onNodeWithText("Always Allow").performClick()

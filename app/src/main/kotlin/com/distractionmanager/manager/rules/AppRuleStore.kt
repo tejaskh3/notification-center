@@ -49,10 +49,11 @@ internal class AppRuleStore(
         )
     }
 
-    fun alwaysAllow(source: AppSource) {
-        val current = get(source)
-        if (!current.alwaysAllow) save(source, current.copy(alwaysAllow = true))
-    }
+    suspend fun alwaysAllow(source: AppSource): Boolean =
+        withContext(Dispatchers.IO) {
+            val current = get(source)
+            current.alwaysAllow || commitRule(source, current.copy(alwaysAllow = true), current)
+        }
 
     suspend fun addCommerceTransaction(
         source: AppSource,
@@ -83,12 +84,19 @@ internal class AppRuleStore(
         settings: AppRuleSettings,
     ): Boolean =
         withContext(Dispatchers.IO) {
-            val previous = get(source)
-            if (editRule(source, settings).commit()) return@withContext true
-            // SharedPreferences applies an edit in memory even when it cannot write it to disk.
-            editRule(source, previous).apply()
-            false
+            commitRule(source, settings, get(source))
         }
+
+    private fun commitRule(
+        source: AppSource,
+        settings: AppRuleSettings,
+        previous: AppRuleSettings,
+    ): Boolean {
+        if (editRule(source, settings).commit()) return true
+        // SharedPreferences applies an edit in memory even when it cannot write it to disk.
+        editRule(source, previous).apply()
+        return false
+    }
 
     private fun editRule(
         source: AppSource,

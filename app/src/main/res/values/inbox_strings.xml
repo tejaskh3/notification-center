@@ -53,6 +53,7 @@
     <string name="inbox_dismiss_error">Dismiss</string>
     <string name="inbox_source_inactive">This notification is no longer in your active inbox.</string>
     <string name="inbox_always_allow_app">Always allow app</string>
+    <string name="inbox_always_allow_failed">Could not save Always Allow for this app. Try again.</string>
     <string name="inbox_always_allow_title">Always allow this app?</string>
     <string name="inbox_always_allow_description">Allow alerts from %1$s in Android profile %2$d even during Focus or when the selected mode would hold them.</string>
     <plurals name="inbox_greetings">

@@ -207,7 +207,9 @@ class MainActivity : ComponentActivity() {
                             openFocusSchedules = { showingFocus = true },
                             openInsights = { showingInsights = true },
                             alwaysAllowApp = { source ->
-                                if (managerApplication.writesAllowed()) managerApplication.appRules.alwaysAllow(source)
+                                managerApplication.withLocalDataWrite(generation) {
+                                    managerApplication.appRules.alwaysAllow(source)
+                                } ?: false
                             },
                             saveVip = { id ->
                                 managerApplication.withLocalDataWrite(generation) {

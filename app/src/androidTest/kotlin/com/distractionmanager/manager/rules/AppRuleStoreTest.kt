@@ -43,23 +43,24 @@ class AppRuleStoreTest {
     }
 
     @Test
-    fun alwaysAllowPreservesDeliveryModeAndCommerceSettings() {
-        val current =
-            AppRuleSettings(
-                DeliveryMode.BATCH,
-                commerceEnabled = true,
-                commerceTransactions = setOf("order delivered"),
-                commerceCategory = CommerceCategory.SHOPPING,
-            )
-        store.save(personal, current)
-        store.save(work, AppRuleSettings(DeliveryMode.MUTE))
+    fun alwaysAllowPreservesDeliveryModeAndCommerceSettings() =
+        runBlocking {
+            val current =
+                AppRuleSettings(
+                    DeliveryMode.BATCH,
+                    commerceEnabled = true,
+                    commerceTransactions = setOf("order delivered"),
+                    commerceCategory = CommerceCategory.SHOPPING,
+                )
+            store.save(personal, current)
+            store.save(work, AppRuleSettings(DeliveryMode.MUTE))
 
-        store.alwaysAllow(personal)
-        store.alwaysAllow(personal)
+            assertTrue(store.alwaysAllow(personal))
+            assertTrue(store.alwaysAllow(personal))
 
-        assertEquals(current.copy(alwaysAllow = true), AppRuleStore(context).get(personal))
-        assertEquals(AppRuleSettings(DeliveryMode.MUTE), store.get(work))
-    }
+            assertEquals(current.copy(alwaysAllow = true), AppRuleStore(context).get(personal))
+            assertEquals(AppRuleSettings(DeliveryMode.MUTE), store.get(work))
+        }
 
     @Test
     fun commerceOptInIsProfileScopedAndKeepsLegacyRulesOff() {
