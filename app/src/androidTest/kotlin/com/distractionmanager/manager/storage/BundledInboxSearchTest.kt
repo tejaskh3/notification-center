@@ -66,6 +66,7 @@ class BundledInboxSearchTest {
                     assertNull(entry.greetingConversationId)
                     assertNull(entry.verifiedGroup())
                     assertTrue(VipRuleStore(bundled, store).rules(entry.sourcePackage, entry.profileId).isEmpty())
+                    assertTrue(GroupRuleStore(bundled, store).rules(entry.sourcePackage, entry.profileId).isEmpty())
                     val rollback =
                         runCatching {
                             bundled.writeTransaction {

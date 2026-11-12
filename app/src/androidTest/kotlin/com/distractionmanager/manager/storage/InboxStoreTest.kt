@@ -6,10 +6,16 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.AllowKind
+import com.distractionmanager.domain.capture.ChatContext
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
+import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.GroupBatchException
+import com.distractionmanager.domain.capture.NewestChatPreview
 import com.distractionmanager.domain.capture.SenderIdScope
+import com.distractionmanager.domain.capture.VerifiedChatEvidence
 import com.distractionmanager.domain.capture.VerifiedSenderId
+import com.distractionmanager.domain.capture.matchVerifiedChatRules
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -177,6 +183,65 @@ class InboxStoreTest {
 
             SavedDataStore(database).delete()
             assertTrue(vip.rules(sample.sourcePackage, 10).isEmpty())
+        }
+
+    @Test
+    fun groupRuleUsesObservedConversationAcrossRenamesAndKeepsBatchExceptionsScoped() =
+        runBlocking {
+            val rules = GroupRuleStore(database, store)
+            val group = ChatGroupKey(ChatSource(sample.sourcePackage, sample.profileId.toLong()), "group-fixture")
+            val workGroup = group.copy(source = group.source.copy(profileId = 10))
+            val regular = checkNotNull(store.save(sample.copy(sourceKey = "unverified")))
+            val expired =
+                checkNotNull(
+                    store.save(
+                        sample.copy(sourceKey = "expired", savedAtMillis = now.minus(31, ChronoUnit.DAYS).toEpochMilli()),
+                        verifiedGroup = group,
+                    ),
+                )
+            val original = checkNotNull(store.save(sample, verifiedGroup = group))
+            val renamed = checkNotNull(store.save(sample.copy(sourceKey = "renamed", title = "Renamed"), verifiedGroup = group))
+            val work = checkNotNull(store.save(sample.copy(profileId = 10), verifiedGroup = workGroup))
+            val exceptions = GroupBatchException.entries.toSet()
+
+            assertNull(rules.saveFromActiveEntry(regular, now, DeliveryMode.BATCH))
+            assertNull(rules.saveFromActiveEntry(expired, now, DeliveryMode.BATCH))
+            val id = checkNotNull(rules.saveFromActiveEntry(original, now, DeliveryMode.BATCH, exceptions))
+            val batch = rules.rules(sample.sourcePackage, 0).single().captureRule()
+            assertEquals(group, batch.group)
+            assertEquals(exceptions, batch.enabledBatchExceptions)
+
+            val evidence =
+                VerifiedChatEvidence(
+                    source = group.source,
+                    context = ChatContext.Group(group.stableConversationId),
+                    newestPreview = NewestChatPreview.Text("Fixture mention"),
+                    newestBatchException = GroupBatchException.MENTION,
+                )
+            assertEquals(
+                GroupBatchException.MENTION,
+                matchVerifiedChatRules(evidence, emptyList(), listOf(batch), null).chat?.groupBatchException,
+            )
+            assertNull(matchVerifiedChatRules(evidence.copy(source = workGroup.source), emptyList(), listOf(batch), null).chat)
+
+            assertEquals(id, rules.saveFromActiveEntry(renamed, now, DeliveryMode.MUTE, exceptions))
+            val muted = rules.rules(sample.sourcePackage, 0).single().captureRule()
+            assertEquals(DeliveryMode.MUTE, muted.mode.mode)
+            assertTrue(muted.enabledBatchExceptions.isEmpty())
+            assertNull(matchVerifiedChatRules(evidence, emptyList(), listOf(muted), null).chat?.groupBatchException)
+
+            store.markHandled(renamed, now)
+            assertNull(rules.saveFromActiveEntry(renamed, now, DeliveryMode.INSTANT))
+            val workId = checkNotNull(rules.saveFromActiveEntry(work, now, DeliveryMode.INSTANT))
+            assertTrue(id != workId)
+            assertEquals(workGroup, rules.rules(sample.sourcePackage, 10).single().captureRule().group)
+            rules.remove(id, sample.sourcePackage, 10)
+            assertEquals(id, rules.rules(sample.sourcePackage, 0).single().id)
+            rules.remove(id, sample.sourcePackage, 0)
+            assertTrue(rules.rules(sample.sourcePackage, 0).isEmpty())
+
+            SavedDataStore(database).delete()
+            assertTrue(rules.rules(sample.sourcePackage, 10).isEmpty())
         }
 
     @Test
