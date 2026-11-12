@@ -19,11 +19,36 @@ internal data class FocusDraft(
     val sources: Set<FocusSource> = emptySet(),
     val enabled: Boolean = true,
 ) {
-    fun schedule(): ScheduledFocusWindow? {
-        val startMinute = parseMinute(start) ?: return null
-        val endMinute = parseMinute(end) ?: return null
-        if (name.isBlank() || days.isEmpty() || sources.isEmpty() || startMinute == endMinute) return null
-        return ScheduledFocusWindow(FocusWindow(id, kind, days, startMinute, endMinute, enabled), sources, name.trim())
+    fun validate(): FocusDraftValidation {
+        val startMinute = parseMinute(start)
+        val endMinute = parseMinute(end)
+        return when {
+            name.isBlank() -> FocusDraftValidation.Issue.NAME
+            days.isEmpty() -> FocusDraftValidation.Issue.DAYS
+            startMinute == null -> FocusDraftValidation.Issue.START
+            endMinute == null -> FocusDraftValidation.Issue.END
+            startMinute == endMinute -> FocusDraftValidation.Issue.SAME_TIME
+            sources.isEmpty() -> FocusDraftValidation.Issue.APPS
+            else ->
+                FocusDraftValidation.Ready(
+                    ScheduledFocusWindow(FocusWindow(id, kind, days, startMinute, endMinute, enabled), sources, name.trim()),
+                )
+        }
+    }
+}
+
+internal sealed interface FocusDraftValidation {
+    data class Ready(
+        val schedule: ScheduledFocusWindow,
+    ) : FocusDraftValidation
+
+    enum class Issue : FocusDraftValidation {
+        NAME,
+        DAYS,
+        START,
+        END,
+        SAME_TIME,
+        APPS,
     }
 }
 

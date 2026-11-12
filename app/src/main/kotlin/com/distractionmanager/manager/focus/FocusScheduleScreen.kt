@@ -181,7 +181,23 @@ internal fun FocusScheduleScreen(
             } else {
                 item {
                     FocusScheduleFields(current, enabled = !saving, update = { draft = it })
-                    val completed = current.schedule()
+                    val validation = current.validate()
+                    val completed = (validation as? FocusDraftValidation.Ready)?.schedule
+                    if (validation is FocusDraftValidation.Issue) {
+                        Text(
+                            stringResource(
+                                when (validation) {
+                                    FocusDraftValidation.Issue.NAME -> R.string.focus_name_required
+                                    FocusDraftValidation.Issue.DAYS -> R.string.focus_days_required
+                                    FocusDraftValidation.Issue.START -> R.string.focus_start_invalid
+                                    FocusDraftValidation.Issue.END -> R.string.focus_end_invalid
+                                    FocusDraftValidation.Issue.SAME_TIME -> R.string.focus_times_must_differ
+                                    FocusDraftValidation.Issue.APPS -> R.string.focus_apps_required
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     Row {
                         Button(enabled = completed != null && !saving, onClick = {
                             val schedule = requireNotNull(completed)
