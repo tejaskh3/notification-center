@@ -121,6 +121,8 @@ class SyntheticInboxCaptureTest {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Held by Synthetic capture", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToIndex(0)
         compose.onNodeWithText("1 unread").assertIsDisplayed()
         compose.onNodeWithText("Always allow app").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -791,6 +793,49 @@ class SyntheticInboxCaptureTest {
         compose.onNodeWithText("Saved message: $title").assertDoesNotExist()
         compose.onNodeWithText(remove).performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group) == null } }
+    }
+
+    @Test
+    fun savedFocusAndGroupReasonsDisplayReadableLabels() {
+        val store = InboxStore(database)
+        val (focus, group) =
+            runBlocking {
+                val saved =
+                    InboxEntry(
+                        sourcePackage = "com.example.synthetic",
+                        profileId = 0,
+                        sourceKey = "hold-reason-fixture",
+                        generation = 1,
+                        postedAtMillis = now.toEpochMilli(),
+                        savedAtMillis = now.toEpochMilli(),
+                        title = "Synthetic alert",
+                        preview = null,
+                        reason = "FOCUS_HOLD",
+                        ordinaryDisposition = "INSTANT",
+                    )
+                val focus = checkNotNull(store.save(saved))
+                val group = checkNotNull(store.save(saved.copy(generation = 2, reason = "CHAT_MODE", ordinaryDisposition = "MUTE")))
+                focus to group
+            }
+
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+        val list = compose.onNode(hasScrollAction())
+        compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](focus) >= 0 }
+        list.performScrollToKey(focus)
+        compose.onNodeWithText("Held during Focus", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        list.performScrollToKey(group)
+        compose.onNodeWithText("Muted by a group rule", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test

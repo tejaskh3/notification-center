@@ -24,6 +24,14 @@
     <string name="inbox_untitled">Notification</string>
     <string name="inbox_source_and_time">%1$s · %2$s</string>
     <string name="inbox_held_reason">Held by %1$s</string>
+    <string name="inbox_reason_focus">Held during Focus</string>
+    <string name="inbox_reason_promotion">Held by the commerce filter</string>
+    <string name="inbox_reason_uncertain_commerce">Batched because the commerce alert was ambiguous</string>
+    <string name="inbox_reason_phone_number">Held by the phone-number sender filter</string>
+    <string name="inbox_reason_group_mute">Muted by a group rule</string>
+    <string name="inbox_reason_group_batch">Batched by a group rule</string>
+    <string name="inbox_reason_app_mute">Muted by an app rule</string>
+    <string name="inbox_reason_app_batch">Batched by an app rule</string>
     <string name="inbox_mark_read">Mark read</string>
     <string name="inbox_clear">Clear</string>
     <string name="inbox_cancel">Cancel</string>

@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.distractionmanager.domain.capture.CaptureDisposition
+import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.manager.R
@@ -800,6 +802,32 @@ private fun InboxEmpty(
 }
 
 @Composable
+private fun InboxHoldReason(entry: InboxEntry) {
+    if (entry.reason.isBlank()) return
+    val reason =
+        when (entry.reason) {
+            CaptureReason.FOCUS_HOLD.name -> R.string.inbox_reason_focus
+            CaptureReason.COMMERCE_PROMOTION.name -> R.string.inbox_reason_promotion
+            CaptureReason.COMMERCE_UNCERTAIN_OVERLAP.name -> R.string.inbox_reason_uncertain_commerce
+            CaptureReason.STRANGERS.name -> R.string.inbox_reason_phone_number
+            CaptureReason.CHAT_MODE.name ->
+                when (entry.ordinaryDisposition) {
+                    CaptureDisposition.MUTE.name -> R.string.inbox_reason_group_mute
+                    CaptureDisposition.BATCH.name -> R.string.inbox_reason_group_batch
+                    else -> null
+                }
+            CaptureReason.APP_MODE.name ->
+                when (entry.ordinaryDisposition) {
+                    CaptureDisposition.MUTE.name -> R.string.inbox_reason_app_mute
+                    CaptureDisposition.BATCH.name -> R.string.inbox_reason_app_batch
+                    else -> null
+                }
+            else -> null
+        }
+    Text(if (reason == null) stringResource(R.string.inbox_held_reason, entry.reason) else stringResource(reason))
+}
+
+@Composable
 private fun InboxItem(
     entry: InboxEntry,
     source: AppSource,
@@ -846,7 +874,7 @@ private fun InboxItem(
             }
             if (canMarkRead) Text(stringResource(R.string.inbox_unread), style = MaterialTheme.typography.labelLarge)
             entry.preview?.takeIf(String::isNotBlank)?.let { Text(it) }
-            if (entry.reason.isNotBlank()) Text(stringResource(R.string.inbox_held_reason, entry.reason))
+            InboxHoldReason(entry)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canMarkRead) {
                     TextButton(onClick = markRead, enabled = actionsEnabled) {
