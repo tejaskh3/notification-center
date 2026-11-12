@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
@@ -119,6 +121,15 @@ private data class InboxAppClearTarget(
     val section: InboxSection,
 )
 
+private data class GreetingClearTarget(
+    val group: ChatGroupKey,
+    val ids: List<Long>,
+    val section: InboxSection,
+)
+
+private fun InboxEntry.greetingGroup(): ChatGroupKey? =
+    greetingConversationId?.let { ChatGroupKey(ChatSource(sourcePackage, profileId.toLong()), it) }
+
 private sealed interface InboxRows {
     data object Loading : InboxRows
 
@@ -155,6 +166,7 @@ internal fun InboxRoute(
     var editError by remember { mutableStateOf<Int?>(null) }
     var pendingClear by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingAppClear by remember { mutableStateOf<InboxAppClearTarget?>(null) }
+    var pendingGreetingClear by remember { mutableStateOf<GreetingClearTarget?>(null) }
     var pendingAlwaysAllow by remember { mutableStateOf<AppSource?>(null) }
     var importantEntry by remember { mutableStateOf<InboxEntry?>(null) }
     val scope = rememberCoroutineScope()
@@ -269,6 +281,7 @@ internal fun InboxRoute(
         markRead = { id -> edit { store.markRead(id, Instant.now()) } },
         requestClear = { pendingClear = it },
         requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
+        requestClearGreetings = { group, ids -> pendingGreetingClear = GreetingClearTarget(group, ids, section) },
         requestAlwaysAllow = if (alwaysAllowApp != null) ({ pendingAlwaysAllow = it }) else null,
         commerceEnabled = commerceEnabled,
         requestImportant = { importantEntry = it },
@@ -322,6 +335,28 @@ internal fun InboxRoute(
             },
             dismissButton = {
                 TextButton(onClick = { pendingAlwaysAllow = null }) {
+                    Text(stringResource(R.string.inbox_cancel))
+                }
+            },
+        )
+    }
+
+    pendingGreetingClear?.let { target ->
+        val count = target.ids.size
+        AlertDialog(
+            onDismissRequest = { pendingGreetingClear = null },
+            title = { Text(pluralStringResource(R.plurals.inbox_clear_greetings, count, count)) },
+            text = { Text(stringResource(R.string.inbox_clear_greetings_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingGreetingClear = null
+                    edit { store.clearGreetings(target.ids, target.group, target.section == InboxSection.HISTORY) }
+                }) {
+                    Text(stringResource(R.string.inbox_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingGreetingClear = null }) {
                     Text(stringResource(R.string.inbox_cancel))
                 }
             },
@@ -387,10 +422,12 @@ private fun InboxContent(
     markRead: (Long) -> Unit,
     requestClear: (Long) -> Unit,
     requestClearApp: (AppSource) -> Unit,
+    requestClearGreetings: (ChatGroupKey, List<Long>) -> Unit,
     requestAlwaysAllow: ((AppSource) -> Unit)?,
     commerceEnabled: (AppSource) -> Boolean,
     requestImportant: (InboxEntry) -> Unit,
 ) {
+    var expandedGreetings by remember(section, view, search) { mutableStateOf(setOf<Pair<InboxGroup?, ChatGroupKey>>()) }
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     val timestamp =
@@ -535,7 +572,17 @@ private fun InboxContent(
                                     }
                                 null -> Unit
                             }
-                            items(entries, key = InboxEntry::id) { entry ->
+                            inboxEntries(
+                                entries = entries,
+                                isExpanded = { (group to it) in expandedGreetings },
+                                toggle = {
+                                    val key = group to it
+                                    expandedGreetings =
+                                        if (key in expandedGreetings) expandedGreetings - key else expandedGreetings + key
+                                },
+                                clear = requestClearGreetings,
+                                actionsEnabled = !editing,
+                            ) { entry ->
                                 val source = AppSource(entry.sourcePackage, entry.profileId)
                                 InboxItem(
                                     entry = entry,
@@ -576,6 +623,53 @@ private fun InboxContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.inboxEntries(
+    entries: List<InboxEntry>,
+    isExpanded: (ChatGroupKey) -> Boolean,
+    toggle: (ChatGroupKey) -> Unit,
+    clear: (ChatGroupKey, List<Long>) -> Unit,
+    actionsEnabled: Boolean,
+    row: @Composable (InboxEntry) -> Unit,
+) {
+    val greetings = entries.mapNotNull { entry -> entry.greetingGroup()?.let { it to entry } }.groupBy({ it.first }, { it.second })
+    for (entry in entries) {
+        val group = entry.greetingGroup()
+        if (group == null) {
+            item(key = entry.id) { row(entry) }
+            continue
+        }
+        val members = greetings.getValue(group)
+        if (members.first().id != entry.id) continue
+        val expanded = isExpanded(group)
+        item(key = "greetings:${entry.id}") {
+            val count = members.size
+            val label = entry.sourceLabel?.takeIf(String::isNotBlank) ?: entry.sourcePackage
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    InboxGroupHeading(pluralStringResource(R.plurals.inbox_greetings, count, count))
+                    Text(
+                        stringResource(R.string.inbox_app_profile, label, entry.profileId),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { toggle(group) }) {
+                            Text(stringResource(if (expanded) R.string.inbox_hide_greetings else R.string.inbox_show_greetings))
+                        }
+                        TextButton(onClick = { clear(group, members.map(InboxEntry::id)) }, enabled = actionsEnabled) {
+                            Text(pluralStringResource(R.plurals.inbox_clear_greetings, count, count))
+                        }
+                    }
+                }
+            }
+        }
+        if (expanded) {
+            for (member in members) {
+                item(key = member.id) { row(member) }
             }
         }
     }
