@@ -11,11 +11,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -23,12 +25,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.platform.readAndroidClock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -42,25 +46,21 @@ internal fun PauseControls(
     now: () -> Instant = Instant::now,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var deadline by remember(store) { mutableStateOf(store.activeUntil(now())) }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        deadline = store.activeUntil(now())
-    }
-    LaunchedEffect(deadline, lifecycle) {
-        val end = deadline ?: return@LaunchedEffect
+    LaunchedEffect(store, lifecycle, refresh) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // Sample wall time while visible so a clock edit cannot leave stale status.
-            while (deadline == end) {
-                val remaining = Duration.between(now(), end).toMillis()
-                if (remaining <= 0) {
-                    deadline = null
-                } else {
-                    delay(remaining.coerceAtMost(60_000))
-                }
+            while (true) {
+                val reading = withContext(Dispatchers.IO) { readAndroidClock(context) }.copy(wallTime = now())
+                val end = store.activeUntil(reading)
+                deadline = end
+                if (end == null) break
+                delay(Duration.between(reading.wallTime, end).toMillis().coerceIn(1, 60_000))
             }
         }
     }
@@ -71,7 +71,7 @@ internal fun PauseControls(
         scope.launch {
             try {
                 saveFailed = !updatePause(period)
-                deadline = store.activeUntil(now())
+                refresh++
             } finally {
                 saving = false
             }

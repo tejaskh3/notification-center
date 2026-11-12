@@ -21,8 +21,8 @@ internal class DigestDispatchStateReader(
         val saved = schedules.read()
         if (!saved.schedule.hasSlots) return null
 
-        val pauseDeadline = pause.lastDeadline()
-        if (pauseDeadline != null && pauseDeadline > reading.wallTime) return null
+        if (pause.activeUntil(reading) != null) return null
+        val pauseDeadline = pause.lastDeadline(reading)
 
         val resumeAfter = listOfNotNull(saved.resumeAfter, pauseDeadline).maxOrNull()
         val today = reading.wallTime.atZone(zone).toLocalDate()
