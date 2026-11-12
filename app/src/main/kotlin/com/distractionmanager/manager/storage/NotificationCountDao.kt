@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 @Entity(
     tableName = "notification_daily",
@@ -63,6 +64,11 @@ internal interface NotificationCountDao {
         startInclusive: Long,
         endExclusive: Long,
     ): List<DailyNotificationCountRecord>
+
+    @Query(
+        "SELECT DISTINCT localEpochDay FROM notification_daily WHERE localEpochDay < :today AND observed > 0 ORDER BY localEpochDay DESC",
+    )
+    fun observedDaysBefore(today: Long): Flow<List<Long>>
 
     @Upsert
     suspend fun upsertCounts(rows: List<DailyNotificationCountRecord>)

@@ -20,6 +20,8 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 class NotificationTodayCoverageTest {
     @get:Rule
@@ -107,6 +109,60 @@ class NotificationTodayCoverageTest {
             compose.onNodeWithText("Hide counts by app").performClick()
             compose.onNodeWithText("app.synthetic.chat").assertDoesNotExist()
             compose.onNodeWithText("Observed notifications: 9").assertIsDisplayed()
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun choosesAPastDayAndReturnsToTodayWithoutUsageData() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ManagerDatabase.inMemory(context)
+        try {
+            val store = NotificationCountStore(database)
+            val today = LocalDate.now()
+            val pastDay = today.minusDays(17)
+            val pastLabel =
+                DateTimeFormatter
+                    .ofLocalizedDate(FormatStyle.MEDIUM)
+                    .withLocale(context.resources.configuration.locales[0])
+                    .format(pastDay)
+            runBlocking {
+                store.record(
+                    expectedRevision = 0,
+                    observed =
+                        listOf(
+                            ObservedNotificationCount(NotificationCountSource("app.synthetic.today", 0), today, 4),
+                            ObservedNotificationCount(NotificationCountSource("app.synthetic.past", 0), pastDay, 7),
+                        ),
+                )
+            }
+            compose.setContent {
+                ManagerTheme { NotificationTodayRoute(store, coverageInterrupted = true) }
+            }
+            compose.onNodeWithText("Choose notification date").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText(pastLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(pastLabel).performClick()
+
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Observed notifications: 7").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Notifications on $pastLabel").assertIsDisplayed()
+            compose.onNodeWithText("Show counts by app").performClick()
+            compose.onNodeWithText("app.synthetic.past").assertIsDisplayed()
+            compose.onNodeWithText("app.synthetic.today").assertDoesNotExist()
+            compose.onNodeWithText("Notification counting is interrupted.", substring = true).assertDoesNotExist()
+
+            compose.onNodeWithText("Choose notification date").performClick()
+            compose.onNodeWithText("Today").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("app.synthetic.today").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Notifications today").assertIsDisplayed()
+            compose.onNodeWithText("app.synthetic.past").assertDoesNotExist()
+            compose.onNodeWithText("Notification counting is interrupted.", substring = true).assertIsDisplayed()
         } finally {
             database.close()
         }
