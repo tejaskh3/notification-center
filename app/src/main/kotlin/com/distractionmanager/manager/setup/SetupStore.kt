@@ -35,10 +35,19 @@ internal class SetupStore(
         preferences.edit().putBoolean(MANUAL_CHECKING, true).apply()
     }
 
-    fun setNotificationCountsEnabled(enabled: Boolean) {
-        if (!isConfigured || notificationCounts.value.enabled == enabled) return
-        preferences.edit().putBoolean(COUNT_NOTIFICATIONS, enabled).apply()
+    /** Call under the application write lock on an I/O dispatcher. */
+    fun setNotificationCountsEnabled(enabled: Boolean): Boolean {
+        if (!isConfigured) return false
+        if (notificationCounts.value.enabled == enabled) return true
+        val previous = preferences.all[COUNT_NOTIFICATIONS] as? Boolean
+        if (!preferences.edit().putBoolean(COUNT_NOTIFICATIONS, enabled).commit()) {
+            val restore = preferences.edit()
+            if (previous == null) restore.remove(COUNT_NOTIFICATIONS) else restore.putBoolean(COUNT_NOTIFICATIONS, previous)
+            restore.apply()
+            return false
+        }
         updateNotificationCounts(enabled)
+        return true
     }
 
     fun recordCountInterruption(date: LocalDate) {

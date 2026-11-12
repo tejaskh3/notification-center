@@ -6,6 +6,7 @@
     <string name="setup_intro">Choose what Android shares with Distraction Manager. Your data stays on this device.</string>
     <string name="setup_notification_title">Notification access</string>
     <string name="setup_notification_disclosure">Android can share notification content. If you turn on counting, Distraction Manager saves daily totals by app on this device while access is active. It does not read message text or hold notifications. Counts can miss alerts during connection gaps.</string>
+    <string name="setup_notification_counts_save_failed">Could not change notification counting. Try again.</string>
     <string name="setup_notification_counts">Count notifications</string>
     <string name="setup_notification_open_settings">Open notification access</string>
     <string name="setup_notification_manage">Manage notification access</string>

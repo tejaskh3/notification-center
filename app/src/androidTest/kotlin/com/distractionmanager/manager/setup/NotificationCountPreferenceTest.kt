@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,33 +57,7 @@ class NotificationCountPreferenceTest {
         setup.setNotificationCountsEnabled(true)
         setup.recordCountInterruption(LocalDate.of(2026, 11, 12))
         val preferences = isolated.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
-        val failingContext =
-            object : ContextWrapper(isolated) {
-                override fun getSharedPreferences(
-                    name: String,
-                    mode: Int,
-                ): SharedPreferences =
-                    object : SharedPreferences by preferences {
-                        override fun edit(): SharedPreferences.Editor {
-                            val delegate = preferences.edit()
-                            return object : SharedPreferences.Editor by delegate {
-                                override fun clear() = this.also { delegate.clear() }
-
-                                override fun putBoolean(
-                                    key: String,
-                                    value: Boolean,
-                                ) = this.also { delegate.putBoolean(key, value) }
-
-                                override fun commit(): Boolean {
-                                    // Android exposes edited values in memory even on a failed commit.
-                                    delegate.apply()
-                                    return false
-                                }
-                            }
-                        }
-                    }
-            }
-        val failingStore = SetupStore(failingContext)
+        val failingStore = SetupStore(failingContext(preferences))
         assertFalse(failingStore.beginReset())
         assertFalse(setup.resetPending)
         assertTrue(SetupStore(isolated).isConfigured)
@@ -103,4 +78,54 @@ class NotificationCountPreferenceTest {
         assertFalse(SetupStore(isolated).isConfigured)
         assertTrue(preferences.all.isEmpty())
     }
+
+    @Test
+    fun failedConsentChangesKeepTheLastSavedChoiceAndRevision() {
+        val setup = SetupStore(isolated)
+        setup.completeManualSetup()
+        val preferences = isolated.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+        val failing = failingContext(preferences)
+        val beforeOptIn = SetupStore(failing)
+        val disabled = beforeOptIn.notificationCounts.value
+        assertFalse(beforeOptIn.setNotificationCountsEnabled(true))
+        assertFalse(SetupStore(isolated).notificationCounts.value.enabled)
+        assertEquals(disabled, beforeOptIn.notificationCounts.value)
+
+        assertTrue(setup.setNotificationCountsEnabled(true))
+        val beforeOptOut = SetupStore(failing)
+        val enabled = beforeOptOut.notificationCounts.value
+        assertFalse(beforeOptOut.setNotificationCountsEnabled(false))
+        assertTrue(SetupStore(isolated).notificationCounts.value.enabled)
+        assertEquals(enabled, beforeOptOut.notificationCounts.value)
+
+        assertTrue(setup.setNotificationCountsEnabled(false))
+        assertFalse(SetupStore(isolated).notificationCounts.value.enabled)
+    }
+
+    private fun failingContext(preferences: SharedPreferences): Context =
+        object : ContextWrapper(isolated) {
+            override fun getSharedPreferences(
+                name: String,
+                mode: Int,
+            ): SharedPreferences =
+                object : SharedPreferences by preferences {
+                    override fun edit(): SharedPreferences.Editor {
+                        val delegate = preferences.edit()
+                        return object : SharedPreferences.Editor by delegate {
+                            override fun clear() = this.also { delegate.clear() }
+
+                            override fun putBoolean(
+                                key: String,
+                                value: Boolean,
+                            ) = this.also { delegate.putBoolean(key, value) }
+
+                            override fun commit(): Boolean {
+                                // Android exposes edited values in memory even on a failed commit.
+                                delegate.apply()
+                                return false
+                            }
+                        }
+                    }
+                }
+        }
 }
