@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.digest.DigestClockReading
+import com.distractionmanager.domain.digest.DigestSlotSchedule
+import com.distractionmanager.domain.digest.planDigestOccurrences
 import com.distractionmanager.domain.focus.FocusGate
 import com.distractionmanager.domain.focus.evaluateFocusGate
 import com.distractionmanager.domain.focus.nextFocusOpening
@@ -65,6 +67,7 @@ internal fun FocusScheduleScreen(
     store: FocusScheduleStore,
     inboxStore: InboxStore,
     appRules: AppRuleStore,
+    digestSchedule: DigestSlotSchedule,
     resumeRevision: Int,
     back: () -> Unit,
     saveSchedules: suspend (DigestClockReading, List<ScheduledFocusWindow>) -> Boolean,
@@ -207,7 +210,7 @@ internal fun FocusScheduleScreen(
                     }
                 }
                 item {
-                    FocusOpeningSummary(saved, options)
+                    FocusOpeningSummary(saved, options, digestSchedule)
                 }
             } else {
                 item {
@@ -299,10 +302,16 @@ internal fun FocusScheduleScreen(
 private fun FocusOpeningSummary(
     schedules: List<ScheduledFocusWindow>,
     options: List<AppRuleOption>,
+    digestSchedule: DigestSlotSchedule,
 ) {
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    val weekEnd = now.atZone(zone).plusDays(7).toInstant()
+    val digestSlots =
+        planDigestOccurrences(digestSchedule, today.minusDays(1)..today.plusDays(7), zone)
+            .filter { it.nominalAt > now && it.nominalAt <= weekEnd }
     val enabled = schedules.filter { it.window.enabled }
     enabled.flatMap { it.sources }.distinct().forEach { source ->
         val windows = enabled.filter { source in it.sources }.map { it.window }
@@ -312,6 +321,9 @@ private fun FocusOpeningSummary(
             Text(stringResource(R.string.focus_next_opening, label ?: source.packageName, format.format(next)))
         } else if (evaluateFocusGate(windows, now, zone) != FocusGate.Open) {
             Text(stringResource(R.string.focus_no_opening, label ?: source.packageName))
+        }
+        if (digestSlots.isNotEmpty() && digestSlots.none { evaluateFocusGate(windows, it.nominalAt, zone) == FocusGate.Open }) {
+            Text(stringResource(R.string.focus_no_open_digest_slots, label ?: source.packageName))
         }
     }
 }

@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         store = managerApplication.focusSchedules,
                         inboxStore = inboxStore,
                         appRules = managerApplication.appRules,
+                        digestSchedule = managerApplication.digestScheduleStore.read().schedule,
                         resumeRevision = resumeRevision,
                         back = { showingFocus = false },
                         saveSchedules = { reading, schedules -> managerApplication.saveFocusSchedules(generation, reading, schedules) },
