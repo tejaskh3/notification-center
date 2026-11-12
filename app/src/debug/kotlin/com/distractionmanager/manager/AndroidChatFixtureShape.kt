@@ -16,15 +16,49 @@ internal data class AndroidChatFixtureShape(
     val lastCurrentHasAttachment: Boolean,
 )
 
+internal enum class ChatFixtureFieldRelation {
+    SAME,
+    DIFFERENT,
+    UNAVAILABLE,
+}
+
+/** Equality alone is a fixture observation. Source, profile and account boundaries need separate evidence. */
+internal data class AndroidChatFixtureComparison(
+    val shortcut: ChatFixtureFieldRelation,
+    val lastCurrentSenderKey: ChatFixtureFieldRelation,
+    val lastCurrentSenderUri: ChatFixtureFieldRelation,
+)
+
+internal fun compareAndroidChatFixtures(
+    context: Context,
+    first: Notification,
+    second: Notification,
+): AndroidChatFixtureComparison? {
+    val firstMessage = readCompleteMessagingFixture(context, first)?.messages?.lastOrNull() ?: return null
+    val secondMessage = readCompleteMessagingFixture(context, second)?.messages?.lastOrNull() ?: return null
+    return AndroidChatFixtureComparison(
+        shortcut = compareFixtureField(first.shortcutId, second.shortcutId),
+        lastCurrentSenderKey = compareFixtureField(firstMessage.senderPerson?.key, secondMessage.senderPerson?.key),
+        lastCurrentSenderUri = compareFixtureField(firstMessage.senderPerson?.uri, secondMessage.senderPerson?.uri),
+    )
+}
+
+private fun compareFixtureField(
+    first: String?,
+    second: String?,
+): ChatFixtureFieldRelation =
+    when {
+        first.isNullOrBlank() || second.isNullOrBlank() -> ChatFixtureFieldRelation.UNAVAILABLE
+        first == second -> ChatFixtureFieldRelation.SAME
+        else -> ChatFixtureFieldRelation.DIFFERENT
+    }
+
 @Suppress("DEPRECATION") // Read the explicit flag without guessing a group from the conversation title.
 internal fun readAndroidChatFixtureShape(
     context: Context,
     notification: Notification,
 ): AndroidChatFixtureShape? {
-    if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
-    val parsed = readAndroidMessagingStyle(context, notification)
-    if (parsed.incomplete) return null
-    val style = parsed.style ?: return null
+    val style = readCompleteMessagingFixture(context, notification) ?: return null
     val last = style.messages.lastOrNull() ?: return null
     return AndroidChatFixtureShape(
         currentMessageCount = style.messages.size,
@@ -36,4 +70,13 @@ internal fun readAndroidChatFixtureShape(
         lastCurrentHasSenderUri = !last.senderPerson?.uri.isNullOrBlank(),
         lastCurrentHasAttachment = last.dataUri != null && !last.dataMimeType.isNullOrBlank(),
     )
+}
+
+private fun readCompleteMessagingFixture(
+    context: Context,
+    notification: Notification,
+): Notification.MessagingStyle? {
+    if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+    val parsed = readAndroidMessagingStyle(context, notification)
+    return parsed.style.takeUnless { parsed.incomplete }
 }

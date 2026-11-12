@@ -173,6 +173,8 @@ adb shell am instrument -w -r -e runDigestPostingSmoke true \
 | WhatsApp notification updates and presentation | Ordered message entries, newest entry, repeated history, child and summary flags, hidden preview, mention, captioned media, uncaptioned media or sticker, and whether the direct-chat title has phone-number shape. Use a synthetic phone number to preserve the shape. | Old messages and summaries cannot substitute for newest-message identity. Greeting grouping and the phone-number tray require their own verified evidence. Verify source action after app restart on a physical device. |
 | Commerce and safety | Source and channel, category, text-bearing field and type, supported locale, visible versus redacted state, and independently known classification. Include routine promo, recognized debit or verification with promo overlap, redacted sensitive alert, and a transaction during Focus. | Protected alerts stay visible even when they contain promo language. Unclear or unsupported evidence follows the conservative fallback. |
 
+The debug fixture helper reports whether shortcut and last-current-message sender fields are the same, different or unavailable across two observations. API 28 and 36 verified same-key renames, equal-name senders with different keys and absent sender fields. The report contains only these relations. Use the worksheet to record the app version, account and profile scope for each comparison.
+
 A synthetic policy test can verify the expected decision for a fixture shape. Release eligibility also requires the real app and version to produce that shape and the physical-app acceptance checks to pass.
 
 ### M5 — Insights and share

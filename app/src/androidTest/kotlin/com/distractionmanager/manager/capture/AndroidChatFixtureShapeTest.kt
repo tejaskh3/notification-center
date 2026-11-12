@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.Person
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.manager.ChatFixtureFieldRelation
+import com.distractionmanager.manager.compareAndroidChatFixtures
 import com.distractionmanager.manager.readAndroidChatFixtureShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,11 +82,55 @@ class AndroidChatFixtureShapeTest {
         assertNull(readAndroidChatFixtureShape(context, notification))
     }
 
-    private fun build(style: Notification.MessagingStyle): Notification =
+    @Test
+    fun identityComparisonDistinguishesRenamesNamesakesAndUnavailableFields() {
+        fun message(
+            name: String,
+            key: String?,
+            shortcut: String,
+            uri: String? = null,
+        ): Notification {
+            val sender =
+                Person
+                    .Builder()
+                    .setName(name)
+                    .setKey(key)
+                    .setUri(uri)
+                    .build()
+            return build(Notification.MessagingStyle(self).addMessage("Synthetic message", 20, sender), shortcut)
+        }
+
+        val first = message("Synthetic original", "fixture-key", "fixture-group", "fixture:sender")
+        val renamed = message("Synthetic renamed", "fixture-key", "fixture-group", "fixture:sender")
+        val namesake = message("Synthetic original", "another-key", "another-group", "fixture:other")
+        val missing = message("Synthetic original", null, "fixture-group")
+
+        val same = checkNotNull(compareAndroidChatFixtures(context, first, renamed))
+        assertEquals(ChatFixtureFieldRelation.SAME, same.shortcut)
+        assertEquals(ChatFixtureFieldRelation.SAME, same.lastCurrentSenderKey)
+        assertEquals(ChatFixtureFieldRelation.SAME, same.lastCurrentSenderUri)
+
+        val different = checkNotNull(compareAndroidChatFixtures(context, first, namesake))
+        assertEquals(ChatFixtureFieldRelation.DIFFERENT, different.shortcut)
+        assertEquals(ChatFixtureFieldRelation.DIFFERENT, different.lastCurrentSenderKey)
+        assertEquals(ChatFixtureFieldRelation.DIFFERENT, different.lastCurrentSenderUri)
+
+        val unavailable = checkNotNull(compareAndroidChatFixtures(context, first, missing))
+        assertEquals(ChatFixtureFieldRelation.SAME, unavailable.shortcut)
+        assertEquals(ChatFixtureFieldRelation.UNAVAILABLE, unavailable.lastCurrentSenderKey)
+        assertEquals(ChatFixtureFieldRelation.UNAVAILABLE, unavailable.lastCurrentSenderUri)
+        missing.extras.putString(Notification.EXTRA_MESSAGES, "Malformed fixture")
+        assertNull(compareAndroidChatFixtures(context, first, missing))
+    }
+
+    private fun build(
+        style: Notification.MessagingStyle,
+        shortcut: String = "fixture-shortcut",
+    ): Notification =
         Notification
             .Builder(context, "synthetic-fixture")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setShortcutId("fixture-shortcut")
+            .setShortcutId(shortcut)
             .setStyle(style)
             .build()
 }
