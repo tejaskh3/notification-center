@@ -63,6 +63,7 @@ class BundledInboxSearchTest {
                     assertNull(entry.digestHoldKind)
                     assertEquals("Synthetic sender", entry.senderLabel)
                     assertNull(entry.verifiedSender)
+                    assertNull(entry.greetingConversationId)
                     val rollback =
                         runCatching {
                             bundled.writeTransaction {

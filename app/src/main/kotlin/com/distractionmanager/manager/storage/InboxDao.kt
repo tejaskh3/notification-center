@@ -38,6 +38,7 @@ internal data class InboxEntry(
     // Legacy saves cannot establish whether Batch or Focus caused the hold.
     val digestHoldKind: String? = null,
     @Embedded(prefix = "verifiedSender") val verifiedSender: InboxVerifiedSender? = null,
+    val greetingConversationId: String? = null,
 )
 
 internal data class InboxSource(
@@ -183,6 +184,22 @@ internal interface InboxDao {
     suspend fun clearApp(
         sourcePackage: String,
         profileId: Int,
+        history: Boolean,
+    )
+
+    @Query(
+        """
+        DELETE FROM inbox_entry
+        WHERE id IN (:ids) AND sourcePackage = :sourcePackage AND profileId = :profileId
+          AND greetingConversationId = :conversationId
+          AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
+        """,
+    )
+    suspend fun clearGreetings(
+        ids: List<Long>,
+        sourcePackage: String,
+        profileId: Long,
+        conversationId: String,
         history: Boolean,
     )
 

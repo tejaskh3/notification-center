@@ -3,6 +3,8 @@ package com.distractionmanager.manager.storage
 import androidx.room.PooledConnection
 import androidx.room.execSQL
 import androidx.room.useWriterConnection
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,12 +26,28 @@ internal class InboxStore(
     private val dao = database.inboxDao()
 
     /** Returns a row ID for a new generation. A caller must finish any outer transaction before dismissal. */
-    suspend fun save(entry: InboxEntry): Long? {
+    suspend fun save(
+        entry: InboxEntry,
+        greetingGroup: ChatGroupKey? = null,
+    ): Long? {
         require(entry.id == 0L && entry.readAtMillis == null && entry.handledAtMillis == null && entry.compressedPreview == null) {
             "Only new unread entries can be saved"
         }
+        require(entry.greetingConversationId == null) { "Pass a verified greeting group when saving a new row" }
+        require(
+            greetingGroup == null ||
+                (
+                    greetingGroup.source == ChatSource(entry.sourcePackage, entry.profileId.toLong()) &&
+                        greetingGroup.stableConversationId.isNotBlank()
+                ),
+        ) { "A greeting group must belong to the Inbox entry’s source" }
         val compressed = entry.preview?.let { preview -> withContext(Dispatchers.Default) { compressInboxPreview(preview) } }
-        val stored = if (compressed == null) entry else entry.copy(preview = null, compressedPreview = compressed)
+        val stored =
+            entry.copy(
+                preview = entry.preview.takeIf { compressed == null },
+                compressedPreview = compressed,
+                greetingConversationId = greetingGroup?.stableConversationId,
+            )
         return database.writeTransaction {
             val id = dao.insert(stored).takeUnless { it == -1L } ?: return@writeTransaction null
             usePrepared(INSERT_INBOX_SEARCH) { statement ->
@@ -131,6 +149,20 @@ internal class InboxStore(
         profileId: Int,
         history: Boolean,
     ) = dao.clearApp(sourcePackage, profileId, history)
+
+    /** Clear only the rows named by the confirmation, including across multiple loaded pages. */
+    suspend fun clearGreetings(
+        ids: List<Long>,
+        group: ChatGroupKey,
+        history: Boolean,
+    ) {
+        if (ids.isEmpty()) return
+        database.writeTransaction {
+            for (batch in ids.chunked(INBOX_PAGE_SIZE)) {
+                dao.clearGreetings(batch, group.source.packageName, group.source.profileId, group.stableConversationId, history)
+            }
+        }
+    }
 
     suspend fun prune(
         now: Instant,

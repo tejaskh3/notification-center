@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.domain.capture.SenderIdScope
 import com.distractionmanager.domain.capture.VerifiedSenderId
 import kotlinx.coroutines.runBlocking
@@ -58,6 +60,57 @@ class InboxStoreTest {
 
             store.markHandled(phoneRow, now)
             assertEquals(phoneId, store.history(now).single().verifiedSender)
+        }
+
+    @Test
+    fun clearingConfirmedGreetingRowsKeepsUnlistedAndOutOfScopeEntries() =
+        runBlocking {
+            val group = ChatGroupKey(ChatSource(sample.sourcePackage, sample.profileId.toLong()), "fixturegroup")
+
+            suspend fun saveGreeting(
+                key: String,
+                greetingGroup: ChatGroupKey? = group,
+            ): Long =
+                checkNotNull(
+                    store.save(
+                        sample.copy(
+                            sourceKey = key,
+                            sourcePackage = greetingGroup?.source?.packageName ?: sample.sourcePackage,
+                            profileId = greetingGroup?.source?.profileId?.toInt() ?: sample.profileId,
+                            preview = "Good morning",
+                        ),
+                        greetingGroup,
+                    ),
+                )
+
+            val selected = (1..INBOX_PAGE_SIZE + 1).map { saveGreeting("selected-$it") }
+            val moved = saveGreeting("handled after confirmation")
+            val otherGroup = saveGreeting("other group", group.copy(stableConversationId = "other"))
+            val otherProfile = saveGreeting("other profile", group.copy(source = group.source.copy(profileId = 10)))
+            val otherApp = saveGreeting("other app", group.copy(source = group.source.copy(packageName = "com.example.other")))
+            val ordinary = saveGreeting("ordinary row", greetingGroup = null)
+            val later = saveGreeting("arrived after confirmation")
+            store.markHandled(moved, now)
+
+            assertEquals(group.stableConversationId, store.activeEntry(later, now)?.greetingConversationId)
+            assertTrue(store.search("fixturegroup", history = false, now).isEmpty())
+            store.clearGreetings(selected + listOf(moved, otherGroup, otherProfile, otherApp, ordinary), group, history = false)
+            val remaining = setOf(otherGroup, otherProfile, otherApp, ordinary, later)
+            assertEquals(remaining, store.active(now).map(InboxEntry::id).toSet())
+            assertEquals(remaining, store.search("good morning", history = false, now).map(InboxEntry::id).toSet())
+            assertEquals(moved, store.history(now).single().id)
+            store.clearGreetings(listOf(moved, later), group, history = true)
+            assertTrue(store.history(now).isEmpty())
+            assertEquals(remaining, store.active(now).map(InboxEntry::id).toSet())
+        }
+
+    @Test
+    fun savingAGreetingRejectsIdentityFromAnotherSource() =
+        runBlocking {
+            val group = ChatGroupKey(ChatSource(sample.sourcePackage, sample.profileId + 1L), "fixturegroup")
+            val failure = runCatching { store.save(sample, group) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertTrue(store.active(now).isEmpty())
         }
 
     @Test
