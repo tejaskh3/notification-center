@@ -155,6 +155,11 @@ class MainActivity : ComponentActivity() {
                         inboxStore,
                         managerApplication.appRules,
                         resumeRevision,
+                        saveRule = { source, settings ->
+                            managerApplication.withLocalDataWrite(generation) {
+                                managerApplication.appRules.saveDurably(source, settings)
+                            } ?: false
+                        },
                         vipRules = managerApplication.vipRules,
                         groupRules = managerApplication.groupRules,
                         removeGroupRule = { source, id ->

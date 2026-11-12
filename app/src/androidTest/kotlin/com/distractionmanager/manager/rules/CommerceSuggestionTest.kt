@@ -26,7 +26,7 @@ class CommerceSuggestionTest {
     val compose = createComposeRule()
 
     @Test
-    fun categoryCanBeSavedAndClearedWhileCommerceStaysOff() {
+    fun categorySurvivesFailedSaveAndCanBeSavedAndClearedWhileCommerceStaysOff() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ManagerDatabase.inMemory(context)
         val rules = AppRuleStore(context)
@@ -52,9 +52,23 @@ class CommerceSuggestionTest {
                     ),
                 )
             }
+            var failNextSave = true
             compose.setContent {
                 ManagerTheme {
-                    AppRulesScreen(inbox, rules, resumeRevision = 0, backToInbox = {})
+                    AppRulesScreen(
+                        inbox,
+                        rules,
+                        resumeRevision = 0,
+                        saveRule = { editedSource, settings ->
+                            if (failNextSave) {
+                                failNextSave = false
+                                false
+                            } else {
+                                rules.saveDurably(editedSource, settings)
+                            }
+                        },
+                        backToInbox = {},
+                    )
                 }
             }
 
@@ -68,6 +82,17 @@ class CommerceSuggestionTest {
             compose.onNodeWithText("Commerce category: No category").performScrollTo().performClick()
             compose.onNodeWithText("Food").performClick()
             compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            val saveError = "Could not save the rule. Try again."
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText(saveError).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(saveError).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Commerce category: Food").performScrollTo().assertIsDisplayed()
+            assertNull(AppRuleStore(context).get(source).commerceCategory)
+            compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty()
+            }
             assertEquals(CommerceCategory.FOOD, AppRuleStore(context).get(source).commerceCategory)
             assertFalse(rules.get(source).commerceEnabled)
 
@@ -75,6 +100,9 @@ class CommerceSuggestionTest {
             compose.onNodeWithText("Commerce category: Food").performScrollTo().performClick()
             compose.onNodeWithText("No category").performClick()
             compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty()
+            }
             assertNull(AppRuleStore(context).get(source).commerceCategory)
             assertFalse(rules.get(source).commerceEnabled)
         } finally {

@@ -37,14 +37,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.DeliveryMode
@@ -53,12 +56,14 @@ import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.VipRuleStore
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AppRulesScreen(
     inboxStore: InboxStore,
     ruleStore: AppRuleStore,
     resumeRevision: Int,
+    saveRule: suspend (AppSource, AppRuleSettings) -> Boolean = ruleStore::saveDurably,
     vipRules: VipRuleStore? = null,
     removeVip: (suspend (AppSource, Long) -> Boolean)? = null,
     groupRules: GroupRuleStore? = null,
@@ -67,8 +72,11 @@ internal fun AppRulesScreen(
     backToInbox: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     var options by remember { mutableStateOf<List<AppRuleOption>?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,8 +98,11 @@ internal fun AppRulesScreen(
     }
 
     val selected = options?.firstOrNull { it.source.packageName == selectedPackage && it.source.profileId == selectedProfile }
-    val leaveEditor = { selectedPackage = null }
-    BackHandler(enabled = selected != null) { leaveEditor() }
+    val leaveEditor = {
+        selectedPackage = null
+        saveFailed = false
+    }
+    BackHandler(enabled = selected != null) { if (!saving) leaveEditor() }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -111,6 +122,8 @@ internal fun AppRulesScreen(
                             choosePhoneNumberSenders = { draftPhoneNumberSenders = it },
                             category = draftCategory,
                             transactionText = draftTransactions,
+                            saving = saving,
+                            saveFailed = saveFailed,
                             chooseMode = { draftMode = it },
                             chooseAlwaysAllow = { draftAllow = it },
                             chooseCommerce = { draftCommerce = it },
@@ -127,24 +140,38 @@ internal fun AppRulesScreen(
                                 }
                             },
                             save = { transactions ->
-                                ruleStore.save(
-                                    selected.source,
-                                    AppRuleSettings(
-                                        mode = draftMode,
-                                        alwaysAllow = draftAllow,
-                                        commerceEnabled = draftCommerce,
-                                        commerceTransactions = transactions,
-                                        commerceCategory = draftCategory,
-                                        phoneNumberSendersEnabled =
-                                            if (showPhoneNumberSenders) {
-                                                draftPhoneNumberSenders
+                                if (!saving) {
+                                    saving = true
+                                    saveFailed = false
+                                    val settings =
+                                        AppRuleSettings(
+                                            mode = draftMode,
+                                            alwaysAllow = draftAllow,
+                                            commerceEnabled = draftCommerce,
+                                            commerceTransactions = transactions,
+                                            commerceCategory = draftCategory,
+                                            phoneNumberSendersEnabled =
+                                                if (showPhoneNumberSenders) {
+                                                    draftPhoneNumberSenders
+                                                } else {
+                                                    ruleStore.get(selected.source).phoneNumberSendersEnabled
+                                                },
+                                        )
+                                    scope.launch {
+                                        try {
+                                            if (saveRule(selected.source, settings)) {
+                                                leaveEditor()
+                                                retry++
                                             } else {
-                                                ruleStore.get(selected.source).phoneNumberSendersEnabled
-                                            },
-                                    ),
-                                )
-                                leaveEditor()
-                                retry++
+                                                saveFailed = true
+                                            }
+                                        } catch (_: SQLException) {
+                                            saveFailed = true
+                                        } finally {
+                                            saving = false
+                                        }
+                                    }
+                                }
                             },
                         )
                     }
@@ -218,6 +245,8 @@ private fun AppRuleEditor(
     choosePhoneNumberSenders: (Boolean) -> Unit,
     category: CommerceCategory?,
     transactionText: String,
+    saving: Boolean,
+    saveFailed: Boolean,
     chooseMode: (DeliveryMode) -> Unit,
     chooseAlwaysAllow: (Boolean) -> Unit,
     chooseCommerce: (Boolean) -> Unit,
@@ -231,7 +260,7 @@ private fun AppRuleEditor(
     val transactions = lines.mapNotNull(::normalizeCommerceTransactionPhrase)
     val invalidPhrases = transactions.size != lines.size
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = goBack) { Text(stringResource(R.string.app_rules_back_picker)) }
+        TextButton(onClick = goBack, enabled = !saving) { Text(stringResource(R.string.app_rules_back_picker)) }
         RulesHeading(option.label)
         if (option.label != option.source.packageName || option.otherProfile) {
             Text(appRuleSubtitle(option))
@@ -248,12 +277,16 @@ private fun AppRuleEditor(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = mode == choice, onClick = { chooseMode(choice) }, role = Role.RadioButton)
-                            .padding(vertical = 10.dp),
+                            .selectable(
+                                selected = mode == choice,
+                                enabled = !saving,
+                                onClick = { chooseMode(choice) },
+                                role = Role.RadioButton,
+                            ).padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = mode == choice, onClick = null)
+                    RadioButton(selected = mode == choice, onClick = null, enabled = !saving)
                     Column {
                         Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(explanation), style = MaterialTheme.typography.bodyMedium)
@@ -266,6 +299,7 @@ private fun AppRuleEditor(
             title = R.string.app_rules_always_allow,
             description = R.string.app_rules_always_allow_description,
             checked = alwaysAllow,
+            enabled = !saving,
             onChange = chooseAlwaysAllow,
         )
         HorizontalDivider()
@@ -274,20 +308,23 @@ private fun AppRuleEditor(
                 title = R.string.app_rules_phone_number_senders,
                 description = R.string.app_rules_phone_number_senders_description,
                 checked = phoneNumberSendersEnabled,
+                enabled = !saving,
                 onChange = choosePhoneNumberSenders,
             )
             HorizontalDivider()
         }
-        CommerceCategoryPicker(category, suggestedCommerceCategory(option.source.packageName), chooseCategory)
+        CommerceCategoryPicker(category, suggestedCommerceCategory(option.source.packageName), !saving, chooseCategory)
         AppRuleSwitch(
             title = R.string.app_rules_commerce,
             description = R.string.app_rules_commerce_description,
             checked = commerceEnabled,
+            enabled = !saving,
             onChange = chooseCommerce,
         )
         if (commerceEnabled || transactionText.isNotBlank()) {
             OutlinedTextField(
                 value = transactionText,
+                enabled = !saving,
                 onValueChange = changeTransactionText,
                 label = { Text(stringResource(R.string.app_rules_transaction_phrases)) },
                 supportingText = {
@@ -300,7 +337,14 @@ private fun AppRuleEditor(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Button(onClick = { save(transactions.toSet()) }, enabled = !invalidPhrases) {
+        if (saveFailed) {
+            Text(
+                stringResource(R.string.app_rules_save_failed),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Button(onClick = { save(transactions.toSet()) }, enabled = !invalidPhrases && !saving) {
             Text(stringResource(R.string.app_rules_save))
         }
         savedChatRules()
@@ -311,6 +355,7 @@ private fun AppRuleEditor(
 private fun CommerceCategoryPicker(
     category: CommerceCategory?,
     suggestion: CommerceCategory?,
+    enabled: Boolean,
     chooseCategory: (CommerceCategory?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -322,7 +367,7 @@ private fun CommerceCategoryPicker(
     }
     Box {
         val selection = stringResource(category?.label ?: R.string.app_rules_commerce_no_category)
-        TextButton(onClick = { expanded = true }) {
+        TextButton(onClick = { expanded = true }, enabled = enabled) {
             Text(stringResource(R.string.app_rules_commerce_category, selection))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -369,10 +414,11 @@ private fun AppRuleSwitch(
     @StringRes title: Int,
     @StringRes description: Int,
     checked: Boolean,
+    enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        modifier = Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -380,7 +426,7 @@ private fun AppRuleSwitch(
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium)
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

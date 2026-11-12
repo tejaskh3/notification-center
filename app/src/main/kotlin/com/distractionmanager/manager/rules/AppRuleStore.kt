@@ -78,6 +78,18 @@ internal class AppRuleStore(
         settings: AppRuleSettings,
     ) = editRule(source, settings).apply()
 
+    suspend fun saveDurably(
+        source: AppSource,
+        settings: AppRuleSettings,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val previous = get(source)
+            if (editRule(source, settings).commit()) return@withContext true
+            // SharedPreferences applies an edit in memory even when it cannot write it to disk.
+            editRule(source, previous).apply()
+            false
+        }
+
     private fun editRule(
         source: AppSource,
         settings: AppRuleSettings,
