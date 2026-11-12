@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     AccessScreen(
                         notificationStatus = notificationAccessStatus(notificationGranted, connected),
                         notificationCountsEnabled = notificationCounts.enabled,
-                        setNotificationCountsEnabled = managerApplication.setupStore::setNotificationCountsEnabled,
+                        setNotificationCountsEnabled = { enabled -> managerApplication.setNotificationCountsEnabled(generation, enabled) },
                         usageGranted = usageGranted,
                         manualSelected = manualSelected,
                         notificationSettingsUnavailable = notificationSettingsUnavailable,

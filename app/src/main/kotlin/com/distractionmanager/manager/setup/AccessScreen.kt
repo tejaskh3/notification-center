@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import com.distractionmanager.manager.settings.PauseControls
 import com.distractionmanager.manager.settings.PausePeriod
 import com.distractionmanager.manager.settings.PauseStore
 import com.distractionmanager.manager.settings.SavedDataControls
+import kotlinx.coroutines.launch
 
 private val lightColors =
     lightColorScheme(
@@ -78,7 +80,7 @@ internal fun ManagerTheme(content: @Composable () -> Unit) {
 internal fun AccessScreen(
     notificationStatus: NotificationAccessStatus,
     notificationCountsEnabled: Boolean,
-    setNotificationCountsEnabled: (Boolean) -> Unit,
+    setNotificationCountsEnabled: suspend (Boolean) -> Boolean,
     usageGranted: Boolean,
     manualSelected: Boolean,
     notificationSettingsUnavailable: Boolean,
@@ -131,22 +133,7 @@ internal fun AccessScreen(
                 BatteryRecoveryGuide(Build.MANUFACTURER, openAppInfo)
 
                 if (manualSelected) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = notificationCountsEnabled,
-                                    role = Role.Switch,
-                                    onValueChange = setNotificationCountsEnabled,
-                                ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(stringResource(R.string.setup_notification_counts), modifier = Modifier.weight(1f))
-                        Switch(checked = notificationCountsEnabled, onCheckedChange = null)
-                    }
+                    NotificationCountingControl(notificationCountsEnabled, setNotificationCountsEnabled)
                     Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.setup_manual_explanation))
                     TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
@@ -167,6 +154,47 @@ internal fun AccessScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationCountingControl(
+    enabled: Boolean,
+    save: suspend (Boolean) -> Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = enabled, enabled = !saving, role = Role.Switch) { requested ->
+                    if (!saving) {
+                        saving = true
+                        failed = false
+                        scope.launch {
+                            try {
+                                failed = !save(requested)
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.setup_notification_counts), modifier = Modifier.weight(1f))
+        Switch(checked = enabled, enabled = !saving, onCheckedChange = null)
+    }
+    if (failed) {
+        Text(
+            stringResource(R.string.setup_notification_counts_save_failed),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

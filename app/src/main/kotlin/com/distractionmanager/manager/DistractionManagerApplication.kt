@@ -141,6 +141,14 @@ class DistractionManagerApplication : Application() {
             } == true
         }
 
+    internal suspend fun setNotificationCountsEnabled(
+        expectedGeneration: Long,
+        enabled: Boolean,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) { setupStore.setNotificationCountsEnabled(enabled) } == true
+        }
+
     internal suspend fun selectInboxRetention(
         expectedGeneration: Long,
         days: Int,
