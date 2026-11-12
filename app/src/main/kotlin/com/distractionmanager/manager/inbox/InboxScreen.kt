@@ -56,10 +56,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
+import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.GroupBatchException
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.rules.AppSource
+import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.INBOX_PAGE_SIZE
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
@@ -165,6 +168,8 @@ internal fun InboxRoute(
     notificationCoverageInterrupted: Boolean = false,
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
     saveVip: (suspend (Long) -> Boolean)? = null,
+    groupRules: GroupRuleStore? = null,
+    saveGroupRule: (suspend (Long, DeliveryMode, Set<GroupBatchException>) -> Boolean)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
     saveCommerceTransaction: suspend (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
@@ -179,6 +184,7 @@ internal fun InboxRoute(
     var pendingGreetingClear by remember { mutableStateOf<GreetingClearTarget?>(null) }
     var pendingAlwaysAllow by remember { mutableStateOf<AppSource?>(null) }
     var pendingVip by remember { mutableStateOf<InboxEntry?>(null) }
+    var pendingGroupRule by remember { mutableStateOf<InboxEntry?>(null) }
     var importantEntry by remember { mutableStateOf<InboxEntry?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
@@ -309,6 +315,7 @@ internal fun InboxRoute(
         requestClearGreetings = { group, ids -> pendingGreetingClear = GreetingClearTarget(group, ids, section) },
         requestAlwaysAllow = if (alwaysAllowApp != null) ({ pendingAlwaysAllow = it }) else null,
         requestVip = if (saveVip != null) ({ pendingVip = it }) else null,
+        requestGroupRule = if (groupRules != null && saveGroupRule != null) ({ pendingGroupRule = it }) else null,
         commerceEnabled = commerceEnabled,
         requestImportant = { importantEntry = it },
     )
@@ -341,6 +348,16 @@ internal fun InboxRoute(
                     Text(stringResource(R.string.inbox_cancel))
                 }
             },
+        )
+    }
+
+    val groupEntry = pendingGroupRule
+    if (groupEntry != null && groupRules != null && saveGroupRule != null) {
+        GroupRuleDialog(
+            entry = groupEntry,
+            store = groupRules,
+            dismiss = { pendingGroupRule = null },
+            save = { mode, exceptions -> saveGroupRule(groupEntry.id, mode, exceptions) },
         )
     }
 
@@ -482,6 +499,7 @@ private fun InboxContent(
     requestClearGreetings: (ChatGroupKey, List<Long>) -> Unit,
     requestAlwaysAllow: ((AppSource) -> Unit)?,
     requestVip: ((InboxEntry) -> Unit)?,
+    requestGroupRule: ((InboxEntry) -> Unit)?,
     commerceEnabled: (AppSource) -> Boolean,
     requestImportant: (InboxEntry) -> Unit,
 ) {
@@ -664,6 +682,10 @@ private fun InboxContent(
                                         requestVip?.takeIf { !section.history && entry.verifiedSender != null }?.let { request ->
                                             { request(entry) }
                                         },
+                                    editGroupRule =
+                                        requestGroupRule?.takeIf { !section.history && entry.verifiedGroup() != null }?.let { request ->
+                                            { request(entry) }
+                                        },
                                     markImportant =
                                         if (!entry.preview.isNullOrBlank() && commerceEnabled(source)) {
                                             { requestImportant(entry) }
@@ -792,6 +814,7 @@ private fun InboxItem(
     clear: () -> Unit,
     alwaysAllow: (() -> Unit)?,
     addVip: (() -> Unit)?,
+    editGroupRule: (() -> Unit)?,
     markImportant: (() -> Unit)?,
 ) {
     val card = Modifier.fillMaxWidth()
@@ -844,6 +867,11 @@ private fun InboxItem(
             if (addVip != null) {
                 TextButton(onClick = addVip, enabled = actionsEnabled) {
                     Text(stringResource(R.string.inbox_vip_title))
+                }
+            }
+            if (editGroupRule != null) {
+                TextButton(onClick = editGroupRule, enabled = actionsEnabled) {
+                    Text(stringResource(R.string.inbox_edit_group_rule))
                 }
             }
             if (markImportant != null) {

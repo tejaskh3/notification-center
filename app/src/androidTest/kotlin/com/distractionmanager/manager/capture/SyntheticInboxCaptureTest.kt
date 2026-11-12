@@ -14,6 +14,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
+import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.GroupBatchException
 import com.distractionmanager.domain.capture.SenderIdScope
 import com.distractionmanager.domain.capture.VerifiedSenderId
 import com.distractionmanager.manager.SpikeMode
@@ -45,6 +48,7 @@ import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.setup.ManagerTheme
+import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.InboxVerifiedSender
@@ -619,6 +623,76 @@ class SyntheticInboxCaptureTest {
         }
         compose.onNodeWithText("Remove VIP for Alex").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5_000) { runBlocking { vip.rules(source.packageName, source.profileId).isEmpty() } }
+    }
+
+    @Test
+    fun groupRuleEditorRestoresSavedBatchOptionsAndClearsThemWhenMuted() {
+        val store = InboxStore(database)
+        val rules = GroupRuleStore(database, store)
+        val group = ChatGroupKey(ChatSource("com.example.synthetic.group", 0), "fixture-group")
+        val id =
+            runBlocking {
+                checkNotNull(
+                    store.save(
+                        InboxEntry(
+                            sourcePackage = group.source.packageName,
+                            profileId = 0,
+                            sourceKey = "observed-group",
+                            generation = 1,
+                            postedAtMillis = now.toEpochMilli(),
+                            savedAtMillis = now.toEpochMilli(),
+                            title = "Synthetic group message",
+                            preview = null,
+                            reason = "APP_MODE",
+                            ordinaryDisposition = "BATCH",
+                        ),
+                        verifiedGroup = group,
+                    ),
+                )
+            }
+
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                    groupRules = rules,
+                    saveGroupRule = { entry, mode, exceptions -> rules.saveFromActiveEntry(entry, now, mode, exceptions) != null },
+                )
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+        compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0 }
+        list.performScrollToKey(id)
+
+        fun openRule() = compose.onNodeWithText("Edit group rule").performScrollTo().performClick()
+        openRule()
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Batch").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Batch").performScrollTo().performClick()
+        compose.onNodeWithText("Allow verified mentions").performScrollTo().performClick()
+        compose.onNodeWithText("Save rule").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.allowMentions == true } }
+        val savedId = runBlocking { checkNotNull(rules.ruleFor(group)).id }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty() }
+
+        openRule()
+        compose.waitUntil(
+            timeoutMillis = 5_000,
+        ) { compose.onAllNodesWithText("Allow verified mentions").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Batch").assertIsSelected()
+        compose.onNodeWithText("Allow verified mentions").assertIsOn()
+        compose.onNodeWithText("Mute").performScrollTo().performClick()
+        compose.onNodeWithText("Allow verified mentions").assertDoesNotExist()
+        compose.onNodeWithText("Save rule").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.mode == DeliveryMode.MUTE } }
+        val muted = runBlocking { checkNotNull(rules.ruleFor(group)) }
+        assertEquals(savedId, muted.id)
+        assertEquals(emptySet<GroupBatchException>(), muted.captureRule().enabledBatchExceptions)
     }
 
     @Test

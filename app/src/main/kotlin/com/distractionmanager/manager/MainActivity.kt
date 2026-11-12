@@ -200,6 +200,12 @@ class MainActivity : ComponentActivity() {
                                     managerApplication.vipRules.allowFromActiveEntry(id, Instant.now())
                                 } ?: false
                             },
+                            groupRules = managerApplication.groupRules,
+                            saveGroupRule = { id, mode, exceptions ->
+                                managerApplication.withLocalDataWrite(generation) {
+                                    managerApplication.groupRules.saveFromActiveEntry(id, Instant.now(), mode, exceptions) != null
+                                } ?: false
+                            },
                             commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
                             saveCommerceTransaction = { source, text ->
                                 managerApplication.withLocalDataWrite(generation) {

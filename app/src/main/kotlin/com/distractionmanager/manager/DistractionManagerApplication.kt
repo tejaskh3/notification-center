@@ -33,6 +33,7 @@ import com.distractionmanager.manager.share.renderWeeklyShareCardBitmap
 import com.distractionmanager.manager.storage.DigestClaimStore
 import com.distractionmanager.manager.storage.DigestClockStore
 import com.distractionmanager.manager.storage.FocusScheduleStore
+import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
 import com.distractionmanager.manager.storage.NotificationCountStore
@@ -58,6 +59,7 @@ class DistractionManagerApplication : Application() {
     internal val digestScheduleStore by lazy { DigestScheduleStore(this) }
     internal val inboxRetention by lazy { InboxRetention(this) }
     internal val inboxStore by lazy { InboxStore(database, inboxRetention::days) }
+    internal val groupRules by lazy { GroupRuleStore(database, inboxStore) }
     internal val vipRules by lazy { VipRuleStore(database, inboxStore) }
     internal val sourceLauncher = SourceLauncher()
     internal val insightsDisplay by lazy { InsightsDisplayStore(this) }
