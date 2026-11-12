@@ -33,7 +33,7 @@ class FocusScheduleFieldsTest {
                 ManagerTheme {
                     Column(Modifier.width(172.dp).verticalScroll(rememberScrollState())) {
                         var draft by remember { mutableStateOf(FocusDraft(id = 1)) }
-                        FocusScheduleFields(draft) { draft = it }
+                        FocusScheduleFields(draft, enabled = true) { draft = it }
                     }
                 }
             }

@@ -107,7 +107,7 @@ internal fun FocusScheduleScreen(
 
     val saved = schedules
     val current = draft
-    BackHandler(enabled = current != null) {
+    BackHandler(enabled = current != null || saving) {
         if (!saving) draft = null
     }
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -139,7 +139,7 @@ internal fun FocusScheduleScreen(
             if (current == null) {
                 item {
                     Text(stringResource(R.string.focus_explanation))
-                    Button(onClick = {
+                    Button(enabled = !saving, onClick = {
                         filter = ""
                         val id = maxOf(System.currentTimeMillis(), (saved.maxOfOrNull { it.window.scheduleId } ?: 0) + 1)
                         draft = FocusDraft(id)
@@ -160,7 +160,7 @@ internal fun FocusScheduleScreen(
                         )
                         if (!schedule.window.enabled) Text(stringResource(R.string.focus_disabled))
                         Row {
-                            TextButton(onClick = {
+                            TextButton(enabled = !saving, onClick = {
                                 filter = ""
                                 draft = schedule.toDraft()
                             }) {
@@ -180,7 +180,7 @@ internal fun FocusScheduleScreen(
                 }
             } else {
                 item {
-                    FocusScheduleFields(current, update = { draft = it })
+                    FocusScheduleFields(current, enabled = !saving, update = { draft = it })
                     val completed = current.schedule()
                     Row {
                         Button(enabled = completed != null && !saving, onClick = {
@@ -200,6 +200,7 @@ internal fun FocusScheduleScreen(
                     Text(stringResource(R.string.focus_sources))
                     OutlinedTextField(
                         value = filter,
+                        enabled = !saving,
                         onValueChange = { filter = it },
                         label = { Text(stringResource(R.string.focus_search_apps)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -218,6 +219,7 @@ internal fun FocusScheduleScreen(
                 items(available, key = { (source) -> "${source.profileId}:${source.packageName}" }) { (source, label) ->
                     FilterChip(
                         selected = source in current.sources,
+                        enabled = !saving,
                         onClick = {
                             draft =
                                 current.copy(
