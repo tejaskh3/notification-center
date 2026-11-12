@@ -4,6 +4,7 @@
     <string name="focus_back">Back to inbox</string>
     <string name="focus_cancel">Cancel editing</string>
     <string name="focus_error">Couldn’t update Focus schedules. Try again.</string>
+    <string name="focus_load_failed">Couldn’t load Focus schedules or apps.</string>
     <string name="focus_retry">Retry</string>
     <string name="focus_explanation">Choose when selected apps can deliver alerts once notification holding is available.</string>
     <string name="focus_add">New schedule</string>

@@ -31,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.digest.DigestClockReading
@@ -70,7 +72,8 @@ internal fun FocusScheduleScreen(
     var options by remember { mutableStateOf<List<AppRuleOption>>(emptyList()) }
     var draft by remember { mutableStateOf<FocusDraft?>(null) }
     var filter by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
 
@@ -79,15 +82,16 @@ internal fun FocusScheduleScreen(
             val loaded = store.current()
             if (!saving) schedules = loaded
             options = loadAppRuleOptions(context, inboxStore, appRules)
+            loadFailed = false
         } catch (_: SQLException) {
-            error = true
+            loadFailed = true
         }
     }
 
     fun persist(changed: List<ScheduledFocusWindow>) {
         if (saving) return
         saving = true
-        error = false
+        saveFailed = false
         scope.launch {
             try {
                 val clock = withContext(Dispatchers.IO) { readAndroidClock(context) }
@@ -95,10 +99,10 @@ internal fun FocusScheduleScreen(
                     schedules = changed
                     draft = null
                 } else {
-                    error = true
+                    saveFailed = true
                 }
             } catch (_: SQLException) {
-                error = true
+                saveFailed = true
             } finally {
                 saving = false
             }
@@ -125,14 +129,23 @@ internal fun FocusScheduleScreen(
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                 )
-                if (error) {
-                    Text(stringResource(R.string.focus_error), color = MaterialTheme.colorScheme.error)
-                    if (saved == null) {
-                        TextButton(onClick = {
-                            error = false
-                            reload++
-                        }) { Text(stringResource(R.string.focus_retry)) }
-                    }
+                if (loadFailed) {
+                    Text(
+                        stringResource(R.string.focus_load_failed),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(enabled = !saving, onClick = {
+                        loadFailed = false
+                        reload++
+                    }) { Text(stringResource(R.string.focus_retry)) }
+                }
+                if (saveFailed) {
+                    Text(
+                        stringResource(R.string.focus_error),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
             if (saved == null) return@LazyColumn
