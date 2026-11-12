@@ -61,6 +61,7 @@ class InboxStorageMeasurementTest {
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
             val includeChatIdentity = arguments.getString("includeChatIdentityStorage") == "true"
             val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
+            val perAlertWrites = arguments.getString("measurePerAlertWrites") == "true"
             val reduceRetention = arguments.getString("measureRetentionReduction") == "true"
             val context = instrumentation.targetContext
             val path = File.createTempFile("inbox-storage-", ".db", context.noBackupFilesDir)
@@ -128,53 +129,58 @@ class InboxStorageMeasurementTest {
                 repeat(90 + turnoverDays) { day ->
                     phase.set(StoragePhase.INBOX_WRITE)
                     val saved = firstDay.plus(day.toLong(), ChronoUnit.DAYS).toEpochMilli()
-                    database.writeTransaction {
-                        repeat(1000) { withinDay ->
-                            val row = day * 1000 + withinDay + 1
-                            val source = ChatSource("com.example.synthetic.app${row % 25}", (row % 2).toLong())
-                            val preview = fixturePreview(row)
-                            val verifiedChat = includeChatIdentity && row % 25 < 5
-                            val group =
-                                if (verifiedChat && row % 3 == 0) {
-                                    ChatGroupKey(source, "fixture-conversation-stable-identifier-v1-${row % 300}")
-                                } else {
-                                    null
-                                }
-                            val sender =
-                                if (verifiedChat) {
-                                    val scope = if (group == null) SenderIdScope.DIRECT else SenderIdScope.GROUP
-                                    InboxVerifiedSender.from(
-                                        VerifiedSenderId.StableId("fixture-sender-stable-identifier-v1-${row % 300}", scope),
-                                    )
-                                } else {
-                                    null
-                                }
-                            previewBytes += preview.toByteArray().size
-                            val id =
-                                requireNotNull(
-                                    store.save(
-                                        InboxEntry(
-                                            sourcePackage = source.packageName,
-                                            profileId = source.profileId.toInt(),
-                                            sourceKey = "alert-key-$row",
-                                            generation = 1,
-                                            postedAtMillis = saved + withinDay,
-                                            savedAtMillis = saved + withinDay,
-                                            title = "Synthetic alert $row",
-                                            preview = preview,
-                                            reason = "APP_MODE",
-                                            ordinaryDisposition = "BATCH",
-                                            digestHoldKind = if (includeDigest) DigestHoldKind.ORDINARY_BATCH.name else null,
-                                            sourceLabel = "Fixture ${row % 25}",
-                                            senderLabel = "Synthetic sender ${row % 100}",
-                                            verifiedSender = sender,
-                                        ),
-                                        verifiedGroup = group,
-                                    ),
+
+                    suspend fun saveRow(withinDay: Int) {
+                        val row = day * 1000 + withinDay + 1
+                        val source = ChatSource("com.example.synthetic.app${row % 25}", (row % 2).toLong())
+                        val preview = fixturePreview(row)
+                        val verifiedChat = includeChatIdentity && row % 25 < 5
+                        val group =
+                            if (verifiedChat && row % 3 == 0) {
+                                ChatGroupKey(source, "fixture-conversation-stable-identifier-v1-${row % 300}")
+                            } else {
+                                null
+                            }
+                        val sender =
+                            if (verifiedChat) {
+                                val scope = if (group == null) SenderIdScope.DIRECT else SenderIdScope.GROUP
+                                InboxVerifiedSender.from(
+                                    VerifiedSenderId.StableId("fixture-sender-stable-identifier-v1-${row % 300}", scope),
                                 )
-                            if (row % 4 == 0) store.markHandled(id, Instant.ofEpochMilli(saved + 10_000))
-                            if (withinDay % 250 == 0) sampleFootprint()
-                        }
+                            } else {
+                                null
+                            }
+                        previewBytes += preview.toByteArray().size
+                        val id =
+                            requireNotNull(
+                                store.save(
+                                    InboxEntry(
+                                        sourcePackage = source.packageName,
+                                        profileId = source.profileId.toInt(),
+                                        sourceKey = "alert-key-$row",
+                                        generation = 1,
+                                        postedAtMillis = saved + withinDay,
+                                        savedAtMillis = saved + withinDay,
+                                        title = "Synthetic alert $row",
+                                        preview = preview,
+                                        reason = "APP_MODE",
+                                        ordinaryDisposition = "BATCH",
+                                        digestHoldKind = if (includeDigest) DigestHoldKind.ORDINARY_BATCH.name else null,
+                                        sourceLabel = "Fixture ${row % 25}",
+                                        senderLabel = "Synthetic sender ${row % 100}",
+                                        verifiedSender = sender,
+                                    ),
+                                    verifiedGroup = group,
+                                ),
+                            )
+                        if (row % 4 == 0) store.markHandled(id, Instant.ofEpochMilli(saved + 10_000))
+                        if (withinDay % 250 == 0) sampleFootprint()
+                    }
+
+                    if (perAlertWrites) {
+                        repeat(1000) { saveRow(it) }
+                    } else {
+                        database.writeTransaction { repeat(1000) { saveRow(it) } }
                     }
                     sampleFootprint()
                     if (claims != null) {
@@ -285,7 +291,7 @@ class InboxStorageMeasurementTest {
                     "rows=$remainingRows expired_rows=$expiredRows expiry_ms=$expiryMillis " +
                         "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
                         "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes digest_seeded=$includeDigest " +
-                        "chat_identity_seeded=$includeChatIdentity " +
+                        "chat_identity_seeded=$includeChatIdentity per_alert_writes=$perAlertWrites " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
                         "peak_sampled_bytes=${maximum.bytes} checkpointed_bytes=${footprint()} write_ms=$writeMillis " +
                         "prefix_search_us=$searchMicros peak_phase=${maximum.phase.name.lowercase()} " +
