@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -31,7 +32,7 @@ class FocusScheduleSaveTest {
     val compose = createComposeRule()
 
     @Test
-    fun failedSaveReenablesTheSameDraftAfterBlockingEditsInFlight() {
+    fun restoredDraftCanBeCorrectedAndRetriedAfterFailedSave() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ManagerDatabase.inMemory(context)
         val finishSave = CompletableDeferred<Boolean>()
@@ -43,7 +44,8 @@ class FocusScheduleSaveTest {
             val inbox = InboxStore(database)
             val appRules = AppRuleStore(context)
             val saveStarted = CompletableDeferred<Unit>()
-            compose.setContent {
+            val restoration = StateRestorationTester(compose)
+            restoration.setContent {
                 ManagerTheme {
                     FocusScheduleScreen(
                         store = store,
@@ -64,6 +66,12 @@ class FocusScheduleSaveTest {
             compose.onNodeWithText("Edit").performScrollTo().performClick()
             compose.onNodeWithText("22:00").performScrollTo().performTextReplacement("07:00")
             compose.onNodeWithText("Save schedule").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("Start and end times must be different.").performScrollTo().assertIsDisplayed()
+            restoration.emulateSavedInstanceStateRestore()
+            compose.onNode(hasScrollAction()).performScrollToIndex(0)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Edit Focus schedule").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText("Start and end times must be different.").performScrollTo().assertIsDisplayed()
             compose.onAllNodesWithText("07:00")[0].performScrollTo().performTextReplacement("21:15")
             compose.onNodeWithText("Start and end times must be different.").assertDoesNotExist()
