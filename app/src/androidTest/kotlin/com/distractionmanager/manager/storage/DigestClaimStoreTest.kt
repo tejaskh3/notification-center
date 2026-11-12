@@ -1,22 +1,30 @@
 package com.distractionmanager.manager.storage
 
 import android.database.SQLException
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
+import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.domain.digest.FocusHeldDigestPolicy
+import com.distractionmanager.domain.digest.planDigestDispatch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 class DigestClaimStoreTest {
@@ -73,6 +81,64 @@ class DigestClaimStoreTest {
             assertEquals(1, results.count { it == DigestClaimResult.AlreadyResolved })
             inbox.clear(id)
             assertEquals(slot.aliases, claims.terminalAliases(date, date))
+        }
+
+    @Test
+    fun reopenedLedgerDoesNotReplayTheSameLocalSlotAfterTravel() =
+        runBlocking {
+            val file = File.createTempFile("digest-travel-", ".db", context.noBackupFilesDir)
+            val skew = Duration.ofSeconds(2)
+            val initial = DigestClockReading(nominal, 60_000, 1)
+            val utcSlot = DigestOccurrence(nominal, setOf(first))
+            try {
+                val original = ManagerDatabase.open(context, file)
+                val id =
+                    try {
+                        DigestClockStore(original, skew).checkpoint(initial)
+                        val item = save(1, target = original)
+                        assertTrue(DigestClaimStore(original).claim(utcSlot, setOf(item), nominal, 30) is DigestClaimResult.Ready)
+                        item
+                    } finally {
+                        original.close()
+                    }
+                val reopened = ManagerDatabase.open(context, file)
+                try {
+                    val zone = ZoneId.of("America/New_York")
+                    val localSlot = date.atTime(9, 0).atZone(zone).toInstant()
+                    val laterSlot = date.atTime(10, 0).atZone(zone).toInstant()
+                    val traveled =
+                        initial.copy(
+                            wallTime = localSlot,
+                            elapsedRealtimeMillis = initial.elapsedRealtimeMillis + Duration.between(nominal, localSlot).toMillis(),
+                        )
+                    val epoch = DigestClockStore(reopened, skew).checkpoint(traveled).epoch
+                    assertEquals(1L, epoch.id)
+                    val ledger = DigestClaimStore(reopened)
+                    val plan =
+                        planDigestDispatch(
+                            DigestSlotSchedule(true, setOf(9 * 60, 10 * 60), emptySet()),
+                            date..date,
+                            zone,
+                            localSlot,
+                            epoch,
+                            ledger.terminalAliases(date, date),
+                        )
+                    assertNull(plan.due)
+                    assertEquals(
+                        DigestClaimResult.AlreadyResolved,
+                        ledger.claim(utcSlot.copy(nominalAt = localSlot), setOf(id), localSlot, 30),
+                    )
+                    val next = requireNotNull(plan.nextFuture)
+                    assertEquals(laterSlot, next.nominalAt)
+                    assertTrue(ledger.candidates(next, laterSlot, 30).isEmpty())
+                    assertEquals(DigestClaimResult.Empty, ledger.claim(next, setOf(id), laterSlot, 30))
+                    assertEquals(1, InboxStore(reopened).unreadCount(laterSlot))
+                } finally {
+                    reopened.close()
+                }
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
         }
 
     @Test
@@ -211,10 +277,11 @@ class DigestClaimStoreTest {
         confirmed: Boolean = true,
         holdKind: String? = DigestHoldKind.ORDINARY_BATCH.name,
         disposition: String = "BATCH",
+        target: ManagerDatabase = database,
     ): Long {
         val id =
             checkNotNull(
-                inbox.save(
+                InboxStore(target).save(
                     InboxEntry(
                         sourcePackage = "com.example.synthetic",
                         profileId = 0,
@@ -231,7 +298,7 @@ class DigestClaimStoreTest {
                 ),
             )
         if (confirmed) {
-            database.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
+            target.fixtureExec("INSERT INTO confirmed_inbox_removal (inboxId) VALUES (?)", id)
         }
         return id
     }
