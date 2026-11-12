@@ -106,7 +106,7 @@ internal fun InsightsRoute(
     var showingDisplay by rememberSaveable { mutableStateOf(false) }
     if (showingWeekly) {
         BackHandler { showingWeekly = false }
-        WeeklyPreviewRoute(store, refreshRevision, prepareWeeklyShare, backToInsights = { showingWeekly = false })
+        WeeklyPreviewRoute(store, notificationCounts, refreshRevision, prepareWeeklyShare, backToInsights = { showingWeekly = false })
         return
     }
     if (showingDisplay) {
