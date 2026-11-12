@@ -116,6 +116,28 @@ class InboxStoreTest {
         }
 
     @Test
+    fun storesARegularVerifiedGroupWithoutClassifyingItAsAGreeting() =
+        runBlocking {
+            val group = ChatGroupKey(ChatSource(sample.sourcePackage, sample.profileId.toLong()), "regularfixturegroup")
+            val entry = sample.copy(title = "Synthetic group title")
+            val id = checkNotNull(store.save(entry, verifiedGroup = group))
+            val saved = checkNotNull(store.activeEntry(id, now))
+            assertEquals(group, saved.verifiedGroup())
+            assertNull(saved.greetingConversationId)
+            assertTrue(store.search("regularfixturegroup", history = false, now).isEmpty())
+            assertEquals(id, store.search("synthetic group", history = false, now).single().id)
+
+            val greeting = sample.copy(sourceKey = "greeting")
+            val otherGroup = group.copy(stableConversationId = "another group")
+            val failure = runCatching { store.save(greeting, greetingGroup = otherGroup, verifiedGroup = group) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            val greetingId = checkNotNull(store.save(greeting, greetingGroup = group))
+            val savedGreeting = checkNotNull(store.activeEntry(greetingId, now))
+            assertEquals(group, savedGreeting.verifiedGroup())
+            assertEquals(group, savedGreeting.copy(verifiedConversationId = null).verifiedGroup())
+        }
+
+    @Test
     fun vipRulesRequireAnActiveVerifiedObservationAndKeepStableScopedIdentity() =
         runBlocking {
             val vip = VipRuleStore(database, store)

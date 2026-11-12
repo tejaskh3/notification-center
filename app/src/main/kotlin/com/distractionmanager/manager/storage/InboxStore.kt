@@ -29,24 +29,27 @@ internal class InboxStore(
     suspend fun save(
         entry: InboxEntry,
         greetingGroup: ChatGroupKey? = null,
+        verifiedGroup: ChatGroupKey? = null,
     ): Long? {
         require(entry.id == 0L && entry.readAtMillis == null && entry.handledAtMillis == null && entry.compressedPreview == null) {
             "Only new unread entries can be saved"
         }
-        require(entry.greetingConversationId == null) { "Pass a verified greeting group when saving a new row" }
+        require(entry.verifiedGroup() == null) { "Pass the verified group when saving a new row" }
+        require(greetingGroup == null || verifiedGroup == null || greetingGroup == verifiedGroup) {
+            "The greeting must belong to the verified conversation"
+        }
+        val group = verifiedGroup ?: greetingGroup
         require(
-            greetingGroup == null ||
-                (
-                    greetingGroup.source == ChatSource(entry.sourcePackage, entry.profileId.toLong()) &&
-                        greetingGroup.stableConversationId.isNotBlank()
-                ),
-        ) { "A greeting group must belong to the Inbox entry’s source" }
+            group == null ||
+                (group.source == ChatSource(entry.sourcePackage, entry.profileId.toLong()) && group.stableConversationId.isNotBlank()),
+        ) { "A verified group must belong to the Inbox entry's source" }
         val compressed = entry.preview?.let { preview -> withContext(Dispatchers.Default) { compressInboxPreview(preview) } }
         val stored =
             entry.copy(
                 preview = entry.preview.takeIf { compressed == null },
                 compressedPreview = compressed,
                 greetingConversationId = greetingGroup?.stableConversationId,
+                verifiedConversationId = group?.stableConversationId,
             )
         return database.writeTransaction {
             val id = dao.insert(stored).takeUnless { it == -1L } ?: return@writeTransaction null

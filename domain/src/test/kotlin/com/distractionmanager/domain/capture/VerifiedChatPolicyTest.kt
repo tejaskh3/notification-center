@@ -42,6 +42,15 @@ class VerifiedChatPolicyTest {
     }
 
     @Test
+    fun groupObservationRejectsRedactionCallsAndDirectContexts() {
+        assertEquals(group, groupAlert.verifiedGroupKey())
+        assertNull(direct.verifiedGroupKey())
+        assertNull(groupAlert.copy(context = ChatContext.Group(" ")).verifiedGroupKey())
+        assertNull(groupAlert.copy(newestPreview = NewestChatPreview.Unavailable).verifiedGroupKey())
+        assertNull(groupAlert.copy(isCall = true).verifiedGroupKey())
+    }
+
+    @Test
     fun phoneNumberTitleAndSenderNameCannotCreateAVipMatch() {
         val phone = VerifiedSenderId.ConfirmedPhone("+911234567890", SenderIdScope.DIRECT)
         val phoneRule = VerifiedPersonRule(source, phone, AllowMatch(12, AllowKind.VERIFIED_VIP))
