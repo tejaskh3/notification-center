@@ -38,7 +38,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.share.WeeklyShareCard
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.insights.labelFor
 import com.distractionmanager.manager.platform.configuredHttpsUrl
+import com.distractionmanager.manager.storage.NotificationCountStore
 import com.distractionmanager.manager.storage.UsageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,6 +61,7 @@ private sealed interface WeeklyPreview {
 @Composable
 internal fun WeeklyPreviewRoute(
     store: UsageStore,
+    notificationCounts: NotificationCountStore,
     refreshRevision: Int,
     prepareShare: suspend (WeeklyShareCard) -> Intent?,
     backToInsights: () -> Unit,
@@ -69,13 +72,13 @@ internal fun WeeklyPreviewRoute(
     var reload by remember { mutableIntStateOf(0) }
     var sharing by remember { mutableStateOf(false) }
     var shareMessage by remember { mutableStateOf<Int?>(null) }
-    val preview = remember(store, refreshRevision, reload) { mutableStateOf<WeeklyPreview>(WeeklyPreview.Loading) }
+    val preview = remember(store, notificationCounts, refreshRevision, reload) { mutableStateOf<WeeklyPreview>(WeeklyPreview.Loading) }
     LaunchedEffect(preview) {
         preview.value =
             try {
                 withContext(Dispatchers.IO) {
-                    val card = loadWeeklySummary(store)
-                    WeeklyPreview.Ready(card, formatWeeklyShareCard(context, card) { null })
+                    val card = loadWeeklySummary(store, notificationCounts)
+                    WeeklyPreview.Ready(card, formatWeeklyShareCard(context, card, context.packageManager::labelFor))
                 }
             } catch (_: SQLException) {
                 WeeklyPreview.Failed

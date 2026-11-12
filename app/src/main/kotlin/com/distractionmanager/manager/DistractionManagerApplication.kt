@@ -15,6 +15,7 @@ import com.distractionmanager.manager.digest.DigestWorkSchedule
 import com.distractionmanager.manager.digest.hasSlots
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.insights.InsightsDisplayStore
+import com.distractionmanager.manager.insights.labelFor
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.platform.configuredHttpsUrl
 import com.distractionmanager.manager.platform.readAndroidClock
@@ -229,14 +230,15 @@ class DistractionManagerApplication : Application() {
             withContext(Dispatchers.IO) {
                 val url = configuredHttpsUrl(getString(R.string.weekly_share_download_url)) ?: return@withContext null
                 withLocalDataWrite(generation) {
-                    if (loadWeeklySummary(usageStore) != expected) return@withLocalDataWrite null
+                    if (loadWeeklySummary(usageStore, notificationCountStore) != expected) return@withLocalDataWrite null
                     val bitmap =
                         renderWeeklyShareCardBitmap(
                             this@DistractionManagerApplication,
                             expected,
                             getString(R.string.app_name),
                             url,
-                        ) { null }
+                            packageManager::labelFor,
+                        )
                     try {
                         if (generation != resetGeneration || !writesAllowed()) return@withLocalDataWrite null
                         prepareWeeklyShare(this@DistractionManagerApplication, bitmap)
