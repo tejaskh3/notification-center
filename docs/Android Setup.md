@@ -162,3 +162,21 @@ adb -s emulator-5554 shell am instrument -w -r \
 2. Force-stop the app before `digestMissedAt`. Wait until that time passes. Grant permission and reopen the app before `digestNextAt`.
 3. Verify that no digest appears at relaunch, then observe one summary after `digestNextAt`. The saved Inbox item should remain unread.
 4. Run `DigestPermissionRecoveryTest#cleanUpPermissionToggleFixture` with `-e cleanDigestPermissionToggle true` to cancel the fixture's work and remove its summary and channel. Restore the emulator's original permission setting.
+
+## Retention and live time-zone checks
+
+Use the current debug and instrumentation APKs on a dedicated emulator. Complete manual setup before the retention test. Wake and unlock the emulator before the Insights test. The Insights test changes the emulator's time zone and restores it when the test ends.
+
+```bash
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class com.distractionmanager.manager.settings.InboxRetentionWriteTest \
+  -e runRetentionWriteSmoke true \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class 'com.distractionmanager.manager.insights.NotificationTodayCoverageTest#systemTimeZoneChangeUpdatesTheOpenCardWithoutAWrite' \
+  -e runTimeZoneChangeSmoke true \
+  com.distractionmanager.manager.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+For a disposable secondary user, add `--user USER_ID` immediately after `am instrument`. Each run should report `OK (1 test)` with a test status of `0`. A status of `-4` means the runner skipped the test.
