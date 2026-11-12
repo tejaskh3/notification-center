@@ -50,6 +50,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        recordInterruption(LocalDate.now())
         listenerConnected = false
         connection.value = false
         stopSession()
@@ -64,6 +65,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (listenerConnected) recordInterruption(LocalDate.now())
         listenerConnected = false
         connection.value = false
         stopSession()
@@ -84,7 +86,10 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         }
         val metadata = readNotificationCountMetadata(posted, packageName, current.profileId) ?: return
         val event = Event(metadata, removed, LocalDate.now(), SystemClock.elapsedRealtime())
-        if (current.events.trySend(event).isFailure) stopSession()
+        if (current.events.trySend(event).isFailure) {
+            recordInterruption(event.localDate)
+            stopSession()
+        }
     }
 
     private fun refreshSession(identity: SessionIdentity? = observationIdentity()) {
@@ -128,13 +133,21 @@ class AccessStatusNotificationListener : NotificationListenerService() {
                         if (!isCurrent(current)) return@withLocalDataWrite null
                         store.record(revision, increments)
                     }
-                if (result != NotificationCountWriteResult.APPLIED) return
+                if (result != NotificationCountWriteResult.APPLIED) {
+                    if (isCurrent(current)) recordInterruption(event.localDate)
+                    return
+                }
             }
         } catch (_: SQLException) {
+            if (isCurrent(current)) recordInterruption(LocalDate.now())
             // Dropped observations are left unknown. Reconnect from the next active baseline.
         } finally {
             if (session === current) stopSession()
         }
+    }
+
+    private fun recordInterruption(date: LocalDate) {
+        if (managerApplication.writesAllowed()) managerApplication.setupStore.recordCountInterruption(date)
     }
 
     private fun stopSession() {

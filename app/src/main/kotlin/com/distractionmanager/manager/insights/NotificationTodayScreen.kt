@@ -94,6 +94,7 @@ private sealed interface NotificationDayState {
 internal fun NotificationTodayRoute(
     store: NotificationCountStore,
     coverageInterrupted: Boolean,
+    lastCountInterruption: Long? = null,
 ) {
     val today = remember { mutableStateOf(LocalDate.now()) }
     val selectedDay = rememberSaveable { mutableStateOf<Long?>(null) }
@@ -165,9 +166,15 @@ internal fun NotificationTodayRoute(
                     if (expanded.value) NotificationAppBreakdown(current.apps)
                 }
             }
-            if (coverageInterrupted && day == today.value) {
+            val coverageMessage =
+                when {
+                    coverageInterrupted && day == today.value -> R.string.setup_notification_coverage_interrupted
+                    day.toEpochDay() == lastCountInterruption -> R.string.insights_notifications_interrupted_day
+                    else -> null
+                }
+            coverageMessage?.let {
                 Text(
-                    stringResource(R.string.setup_notification_coverage_interrupted),
+                    stringResource(it),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )

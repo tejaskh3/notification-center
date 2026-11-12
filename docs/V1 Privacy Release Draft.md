@@ -10,7 +10,7 @@ Distraction Manager is an Android app that helps you review notifications and se
 
 ## What the app uses
 
-- **Notification counts.** If you grant Android notification access and switch on counting, the app uses notification metadata such as the source app, Android profile and posting time to count alerts and avoid counting the same alert twice. It keeps daily totals in private app storage. Counting leaves message text and sender names untouched. Automatic holding and digest delivery are unavailable in this build.
+- **Notification counts.** If you grant Android notification access and switch on counting, the app uses notification metadata such as the source app, Android profile and posting time to count alerts and avoid counting the same alert twice. It keeps daily totals and the date of the most recently detected counting interruption in private app storage. Counting leaves message text and sender names untouched. Automatic holding and digest delivery are unavailable in this build.
 - **Usage Insights.** If you grant Usage access, the app uses Android activity events to calculate foreground app time, screen activity and observed unlocks. It stores aggregate results and enough state to resume counting across sessions. The app can refresh these results when you use it and during scheduled maintenance.
 - **Settings and Inbox.** The app stores your preferences, app rules and Focus schedules locally. If you have saved Inbox items, their local records can include the source app, title, preview, timestamps and read or history state. The app uses that information to show and search the items.
 

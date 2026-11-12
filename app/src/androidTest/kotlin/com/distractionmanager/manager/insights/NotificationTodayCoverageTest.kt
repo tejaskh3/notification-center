@@ -38,9 +38,14 @@ class NotificationTodayCoverageTest {
             }
 
             val interrupted = mutableStateOf(false)
+            val lastInterruption = mutableStateOf<Long?>(null)
             compose.setContent {
                 ManagerTheme {
-                    NotificationTodayRoute(store, coverageInterrupted = interrupted.value)
+                    NotificationTodayRoute(
+                        store,
+                        coverageInterrupted = interrupted.value,
+                        lastCountInterruption = lastInterruption.value,
+                    )
                 }
             }
 
@@ -55,8 +60,14 @@ class NotificationTodayCoverageTest {
             compose.onNodeWithText(interruption).assertIsDisplayed()
             compose.onNodeWithText(count).assertIsDisplayed()
 
-            compose.runOnIdle { interrupted.value = false }
+            compose.runOnIdle {
+                lastInterruption.value = LocalDate.now().toEpochDay()
+                interrupted.value = false
+            }
             compose.onNodeWithText(interruption).assertDoesNotExist()
+            compose
+                .onNodeWithText("Notification counting was interrupted on this date. Counts may be incomplete.")
+                .assertIsDisplayed()
             compose.onNodeWithText(count).assertIsDisplayed()
 
             runBlocking {
