@@ -16,7 +16,7 @@
     <string name="setup_notification_reconnect">Reconnect listener</string>
     <string name="setup_notification_reconnect_requested">Reconnect requested. Android will update the connection status.</string>
     <string name="setup_notification_reconnect_failed">Couldn’t request a reconnect. Check notification access in Android settings.</string>
-    <string name="setup_notification_coverage_interrupted">Notification counting is interrupted. Open Access settings to restore the connection.</string>
+    <string name="setup_notification_coverage_interrupted">Notification counting is interrupted. Check notification access in Access settings.</string>
     <string name="setup_notification_settings_unavailable">Android could not open notification access settings on this device.</string>
     <string name="setup_usage_title">Usage access</string>
     <string name="setup_usage_disclosure">Optional. Android can share which apps you use and for how long. Distraction Manager uses recent Android activity to build local usage totals for Insights.</string>

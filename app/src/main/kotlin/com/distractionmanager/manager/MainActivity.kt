@@ -69,9 +69,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val inboxState = rememberSaveableStateHolder()
             val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
+            val countingActive by AccessStatusNotificationListener.countingActive.collectAsStateWithLifecycle()
             val notificationCounts by managerApplication.setupStore.notificationCounts.collectAsStateWithLifecycle()
             val lastCountInterruption by managerApplication.setupStore.lastCountInterruption.collectAsStateWithLifecycle()
-            val notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !connected)
+            val notificationCoverageInterrupted = notificationCounts.enabled && (!notificationGranted || !countingActive)
             LaunchedEffect(connected) { refreshNotificationGrant() }
             val resetStatus by managerApplication.resetStatus.collectAsStateWithLifecycle()
             LaunchedEffect(resetStatus) {
