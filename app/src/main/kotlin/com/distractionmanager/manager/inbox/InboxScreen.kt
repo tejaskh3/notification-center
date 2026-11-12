@@ -25,9 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +79,18 @@ private enum class InboxSection(
 ) {
     ACTIVE(R.string.inbox_active),
     HISTORY(R.string.inbox_history),
+    PHONE_NUMBER_SENDERS(R.string.inbox_phone_number_senders),
+    ;
+
+    val history: Boolean get() = this == HISTORY
+
+    val phoneNumberSenders: Boolean?
+        get() =
+            when (this) {
+                ACTIVE -> false
+                HISTORY -> null
+                PHONE_NUMBER_SENDERS -> true
+            }
 }
 
 private enum class InboxView(
@@ -188,14 +197,21 @@ internal fun InboxRoute(
     val rows = remember(store, section, query, reload, resumeRevision) { mutableStateOf<InboxRows>(InboxRows.Loading) }
     val pageLoads = remember(rows) { Mutex() }
     val loadedLimit = remember(rows) { mutableIntStateOf(INBOX_PAGE_SIZE) }
-    val history = section == InboxSection.HISTORY
+    val history = section.history
     LaunchedEffect(rows, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             store.observeChanges().collect {
                 pageLoads.withLock {
                     rows.value =
                         try {
-                            val page = store.page(query, history, Instant.now(), pageSize = loadedLimit.intValue)
+                            val page =
+                                store.page(
+                                    query,
+                                    history,
+                                    Instant.now(),
+                                    pageSize = loadedLimit.intValue,
+                                    phoneNumberSenders = section.phoneNumberSenders,
+                                )
                             val current = rows.value as? InboxRows.Loaded
                             InboxRows.Loaded(page.entries, page.hasMore, loadingMore = current?.loadingMore == true)
                         } catch (_: SQLException) {
@@ -220,7 +236,14 @@ internal fun InboxRoute(
                 }
                 rows.value =
                     try {
-                        val page = store.page(query, history, Instant.now(), after = latest.entries.last())
+                        val page =
+                            store.page(
+                                query,
+                                history,
+                                Instant.now(),
+                                after = latest.entries.last(),
+                                phoneNumberSenders = section.phoneNumberSenders,
+                            )
                         loadedLimit.intValue += INBOX_PAGE_SIZE
                         InboxRows.Loaded(latest.entries + page.entries, page.hasMore)
                     } catch (_: SQLException) {
@@ -350,7 +373,7 @@ internal fun InboxRoute(
             confirmButton = {
                 TextButton(onClick = {
                     pendingGreetingClear = null
-                    edit { store.clearGreetings(target.ids, target.group, target.section == InboxSection.HISTORY) }
+                    edit { store.clearGreetings(target.ids, target.group, target.section.history) }
                 }) {
                     Text(stringResource(R.string.inbox_clear))
                 }
@@ -370,10 +393,10 @@ internal fun InboxRoute(
             text = {
                 Text(
                     stringResource(
-                        if (target.section == InboxSection.ACTIVE) {
-                            R.string.inbox_clear_app_active
-                        } else {
-                            R.string.inbox_clear_app_history
+                        when (target.section) {
+                            InboxSection.ACTIVE -> R.string.inbox_clear_app_active
+                            InboxSection.HISTORY -> R.string.inbox_clear_app_history
+                            InboxSection.PHONE_NUMBER_SENDERS -> R.string.inbox_clear_app_phone_number_senders
                         },
                         target.source.packageName,
                         target.source.profileId,
@@ -383,7 +406,14 @@ internal fun InboxRoute(
             confirmButton = {
                 TextButton(onClick = {
                     pendingAppClear = null
-                    edit { store.clearApp(target.source.packageName, target.source.profileId, target.section == InboxSection.HISTORY) }
+                    edit {
+                        store.clearApp(
+                            target.source.packageName,
+                            target.source.profileId,
+                            target.section.history,
+                            target.section.phoneNumberSenders,
+                        )
+                    }
                 }) {
                     Text(stringResource(R.string.inbox_clear_app))
                 }
@@ -464,16 +494,20 @@ private fun InboxContent(
                             TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }
                         }
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            InboxSection.entries.forEachIndexed { index, option ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(index, InboxSection.entries.size),
-                                    onClick = { if (option != section) selectSection(option) },
+                        FlowRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            InboxSection.entries.forEach { option ->
+                                FilterChip(
                                     selected = section == option,
-                                ) {
-                                    Text(stringResource(option.title))
-                                }
+                                    onClick = { selectSection(option) },
+                                    label = { Text(stringResource(option.title)) },
+                                )
                             }
+                        }
+                        if (section == InboxSection.PHONE_NUMBER_SENDERS) {
+                            Text(stringResource(R.string.inbox_phone_number_description), style = MaterialTheme.typography.bodySmall)
                         }
                         FlowRow(
                             modifier = Modifier.selectableGroup(),
@@ -589,13 +623,13 @@ private fun InboxContent(
                                     source = source,
                                     sourceDirectory = sourceDirectory,
                                     formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
-                                    canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
+                                    canMarkRead = !section.history && entry.readAtMillis == null,
                                     actionsEnabled = !editing,
-                                    open = if (section == InboxSection.ACTIVE) ({ openItem(entry.id) }) else null,
+                                    open = if (!section.history) ({ openItem(entry.id) }) else null,
                                     markRead = { markRead(entry.id) },
                                     clear = { requestClear(entry.id) },
                                     alwaysAllow =
-                                        requestAlwaysAllow?.takeIf { section == InboxSection.ACTIVE }?.let { request ->
+                                        requestAlwaysAllow?.takeIf { !section.history }?.let { request ->
                                             { request(source) }
                                         },
                                     markImportant =
@@ -706,7 +740,8 @@ private fun InboxEmpty(
     val message =
         when {
             hasSearch -> R.string.inbox_no_results
-            section == InboxSection.HISTORY -> R.string.inbox_empty_history
+            section.history -> R.string.inbox_empty_history
+            section == InboxSection.PHONE_NUMBER_SENDERS -> R.string.inbox_empty_phone_number_senders
             else -> R.string.inbox_empty_active
         }
     Text(stringResource(message), style = MaterialTheme.typography.bodyLarge)

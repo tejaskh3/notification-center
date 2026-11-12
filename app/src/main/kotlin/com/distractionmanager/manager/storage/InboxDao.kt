@@ -65,6 +65,7 @@ internal interface InboxDao {
         """
         SELECT * FROM inbox_entry
         WHERE savedAtMillis > :cutoff AND handledAtMillis IS NULL
+          AND (:phoneNumberSenders IS NULL OR (ordinaryDisposition = 'STRANGERS') = :phoneNumberSenders)
           AND (:beforeTime IS NULL OR postedAtMillis < :beforeTime OR (postedAtMillis = :beforeTime AND id < :beforeId))
         ORDER BY postedAtMillis DESC, id DESC
         LIMIT :limit
@@ -75,6 +76,7 @@ internal interface InboxDao {
         limit: Int = -1,
         beforeTime: Long? = null,
         beforeId: Long? = null,
+        phoneNumberSenders: Boolean? = null,
     ): List<InboxEntry>
 
     @Query("SELECT * FROM inbox_entry WHERE id = :id AND savedAtMillis > :cutoff AND handledAtMillis IS NULL")
@@ -136,6 +138,7 @@ internal interface InboxDao {
         JOIN inbox_search ON inbox_search.rowid = inbox_entry.id
         WHERE inbox_search MATCH :query AND savedAtMillis > :cutoff
           AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
+          AND (:phoneNumberSenders IS NULL OR (ordinaryDisposition = 'STRANGERS') = :phoneNumberSenders)
           AND (:beforeTime IS NULL OR
             CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END < :beforeTime OR
             (CASE WHEN :history = 1 THEN handledAtMillis ELSE postedAtMillis END = :beforeTime AND inbox_entry.id < :beforeId))
@@ -152,6 +155,7 @@ internal interface InboxDao {
         limit: Int = -1,
         beforeTime: Long? = null,
         beforeId: Long? = null,
+        phoneNumberSenders: Boolean? = null,
     ): List<InboxEntry>
 
     @Query("UPDATE inbox_entry SET readAtMillis = :now WHERE id = :id AND readAtMillis IS NULL AND handledAtMillis IS NULL")
@@ -178,6 +182,7 @@ internal interface InboxDao {
         """
         DELETE FROM inbox_entry
         WHERE sourcePackage = :sourcePackage AND profileId = :profileId
+          AND (:phoneNumberSenders IS NULL OR (ordinaryDisposition = 'STRANGERS') = :phoneNumberSenders)
           AND ((:history = 0 AND handledAtMillis IS NULL) OR (:history = 1 AND handledAtMillis IS NOT NULL))
         """,
     )
@@ -185,6 +190,7 @@ internal interface InboxDao {
         sourcePackage: String,
         profileId: Int,
         history: Boolean,
+        phoneNumberSenders: Boolean? = null,
     )
 
     @Query(
