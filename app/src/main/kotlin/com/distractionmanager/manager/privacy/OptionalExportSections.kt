@@ -15,6 +15,7 @@ internal data class ExportRule(
     val alwaysAllow: Boolean,
     val commerceEnabled: Boolean = false,
     val commerceCategory: CommerceCategory? = null,
+    val phoneNumberSendersEnabled: Boolean = false,
 )
 
 internal data class ExportSchedule(
@@ -58,6 +59,7 @@ private fun ExportRule.toJson(): JSONObject =
         .put("mode", mode.name)
         .put("alwaysAllow", alwaysAllow)
         .put("commerceEnabled", commerceEnabled)
+        .put("phoneNumberSendersEnabled", phoneNumberSendersEnabled)
         .apply { commerceCategory?.let { put("commerceCategory", it.name) } }
 
 private fun ExportSchedule.toJson(): JSONObject =

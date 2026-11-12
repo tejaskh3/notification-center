@@ -27,6 +27,7 @@ internal data class AppRuleSettings(
     val commerceEnabled: Boolean = false,
     val commerceTransactions: Set<String> = emptySet(),
     val commerceCategory: CommerceCategory? = null,
+    val phoneNumberSendersEnabled: Boolean = false,
 )
 
 internal class AppRuleStore(
@@ -44,6 +45,7 @@ internal class AppRuleStore(
             commerceEnabled = fields.getOrNull(2) == "commerce",
             commerceTransactions = readCommerceTransactions(fields.getOrNull(3)),
             commerceCategory = CommerceCategory.entries.firstOrNull { it.name == category },
+            phoneNumberSendersEnabled = preferences.getBoolean(source.phoneNumberSendersKey(), false),
         )
     }
 
@@ -65,7 +67,7 @@ internal class AppRuleStore(
 
     fun configuredSources(): Set<AppSource> =
         preferences.all.keys.mapNotNullTo(mutableSetOf()) { key ->
-            val sourceKey = key.removePrefix(CATEGORY_PREFIX)
+            val sourceKey = key.removePrefix(CATEGORY_PREFIX).removePrefix(PHONE_NUMBER_SENDERS_PREFIX)
             val profileId = sourceKey.substringBefore(':').toIntOrNull() ?: return@mapNotNullTo null
             val packageName = sourceKey.substringAfter(':', "")
             packageName.takeIf(String::isNotEmpty)?.let { AppSource(it, profileId) }
@@ -84,7 +86,14 @@ internal class AppRuleStore(
         val editor = preferences.edit()
         val category = settings.commerceCategory
         if (category == null) editor.remove(source.categoryKey()) else editor.putString(source.categoryKey(), category.name)
-        if (settings.copy(commerceTransactions = phrases, commerceCategory = null) == AppRuleSettings()) {
+        if (settings.phoneNumberSendersEnabled) {
+            editor.putBoolean(source.phoneNumberSendersKey(), true)
+        } else {
+            editor.remove(source.phoneNumberSendersKey())
+        }
+        if (settings.copy(commerceTransactions = phrases, commerceCategory = null, phoneNumberSendersEnabled = false) ==
+            AppRuleSettings()
+        ) {
             editor.remove(source.key())
         } else {
             val allow = if (settings.alwaysAllow) "allow" else ""
@@ -119,7 +128,10 @@ internal class AppRuleStore(
 
     private fun AppSource.categoryKey() = CATEGORY_PREFIX + key()
 
+    private fun AppSource.phoneNumberSendersKey() = PHONE_NUMBER_SENDERS_PREFIX + key()
+
     private companion object {
         const val CATEGORY_PREFIX = "commerce_category:"
+        const val PHONE_NUMBER_SENDERS_PREFIX = "phone_number_senders:"
     }
 }

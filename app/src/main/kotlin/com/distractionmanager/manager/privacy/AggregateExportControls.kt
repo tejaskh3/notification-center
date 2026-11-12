@@ -242,7 +242,14 @@ private suspend fun loadAggregatePreview(
             .configuredSources()
             .map { source ->
                 val rule = app.appRules.get(source)
-                ExportRule(source.packageName, rule.mode, rule.alwaysAllow, rule.commerceEnabled, rule.commerceCategory)
+                ExportRule(
+                    packageName = source.packageName,
+                    mode = rule.mode,
+                    alwaysAllow = rule.alwaysAllow,
+                    commerceEnabled = rule.commerceEnabled,
+                    commerceCategory = rule.commerceCategory,
+                    phoneNumberSendersEnabled = rule.phoneNumberSendersEnabled,
+                )
             }.sortedBy(ExportRule::packageName)
     val schedules =
         app.focusSchedules.current().map { (window, sources, name) ->
