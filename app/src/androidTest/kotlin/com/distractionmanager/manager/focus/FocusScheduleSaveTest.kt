@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.focus
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.platform.readAndroidClock
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.setup.ManagerTheme
@@ -54,6 +56,7 @@ class FocusScheduleSaveTest {
                         store = store,
                         inboxStore = inbox,
                         appRules = appRules,
+                        digestSchedule = DigestSlotSchedule(false, emptySet(), emptySet()),
                         resumeRevision = 0,
                         back = { error("Unexpected navigation") },
                         saveSchedules = { _, _ ->
@@ -99,6 +102,51 @@ class FocusScheduleSaveTest {
             compose.onNodeWithText("Save schedule").performScrollTo().assertIsEnabled()
         } finally {
             finishSave.cancel()
+            database.close()
+        }
+    }
+
+    @Test
+    fun warnsOnlyWhileEveryUpcomingDigestFallsInTheHoldWindow() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ManagerDatabase.inMemory(context)
+        try {
+            val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(5)))
+            val source = FocusSource("app.synthetic.focus", 0)
+            val draft = FocusDraft(id = 1, name = "Overnight hold", sources = setOf(source))
+            val schedule = (draft.validate() as FocusDraftValidation.Ready).schedule
+            runBlocking { store.save(readAndroidClock(context), listOf(schedule)) }
+            val inbox = InboxStore(database)
+            val rules = AppRuleStore(context)
+            val digest = mutableStateOf(DigestSlotSchedule(true, setOf(23 * 60), setOf(23 * 60)))
+            compose.setContent {
+                ManagerTheme {
+                    FocusScheduleScreen(
+                        store = store,
+                        inboxStore = inbox,
+                        appRules = rules,
+                        digestSchedule = digest.value,
+                        resumeRevision = 0,
+                        back = {},
+                        saveSchedules = { _, _ -> error("Unexpected save") },
+                    )
+                }
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("New schedule").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(hasScrollAction()).performScrollToIndex(3)
+            val warning = "Focus would block every scheduled digest time for ${source.packageName} in the next 7 days."
+            compose.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
+
+            compose.runOnIdle {
+                digest.value = DigestSlotSchedule(true, setOf(23 * 60), setOf(23 * 60, 7 * 60))
+            }
+            compose.onNodeWithText(warning).assertDoesNotExist()
+
+            compose.runOnIdle { digest.value = DigestSlotSchedule(false, setOf(23 * 60), setOf(23 * 60)) }
+            compose.onNodeWithText(warning).assertDoesNotExist()
+        } finally {
             database.close()
         }
     }

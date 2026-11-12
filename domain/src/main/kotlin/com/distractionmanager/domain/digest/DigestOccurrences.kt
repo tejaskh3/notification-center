@@ -59,6 +59,20 @@ data class DigestSlotSchedule(
         }
 }
 
+/** Resolves a configured local-date range with the same gap and overlap rules as dispatch. */
+fun planDigestOccurrences(
+    schedule: DigestSlotSchedule,
+    dates: ClosedRange<LocalDate>,
+    zone: ZoneId,
+): List<DigestOccurrence> {
+    if (!schedule.enabled || dates.isEmpty()) return emptyList()
+    val aliases =
+        generateSequence(dates.start) { date -> date.takeIf { it < dates.endInclusive }?.plusDays(1) }
+            .flatMap { date -> schedule.minutesOn(date).asSequence().map { DigestSlotAlias(date, it) } }
+            .toSet()
+    return planDigestOccurrences(aliases, zone)
+}
+
 data class DigestDispatchPlan(
     val due: DigestOccurrence?,
     val skipped: List<DigestOccurrence>,
@@ -90,11 +104,7 @@ fun planDigestDispatch(
         return DigestDispatchPlan(null, emptyList(), null)
     }
 
-    val configuredAliases =
-        generateSequence(dates.start) { date -> date.takeIf { it < dates.endInclusive }?.plusDays(1) }
-            .flatMap { date -> schedule.minutesOn(date).asSequence().map { DigestSlotAlias(date, it) } }
-            .toSet()
-    val occurrences = planDigestOccurrences(configuredAliases, zone)
+    val occurrences = planDigestOccurrences(schedule, dates, zone)
     val terminalInstants = terminalAliases.mapTo(mutableSetOf()) { resolveSlot(it, zone) }
     val latestTerminalDue = terminalInstants.filter { it <= now }.maxOrNull()
     val (pastOrPresent, future) = occurrences.partition { it.nominalAt <= now }

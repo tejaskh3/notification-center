@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.DigestClockStore
@@ -62,6 +63,7 @@ class FocusAppPickerRetryTest {
                         store = store,
                         inboxStore = inbox,
                         appRules = rules,
+                        digestSchedule = DigestSlotSchedule(false, emptySet(), emptySet()),
                         resumeRevision = 0,
                         back = { error("Unexpected navigation") },
                         saveSchedules = { _, _ -> error("Unexpected save") },
