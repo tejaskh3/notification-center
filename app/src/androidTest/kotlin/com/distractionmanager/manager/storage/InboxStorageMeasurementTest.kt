@@ -2,6 +2,7 @@ package com.distractionmanager.manager.storage
 
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
@@ -303,6 +304,71 @@ class InboxStorageMeasurementTest {
                 database.close()
                 android.database.sqlite.SQLiteDatabase
                     .deleteDatabase(path)
+            }
+        }
+
+    @Test
+    fun measurePopulatedV17Upgrade() =
+        runBlocking {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            assumeTrue(InstrumentationRegistry.getArguments().getString("measurePopulatedV17Upgrade") == "true")
+            val context = instrumentation.targetContext
+            val path = File(context.noBackupFilesDir, "v17-upgrade-fixture.db")
+            check(path.isFile) { "Seed the Room v17 fixture before running this measurement" }
+            BundledSQLiteDriver().open(path.path).use { old ->
+                old.prepare("PRAGMA user_version").use { rows ->
+                    assertTrue(rows.step())
+                    assertEquals(17, rows.getInt(0))
+                }
+            }
+            val wal = File(path.path + "-wal")
+            val shm = File(path.path + "-shm")
+
+            fun footprint() = path.length() + wal.length() + shm.length()
+            val initial = footprint()
+            val peak = AtomicLong(initial)
+            val sampler =
+                launch(Dispatchers.IO) {
+                    while (true) {
+                        peak.accumulateAndGet(footprint(), ::maxOf)
+                        delay(5)
+                    }
+                }
+            val database = ManagerDatabase.open(context, path)
+            try {
+                val started = SystemClock.elapsedRealtime()
+                val store = InboxStore(database) { 90 }
+                val now = Instant.parse("2026-11-11T10:00:00Z").plus(30, ChronoUnit.DAYS).plusSeconds(1)
+                assertEquals(67_500, store.unreadCount(now))
+                val upgradeMillis = SystemClock.elapsedRealtime() - started
+                sampler.cancelAndJoin()
+                peak.accumulateAndGet(footprint(), ::maxOf)
+
+                val latest = 119_999
+                assertEquals(fixturePreview(latest), store.search(reference(latest), history = false, now).single().preview)
+                assertRowCount(database, "inbox_entry", 90_000)
+                assertRowCount(database, "confirmed_inbox_removal", 67_500)
+                assertRowCount(database, "digest_item_claim", 67_500)
+                database.fixtureQuery("SELECT COUNT(verifiedSenderValue), COUNT(verifiedConversationId) FROM inbox_entry") { rows ->
+                    assertTrue(rows.step())
+                    assertEquals(18_000, rows.getInt(0))
+                    assertEquals(6_000, rows.getInt(1))
+                }
+                database.fixtureQuery("PRAGMA integrity_check") { rows ->
+                    assertTrue(rows.step())
+                    assertEquals("ok", rows.getText(0))
+                }
+                database.fixtureQuery("PRAGMA wal_checkpoint(TRUNCATE)") { rows ->
+                    assertTrue(rows.step())
+                    assertEquals(0, rows.getInt(0))
+                }
+                val report =
+                    "source_version=17 rows=90000 initial_bytes=$initial peak_sampled_bytes=${peak.get()} " +
+                        "checkpointed_bytes=${footprint()} first_access_ms=$upgradeMillis"
+                instrumentation.sendStatus(0, Bundle().apply { putString("populated_upgrade", report) })
+            } finally {
+                sampler.cancelAndJoin()
+                database.close()
             }
         }
 
