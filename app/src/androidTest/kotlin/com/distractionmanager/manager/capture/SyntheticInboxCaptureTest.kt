@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -670,7 +672,11 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0 }
         list.performScrollToKey(id)
 
-        fun openRule() = compose.onNodeWithText("Edit group rule").performScrollTo().performClick()
+        fun openRule() =
+            compose
+                .onNodeWithText("Edit group rule")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
         openRule()
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Batch").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Batch").performScrollTo().performClick()
