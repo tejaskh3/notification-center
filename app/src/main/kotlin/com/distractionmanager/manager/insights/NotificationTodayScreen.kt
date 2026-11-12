@@ -18,10 +18,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DailyNotificationCountRecord
 import com.distractionmanager.manager.storage.NotificationCountStore
-import java.time.LocalDate
+import kotlinx.coroutines.flow.catch
 
 internal data class ObservedNotificationTotals(
     val observed: Long,
@@ -54,19 +57,22 @@ private sealed interface NotificationTodayState {
 @Composable
 internal fun NotificationTodayRoute(
     store: NotificationCountStore,
-    refreshRevision: Int,
     coverageInterrupted: Boolean,
 ) {
-    val state = remember(store, refreshRevision) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
-    LaunchedEffect(state) {
-        state.value =
-            try {
-                val today = LocalDate.now()
-                val totals = summarizeObservedNotifications(store.snapshot(today, today.plusDays(1)).rows)
-                if (totals == null) NotificationTodayState.Unavailable else NotificationTodayState.Observed(totals)
-            } catch (_: SQLException) {
-                NotificationTodayState.Failed
-            }
+    val state = remember(store) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            store
+                .observeTodayCounts()
+                .catch { failure ->
+                    if (failure !is SQLException) throw failure
+                    state.value = NotificationTodayState.Failed
+                }.collect { rows ->
+                    val totals = summarizeObservedNotifications(rows)
+                    state.value = if (totals == null) NotificationTodayState.Unavailable else NotificationTodayState.Observed(totals)
+                }
+        }
     }
 
     OutlinedCard(Modifier.fillMaxWidth()) {

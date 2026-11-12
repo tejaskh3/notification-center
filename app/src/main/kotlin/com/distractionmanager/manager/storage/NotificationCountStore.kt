@@ -3,6 +3,8 @@ package com.distractionmanager.manager.storage
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
 import com.distractionmanager.domain.digest.DigestDismissalEvidence
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 internal sealed interface NotificationCountOutcome {
@@ -49,6 +51,12 @@ internal class NotificationCountStore(
             NotificationCountSnapshot(revision(), dao.counts(startInclusive.toEpochDay(), endExclusive.toEpochDay()))
         }
     }
+
+    fun observeTodayCounts(): Flow<List<DailyNotificationCountRecord>> =
+        database.invalidationTracker.createFlow("notification_daily").map {
+            val today = LocalDate.now().toEpochDay()
+            dao.counts(today, today + 1)
+        }
 
     suspend fun revision(): Long = dao.revision() ?: 0
 

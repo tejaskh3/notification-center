@@ -88,7 +88,6 @@ private sealed interface InsightsScreenData {
 internal fun InsightsRoute(
     store: UsageStore,
     notificationCounts: NotificationCountStore,
-    notificationRefreshRevision: Int,
     notificationCoverageInterrupted: Boolean,
     prepareWeeklyShare: suspend (WeeklyShareCard) -> Intent?,
     displayStore: InsightsDisplayStore,
@@ -175,7 +174,7 @@ internal fun InsightsRoute(
         openWeekly = { showingWeekly = true },
         openDisplay = { showingDisplay = true },
         notificationsToday = {
-            NotificationTodayRoute(notificationCounts, notificationRefreshRevision, notificationCoverageInterrupted)
+            NotificationTodayRoute(notificationCounts, notificationCoverageInterrupted)
         },
         usageGranted = usageGranted,
         usageSettingsUnavailable = usageSettingsUnavailable,
