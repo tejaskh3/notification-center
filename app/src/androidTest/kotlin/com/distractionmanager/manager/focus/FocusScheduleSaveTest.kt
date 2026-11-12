@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestSlotSchedule
+import com.distractionmanager.domain.focus.FocusWindowKind
 import com.distractionmanager.manager.platform.readAndroidClock
 import com.distractionmanager.manager.rules.AppRuleStore
 import com.distractionmanager.manager.setup.ManagerTheme
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.Duration
 
 class FocusScheduleSaveTest {
@@ -107,13 +109,22 @@ class FocusScheduleSaveTest {
     }
 
     @Test
-    fun warnsOnlyWhileEveryUpcomingDigestFallsInTheHoldWindow() {
+    fun showsClosedDatesAndWarnsOnlyWhileEveryUpcomingDigestIsBlocked() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ManagerDatabase.inMemory(context)
         try {
             val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(5)))
             val source = FocusSource("app.synthetic.focus", 0)
-            val draft = FocusDraft(id = 1, name = "Overnight hold", sources = setOf(source))
+            val draft =
+                FocusDraft(
+                    id = 1,
+                    name = "Weekday delivery",
+                    kind = FocusWindowKind.DELIVERY,
+                    days = DayOfWeek.entries.take(5).toSet(),
+                    start = "07:00",
+                    end = "22:00",
+                    sources = setOf(source),
+                )
             val schedule = (draft.validate() as FocusDraftValidation.Ready).schedule
             runBlocking { store.save(readAndroidClock(context), listOf(schedule)) }
             val inbox = InboxStore(database)
@@ -136,11 +147,12 @@ class FocusScheduleSaveTest {
                 compose.onAllNodesWithText("New schedule").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNode(hasScrollAction()).performScrollToIndex(3)
+            compose.onNodeWithText("No delivery time for ${source.packageName}", substring = true).performScrollTo().assertIsDisplayed()
             val warning = "Focus would block every scheduled digest time for ${source.packageName} in the next 7 days."
             compose.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
 
             compose.runOnIdle {
-                digest.value = DigestSlotSchedule(true, setOf(23 * 60), setOf(23 * 60, 7 * 60))
+                digest.value = DigestSlotSchedule(true, setOf(23 * 60, 7 * 60), setOf(23 * 60))
             }
             compose.onNodeWithText(warning).assertDoesNotExist()
 

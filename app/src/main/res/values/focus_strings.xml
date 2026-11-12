@@ -38,5 +38,6 @@
     <string name="focus_other_profile">%1$s · Other profile</string>
     <string name="focus_next_opening">%1$s opens for delivery at %2$s</string>
     <string name="focus_no_opening">%1$s has no upcoming delivery window</string>
+    <string name="focus_closed_dates">No delivery time for %1$s on %2$s.</string>
     <string name="focus_no_open_digest_slots">Focus would block every scheduled digest time for %1$s in the next 7 days.</string>
 </resources>

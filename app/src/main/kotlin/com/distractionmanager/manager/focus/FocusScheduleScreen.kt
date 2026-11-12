@@ -43,6 +43,7 @@ import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.domain.digest.planDigestOccurrences
 import com.distractionmanager.domain.focus.FocusGate
+import com.distractionmanager.domain.focus.closedFocusDates
 import com.distractionmanager.domain.focus.evaluateFocusGate
 import com.distractionmanager.domain.focus.nextFocusOpening
 import com.distractionmanager.manager.R
@@ -307,6 +308,7 @@ private fun FocusOpeningSummary(
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(zone)
+    val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
     val today = now.atZone(zone).toLocalDate()
     val weekEnd = now.atZone(zone).plusDays(7).toInstant()
     val digestSlots =
@@ -321,6 +323,11 @@ private fun FocusOpeningSummary(
             Text(stringResource(R.string.focus_next_opening, label ?: source.packageName, format.format(next)))
         } else if (evaluateFocusGate(windows, now, zone) != FocusGate.Open) {
             Text(stringResource(R.string.focus_no_opening, label ?: source.packageName))
+        }
+        val closed = closedFocusDates(windows, today..today.plusDays(6), zone)
+        if (closed.isNotEmpty()) {
+            val dates = closed.joinToString(" · ", transform = dayFormat::format)
+            Text(stringResource(R.string.focus_closed_dates, label ?: source.packageName, dates))
         }
         if (digestSlots.isNotEmpty() && digestSlots.none { evaluateFocusGate(windows, it.nominalAt, zone) == FocusGate.Open }) {
             Text(stringResource(R.string.focus_no_open_digest_slots, label ?: source.packageName))
