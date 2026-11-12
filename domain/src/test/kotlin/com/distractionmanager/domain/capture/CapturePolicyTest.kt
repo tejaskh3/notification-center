@@ -126,8 +126,9 @@ class CapturePolicyTest {
         val batch = DeliveryModeRule(30, DeliveryMode.BATCH)
         val reasons =
             mapOf(
-                GroupBatchException.MENTION to CaptureReason.GROUP_MENTION,
-                GroupBatchException.URGENT_WORD to CaptureReason.GROUP_URGENT_WORD,
+                GroupBatchMatch.VERIFIED_MENTION to CaptureReason.GROUP_MENTION,
+                GroupBatchMatch.NAME_MATCH to CaptureReason.GROUP_NAME_MATCH,
+                GroupBatchMatch.URGENT_WORD to CaptureReason.GROUP_URGENT_WORD,
             )
         for ((exception, reason) in reasons) {
             val alert = input.copy(verifiedChat = ChatRuleMatch(batch, exception), appRule = muteApp)
@@ -146,7 +147,7 @@ class CapturePolicyTest {
 
     @Test
     fun groupExceptionNeverOverridesAnExplicitChatMute() {
-        val alert = input.copy(verifiedChat = muteChat.copy(groupBatchException = GroupBatchException.URGENT_WORD), strangersRuleId = 60)
+        val alert = input.copy(verifiedChat = muteChat.copy(groupBatchMatch = GroupBatchMatch.URGENT_WORD), strangersRuleId = 60)
 
         assertApplied(CaptureDisposition.MUTE, CaptureReason.CHAT_MODE, alert, 30)
         assertFocus(alert.copy(focusHold = focus), CaptureDisposition.MUTE, CaptureReason.CHAT_MODE, 30)

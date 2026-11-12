@@ -10,7 +10,7 @@ private const val WORD_CHARACTER = """[\p{L}\p{M}\p{N}_]"""
 
 fun normalizeGroupUrgentPhrase(text: String): String? = normalizeGroupText(text).takeIf(groupPhraseWord::containsMatchIn)
 
-internal fun matchesGroupUrgentPhrase(
+internal fun matchesWholeGroupPhrase(
     message: NewestChatPreview,
     phrases: Set<String>,
 ): Boolean {

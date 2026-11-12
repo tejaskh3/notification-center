@@ -25,6 +25,7 @@ enum class CaptureReason {
     COMMERCE_UNCERTAIN_OVERLAP,
     CHAT_MODE,
     GROUP_MENTION,
+    GROUP_NAME_MATCH,
     GROUP_URGENT_WORD,
     STRANGERS,
     APP_MODE,
@@ -57,6 +58,12 @@ enum class GroupBatchException {
     URGENT_WORD,
 }
 
+enum class GroupBatchMatch {
+    VERIFIED_MENTION,
+    NAME_MATCH,
+    URGENT_WORD,
+}
+
 data class DeliveryModeRule(
     val ruleId: Long,
     val mode: DeliveryMode,
@@ -64,7 +71,7 @@ data class DeliveryModeRule(
 
 data class ChatRuleMatch(
     val rule: DeliveryModeRule,
-    val groupBatchException: GroupBatchException? = null,
+    val groupBatchMatch: GroupBatchMatch? = null,
 )
 
 data class FocusHold(
@@ -161,9 +168,10 @@ private fun ordinaryMatch(input: CapturePolicyInput): CaptureRuleMatch {
     if (chat != null) {
         if (chat.rule.mode == DeliveryMode.BATCH) {
             val reason =
-                when (chat.groupBatchException) {
-                    GroupBatchException.MENTION -> CaptureReason.GROUP_MENTION
-                    GroupBatchException.URGENT_WORD -> CaptureReason.GROUP_URGENT_WORD
+                when (chat.groupBatchMatch) {
+                    GroupBatchMatch.VERIFIED_MENTION -> CaptureReason.GROUP_MENTION
+                    GroupBatchMatch.NAME_MATCH -> CaptureReason.GROUP_NAME_MATCH
+                    GroupBatchMatch.URGENT_WORD -> CaptureReason.GROUP_URGENT_WORD
                     null -> null
                 }
             if (reason != null) return CaptureRuleMatch(CaptureDisposition.INSTANT, reason, chat.rule.ruleId)
