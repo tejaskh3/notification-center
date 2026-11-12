@@ -16,11 +16,13 @@ internal class SetupStore(
 ) {
     private val preferences = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     private val mutableNotificationCounts =
-        MutableStateFlow(NotificationCountPreference(preferences.getBoolean(COUNT_NOTIFICATIONS, false), 0))
+        MutableStateFlow(NotificationCountPreference(!resetPending && preferences.getBoolean(COUNT_NOTIFICATIONS, false), 0))
     val notificationCounts = mutableNotificationCounts.asStateFlow()
 
     private val mutableLastCountInterruption =
-        MutableStateFlow(preferences.getLong(LAST_COUNT_INTERRUPTION, Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE })
+        MutableStateFlow(
+            preferences.getLong(LAST_COUNT_INTERRUPTION, Long.MIN_VALUE).takeUnless { resetPending || it == Long.MIN_VALUE },
+        )
     val lastCountInterruption = mutableLastCountInterruption.asStateFlow()
 
     val isConfigured: Boolean
@@ -48,24 +50,26 @@ internal class SetupStore(
 
     // Persist intent before clearing data in other stores, so a restart can finish deletion.
     fun beginReset(): Boolean {
-        val saved =
-            preferences
-                .edit()
-                .clear()
-                .putBoolean(RESET_PENDING, true)
-                .commit()
-        if (saved) {
-            updateNotificationCounts(false)
-            mutableLastCountInterruption.value = null
+        val wasPending = resetPending
+        if (!preferences.edit().putBoolean(RESET_PENDING, true).commit()) {
+            // A failed commit still changes SharedPreferences in memory.
+            if (!wasPending) preferences.edit().remove(RESET_PENDING).apply()
+            return false
         }
-        return saved
+        updateNotificationCounts(false)
+        mutableLastCountInterruption.value = null
+        return true
     }
 
     private fun updateNotificationCounts(enabled: Boolean) {
         mutableNotificationCounts.update { NotificationCountPreference(enabled, Math.incrementExact(it.revision)) }
     }
 
-    fun finishReset(): Boolean = preferences.edit().clear().commit()
+    fun finishReset(): Boolean {
+        if (preferences.edit().clear().commit()) return true
+        preferences.edit().putBoolean(RESET_PENDING, true).apply()
+        return false
+    }
 
     private companion object {
         const val MANUAL_CHECKING = "manual_checking"
