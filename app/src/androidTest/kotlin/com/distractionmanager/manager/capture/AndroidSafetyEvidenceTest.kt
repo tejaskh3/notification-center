@@ -1,12 +1,16 @@
 package com.distractionmanager.manager.capture
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.Person
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
 import android.widget.RemoteViews
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.CaptureDecision
 import com.distractionmanager.domain.capture.CaptureDisposition
@@ -26,6 +30,29 @@ import org.junit.Test
 class AndroidSafetyEvidenceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val sender = Person.Builder().setName("Synthetic sender").build()
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
+    fun frameworkCallStyleBypassesFocusWithoutCategoryOrMessageText() {
+        val action =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent("com.distractionmanager.manager.TEST_CALL").setPackage(context.packageName),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        try {
+            val call = builder().setStyle(Notification.CallStyle.forIncomingCall(sender, action, action)).build()
+            call.category = null
+            call.extras.remove(Notification.EXTRA_TEXT)
+            val evidence = readAndroidSafetyEvidence(context, call, SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL)
+            val decision = evaluateCapturePolicy(CapturePolicyInput(evidence, focusHold = FocusHold(1)))
+
+            assertEquals(CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT)), decision)
+        } finally {
+            action.cancel()
+        }
+    }
 
     @Test
     fun debitReceiptWithCashbackBypassesFocusWithoutCommerceOptIn() {
