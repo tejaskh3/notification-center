@@ -115,6 +115,9 @@ internal class GroupRuleStore(
             }
         }
 
+    suspend fun ruleFor(group: ChatGroupKey): GroupRuleRecord? =
+        dao.find(group.source.packageName, Math.toIntExact(group.source.profileId), group.stableConversationId)
+
     suspend fun rules(
         sourcePackage: String,
         profileId: Int,

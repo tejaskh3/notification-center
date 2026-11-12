@@ -61,4 +61,10 @@
     <string name="inbox_vip_description">Save %1$s as a VIP for %2$s in Android profile %3$d.</string>
     <string name="inbox_vip_save">Save VIP</string>
     <string name="inbox_vip_failed">Couldn’t save the VIP. The verified message may no longer be active.</string>
+    <string name="inbox_edit_group_rule">Edit group rule</string>
+    <string name="inbox_group_rule_context">Group from this saved message: %1$s</string>
+    <string name="inbox_group_rule_mentions">Allow verified mentions</string>
+    <string name="inbox_group_rule_urgent">Allow recognized urgent words</string>
+    <string name="inbox_group_rule_failed">Couldn’t save the group rule. The verified message may no longer be active.</string>
+    <string name="inbox_group_rule_load_failed">Couldn’t load the group rule.</string>
 </resources>
