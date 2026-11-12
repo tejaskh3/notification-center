@@ -13,8 +13,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +28,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.domain.capture.SenderIdScope
 import com.distractionmanager.domain.capture.VerifiedSenderId
 import com.distractionmanager.manager.SpikeMode
@@ -377,6 +381,77 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { rowIndex(history) >= 0 }
         assertEquals(rowIndex(history) - 1, indexForKey(personKey(history)))
         compose.onNodeWithText("By person").assertIsSelected()
+    }
+
+    @Test
+    fun greetingRowExpandsAndConfirmedClearKeepsALaterArrivalAndOpenedMessage() {
+        val store = InboxStore(database)
+        val group = ChatGroupKey(ChatSource("com.example.messaging", 0), "fixture-conversation")
+
+        suspend fun saveGreeting(sequence: Int): Long =
+            checkNotNull(
+                store.save(
+                    InboxEntry(
+                        sourcePackage = group.source.packageName,
+                        profileId = 0,
+                        sourceKey = "greeting-$sequence",
+                        generation = 1,
+                        postedAtMillis = now.toEpochMilli() + sequence,
+                        savedAtMillis = now.toEpochMilli(),
+                        title = "Greeting message $sequence",
+                        preview = "Good morning",
+                        reason = "APP_MODE",
+                        ordinaryDisposition = "BATCH",
+                    ),
+                    group,
+                ),
+            )
+
+        val (first, second, third) = runBlocking { listOf(saveGreeting(1), saveGreeting(2), saveGreeting(3)) }
+        val opened = mutableListOf<Long>()
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = {
+                        opened.add(it.id)
+                        SourceHandoffResult.APP_LAUNCHER
+                    },
+                    openInsights = {},
+                )
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+
+        fun indexForKey(key: Any): Int = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+        val header = "greetings:$third"
+        compose.waitUntil(timeoutMillis = 5_000) { indexForKey(header) >= 0 }
+        assertEquals(-1, indexForKey(second))
+        list.performScrollToKey(header)
+        compose.onNodeWithText("3 group greetings").assertIsDisplayed()
+        compose.onNodeWithText("Show greetings").performScrollTo().performClick()
+        assertTrue(indexForKey(second) > indexForKey(header))
+
+        list.performScrollToKey(third)
+        compose.onNodeWithText("Greeting message 3").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { indexForKey(header) < 0 && indexForKey("greetings:$second") >= 0 }
+        compose.runOnIdle { assertEquals(listOf(third), opened) }
+        list.performScrollToKey("greetings:$second")
+        compose.onNodeWithText("Clear all 2 greetings").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(setOf(first, second), runBlocking { store.active(now).map(InboxEntry::id).toSet() })
+
+        compose.onNodeWithText("Clear all 2 greetings").performScrollTo().performClick()
+        val later = runBlocking { saveGreeting(4) }
+        compose.onNode(hasText("Clear") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { store.active(now).map(InboxEntry::id) == listOf(later) }
+        }
+        assertEquals(third, runBlocking { store.history(now).single().id })
     }
 
     @Test

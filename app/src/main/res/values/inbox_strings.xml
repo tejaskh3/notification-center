@@ -42,4 +42,15 @@
     <string name="inbox_always_allow_app">Always allow app</string>
     <string name="inbox_always_allow_title">Always allow this app?</string>
     <string name="inbox_always_allow_description">Allow alerts from %1$s in Android profile %2$d even during Focus or when the selected mode would hold them.</string>
+    <plurals name="inbox_greetings">
+        <item quantity="one">%d group greeting</item>
+        <item quantity="other">%d group greetings</item>
+    </plurals>
+    <string name="inbox_show_greetings">Show greetings</string>
+    <string name="inbox_hide_greetings">Hide greetings</string>
+    <plurals name="inbox_clear_greetings">
+        <item quantity="one">Clear %d greeting</item>
+        <item quantity="other">Clear all %d greetings</item>
+    </plurals>
+    <string name="inbox_clear_greetings_description">Remove the greetings represented by this row from your saved Inbox.</string>
 </resources>
