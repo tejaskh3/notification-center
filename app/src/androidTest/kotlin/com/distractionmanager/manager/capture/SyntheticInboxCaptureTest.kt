@@ -455,6 +455,83 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
+    fun phoneNumberTrayScopesSearchAndAppClearAndKeepsOpenedRowsInHistory() {
+        val store = InboxStore(database)
+
+        suspend fun saveMessage(
+            key: String,
+            disposition: String,
+        ): Long =
+            checkNotNull(
+                store.save(
+                    InboxEntry(
+                        sourcePackage = "com.example.messaging",
+                        profileId = 0,
+                        sourceKey = key,
+                        generation = 1,
+                        postedAtMillis = now.toEpochMilli(),
+                        savedAtMillis = now.toEpochMilli(),
+                        title = "+12025550101",
+                        preview = key,
+                        reason = if (disposition == "STRANGERS") "STRANGERS" else "APP_MODE",
+                        ordinaryDisposition = disposition,
+                    ),
+                ),
+            )
+
+        val (active, opened, cleared) =
+            runBlocking {
+                listOf(
+                    saveMessage("fixture active", "BATCH"),
+                    saveMessage("fixture opened", "STRANGERS"),
+                    saveMessage("fixture cleared", "STRANGERS"),
+                )
+            }
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.APP_LAUNCHER },
+                    openInsights = {},
+                )
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+
+        fun rowIndex(id: Long): Int = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id)
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(active) >= 0 }
+        assertEquals(-1, rowIndex(opened))
+        compose
+            .onNodeWithText("Phone-number senders")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
+        compose.onNodeWithText("Search app, title, or text").performScrollTo().performTextReplacement("fixture")
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(opened) >= 0 && rowIndex(cleared) >= 0 }
+        assertEquals(-1, rowIndex(active))
+        list.performScrollToKey(opened)
+        compose.onNodeWithText("fixture opened").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(opened) < 0 && rowIndex(cleared) >= 0 }
+
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("By app").performScrollTo().performClick()
+        list.performScrollToKey("app:0:com.example.messaging")
+        compose.onNodeWithText("Clear this app").performScrollTo().performClick()
+        compose.onNode(hasText("Clear this app") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { store.active(now).map(InboxEntry::id) == listOf(active) } }
+
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("History").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { rowIndex(opened) >= 0 }
+        assertEquals(-1, rowIndex(cleared))
+        assertEquals(-1, rowIndex(active))
+    }
+
+    @Test
     fun inboxActionsWrapAndKeepMinimumSizeAtLargeText() {
         save(trial, rollback = false)
         val store = InboxStore(database)

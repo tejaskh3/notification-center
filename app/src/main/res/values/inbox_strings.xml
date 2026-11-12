@@ -2,6 +2,9 @@
     <string name="inbox_title">Inbox</string>
     <string name="inbox_active">Active</string>
     <string name="inbox_history">History</string>
+    <string name="inbox_phone_number_senders">Phone-number senders</string>
+    <string name="inbox_phone_number_description">Messages routed here had a phone-number title in a verified direct chat. A title cannot tell whether a number is saved in your contacts.</string>
+    <string name="inbox_empty_phone_number_senders">No saved messages from phone-number senders.</string>
     <string name="inbox_refresh">Refresh</string>
     <string name="inbox_search">Search app, title, or text</string>
     <string name="inbox_loading">Loading saved notifications…</string>
@@ -33,6 +36,7 @@
     <string name="inbox_clear_app">Clear this app</string>
     <string name="inbox_clear_app_title">Clear this app?</string>
     <string name="inbox_clear_app_active">Remove every saved notification in Active for %1$s in Android profile %2$d, including entries outside your search.</string>
+    <string name="inbox_clear_app_phone_number_senders">Remove every saved notification in Phone-number senders for %1$s in Android profile %2$d, including entries outside your search.</string>
     <string name="inbox_clear_app_history">Remove every saved notification in History for %1$s in Android profile %2$d, including entries outside your search.</string>
     <string name="inbox_clear_title">Clear saved notification?</string>
     <string name="inbox_clear_description">This removes the saved copy from this device.</string>

@@ -96,6 +96,7 @@ internal class InboxStore(
         now: Instant,
         after: InboxEntry? = null,
         pageSize: Int = INBOX_PAGE_SIZE,
+        phoneNumberSenders: Boolean? = null,
     ): InboxPage {
         require(pageSize in 1 until Int.MAX_VALUE)
         val cutoff = inboxRetentionCutoff(now, configuredRetentionDays())
@@ -105,10 +106,22 @@ internal class InboxStore(
             when {
                 text.isNotBlank() -> {
                     val query = searchQuery(text)
-                    if (query.isEmpty()) emptyList() else dao.search(query, cutoff, history, limit, beforeTime, after?.id)
+                    if (query.isEmpty()) {
+                        emptyList()
+                    } else {
+                        dao.search(
+                            query,
+                            cutoff,
+                            history,
+                            limit,
+                            beforeTime,
+                            after?.id,
+                            phoneNumberSenders,
+                        )
+                    }
                 }
                 history -> dao.history(cutoff, limit, beforeTime, after?.id)
-                else -> dao.active(cutoff, limit, beforeTime, after?.id)
+                else -> dao.active(cutoff, limit, beforeTime, after?.id, phoneNumberSenders)
             }
         return InboxPage(entries.take(pageSize).withDecodedPreviews(), entries.size > pageSize)
     }
@@ -148,7 +161,8 @@ internal class InboxStore(
         sourcePackage: String,
         profileId: Int,
         history: Boolean,
-    ) = dao.clearApp(sourcePackage, profileId, history)
+        phoneNumberSenders: Boolean? = null,
+    ) = dao.clearApp(sourcePackage, profileId, history, phoneNumberSenders)
 
     /** Clear only the rows named by the confirmation, including across multiple loaded pages. */
     suspend fun clearGreetings(
