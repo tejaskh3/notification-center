@@ -175,6 +175,8 @@ adb shell am instrument -w -r -e runDigestPostingSmoke true \
 
 The debug fixture helper reports whether shortcut and last-current-message sender fields are the same, different or unavailable across two observations. API 28 and 36 verified same-key renames, equal-name senders with different keys and absent sender fields. The report contains only these relations. Use the worksheet to record the app version, account and profile scope for each comparison.
 
+The API 36 debug smoke posts two MessagingStyle notifications from the synthetic source APK to the same Android notification key. It renames the sender and group between posts and checks the listener's sanitized output for a matching sender key and shortcut. The synthetic chat notification stays active in Android during the comparison. Run this scenario with the existing `scripts/spike_emulator_smoke.py` on a dedicated emulator.
+
 A synthetic policy test can verify the expected decision for a fixture shape. Release eligibility also requires the real app and version to produce that shape and the physical-app acceptance checks to pass.
 
 ### M5 — Insights and share

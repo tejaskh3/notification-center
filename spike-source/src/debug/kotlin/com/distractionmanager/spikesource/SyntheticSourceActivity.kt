@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.Person
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -30,6 +31,7 @@ class SyntheticSourceActivity : Activity() {
         status = findViewById(R.id.status)
         notifications = getSystemService(NotificationManager::class.java)
         createChannel()
+        postChatFixture(intent)
 
         findViewById<Button>(R.id.post_now).setOnClickListener {
             handler.removeCallbacks(delayedPost)
@@ -45,6 +47,7 @@ class SyntheticSourceActivity : Activity() {
         findViewById<Button>(R.id.clear_notification).setOnClickListener {
             handler.removeCallbacks(delayedPost)
             notifications.cancel(NOTIFICATION_ID)
+            notifications.cancel(CHAT_NOTIFICATION_ID)
             status.setText(R.string.cleared)
         }
         findViewById<Button>(R.id.channel_settings).setOnClickListener {
@@ -54,6 +57,41 @@ class SyntheticSourceActivity : Activity() {
                     .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID),
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        postChatFixture(intent)
+    }
+
+    private fun postChatFixture(intent: Intent) {
+        val step = intent.getIntExtra(CHAT_STEP_EXTRA, 0)
+        if (step !in 1..2 || !canPost(requestPermission = false)) return
+
+        val local = Person.Builder().setName("Synthetic local account").build()
+        val sender =
+            Person
+                .Builder()
+                .setName(if (step == 1) "Synthetic original name" else "Synthetic renamed sender")
+                .setKey("synthetic-stable-key")
+                .build()
+        val message =
+            Notification
+                .MessagingStyle(local)
+                .setGroupConversation(true)
+                .setConversationTitle(if (step == 1) "Synthetic group" else "Renamed synthetic group")
+                .addMessage("Synthetic current message", System.currentTimeMillis(), sender)
+        val extras = Bundle().apply { putInt(CHAT_STEP_EXTRA, step) }
+        val alert =
+            Notification
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_test_notification)
+                .setShortcutId("synthetic-chat-shortcut")
+                .setOnlyAlertOnce(true)
+                .addExtras(extras)
+                .setStyle(message)
+                .build()
+        notifications.notify(CHAT_NOTIFICATION_ID, alert)
     }
 
     override fun onDestroy() {
@@ -108,6 +146,8 @@ class SyntheticSourceActivity : Activity() {
     private companion object {
         const val CHANNEL_ID = "audible_test"
         const val NOTIFICATION_ID = 1
+        const val CHAT_NOTIFICATION_ID = 2
+        const val CHAT_STEP_EXTRA = "com.distractionmanager.spikesource.CHAT_STEP"
         const val POST_PERMISSION_REQUEST = 1
         const val LOCK_SCREEN_DELAY_MS = 10_000L
     }

@@ -20,21 +20,25 @@ class SpikeNotificationListener : NotificationListenerService() {
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(16))
     private var connection: Any? = null
     private var pendingCancellation: PendingCancellation? = null
+    private var firstChatFixture: Notification? = null
 
     override fun onListenerConnected() {
         connection = Any()
         pendingCancellation = null
+        firstChatFixture = null
         Log.i(TAG, "listener_connected")
     }
 
     override fun onListenerDisconnected() {
         connection = null
         pendingCancellation = null
+        firstChatFixture = null
         Log.i(TAG, "listener_disconnected")
     }
 
     override fun onNotificationPosted(notification: StatusBarNotification) {
         val connectedSession = connection ?: return
+        if (observeChatFixture(notification)) return
         val trial = notification.syntheticTrial() ?: return
         val key = notification.key
         val mode = currentMode()
@@ -88,8 +92,29 @@ class SpikeNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         connection = null
         pendingCancellation = null
+        firstChatFixture = null
         worker.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun observeChatFixture(posted: StatusBarNotification): Boolean {
+        if (posted.packageName != SOURCE_PACKAGE || posted.user != Process.myUserHandle()) return false
+        val notification = posted.notification
+        if (notification.channelId != SOURCE_CHANNEL || posted.id != CHAT_NOTIFICATION_ID) return false
+        when (notification.extras.getInt(CHAT_STEP_EXTRA, 0)) {
+            1 -> {
+                val shape = readAndroidChatFixtureShape(this, notification)
+                firstChatFixture = notification.takeIf { shape != null }
+                if (shape != null) Log.i(TAG, "chat_fixture_first $shape")
+            }
+            2 -> {
+                val first = firstChatFixture
+                firstChatFixture = null
+                val comparison = first?.let { compareAndroidChatFixtures(this, it, notification) }
+                if (comparison != null) Log.i(TAG, "chat_fixture_comparison $comparison")
+            }
+        }
+        return true
     }
 
     private fun cancelIfCurrent(
@@ -149,6 +174,8 @@ class SpikeNotificationListener : NotificationListenerService() {
         const val CORRELATION_WINDOW_MS = 5_000L
         const val SOURCE_CHANNEL = "audible_test"
         const val SOURCE_NOTIFICATION_ID = 1
+        const val CHAT_NOTIFICATION_ID = 2
+        const val CHAT_STEP_EXTRA = "com.distractionmanager.spikesource.CHAT_STEP"
         const val SOURCE_PACKAGE = "com.distractionmanager.spikesource"
         val TRIAL_BODY = Regex("Test trial ([0-9]{1,19})")
     }
