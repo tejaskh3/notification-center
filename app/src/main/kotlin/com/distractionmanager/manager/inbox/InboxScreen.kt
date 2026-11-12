@@ -4,7 +4,6 @@ import android.database.SQLException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +24,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -297,6 +297,7 @@ internal fun InboxRoute(
         loadMore = ::loadMore,
         editing = editing,
         editError = editError,
+        dismissEditError = { editError = null },
         refresh = { reload++ },
         openAccessSettings = openAccessSettings,
         openAppRules = openAppRules,
@@ -490,6 +491,7 @@ private fun InboxContent(
     loadMore: () -> Unit,
     editing: Boolean,
     editError: Int?,
+    dismissEditError: () -> Unit,
     refresh: () -> Unit,
     openAccessSettings: () -> Unit,
     openAppRules: () -> Unit,
@@ -520,9 +522,12 @@ private fun InboxContent(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             LazyColumn(
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                modifier = Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth(),
                 contentPadding = PaddingValues(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -593,16 +598,6 @@ private fun InboxContent(
 
                 if (focusPreview != null) {
                     item(key = "focus-preview") { InboxFocusStatusCard(focusPreview, openFocusSchedules) }
-                }
-
-                if (editError != null) {
-                    item {
-                        Text(
-                            stringResource(editError),
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                 }
 
                 when (rows) {
@@ -715,6 +710,16 @@ private fun InboxContent(
                             }
                         }
                     }
+                }
+            }
+            if (editError != null) {
+                Snackbar(
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    dismissAction = {
+                        TextButton(onClick = dismissEditError) { Text(stringResource(R.string.inbox_dismiss_error)) }
+                    },
+                ) {
+                    Text(stringResource(editError), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
         }
