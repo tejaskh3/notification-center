@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.R
+import java.util.Locale
 
 @Composable
 internal fun BatteryRecoveryGuide(
@@ -42,9 +43,16 @@ internal fun BatteryRecoveryGuide(
             if (expanded) {
                 Text(stringResource(R.string.battery_recovery_context))
                 Text(stringResource(R.string.battery_recovery_app_steps))
-                if (manufacturer.equals("samsung", ignoreCase = true)) {
-                    Text(stringResource(R.string.battery_recovery_samsung_steps))
-                }
+                val manufacturerSteps =
+                    when (manufacturer.trim().lowercase(Locale.ROOT)) {
+                        "samsung" -> R.string.battery_recovery_samsung_steps
+                        "xiaomi", "redmi", "poco" -> R.string.battery_recovery_xiaomi_steps
+                        "vivo", "iqoo" -> R.string.battery_recovery_vivo_steps
+                        "oppo" -> R.string.battery_recovery_oppo_steps
+                        "realme" -> R.string.battery_recovery_realme_steps
+                        else -> null
+                    }
+                manufacturerSteps?.let { Text(stringResource(it)) }
                 Text(stringResource(R.string.battery_recovery_tradeoff))
                 TextButton(onClick = { appInfoUnavailable = !openAppInfo() }) {
                     Text(stringResource(R.string.battery_recovery_open_app_info))

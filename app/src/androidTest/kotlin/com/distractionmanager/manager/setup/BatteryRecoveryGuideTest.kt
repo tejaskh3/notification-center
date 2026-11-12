@@ -38,4 +38,37 @@ class BatteryRecoveryGuideTest {
         compose.onNodeWithText("Background usage limits", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Distraction Manager → Battery", substring = true).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun showsOnlyTheMatchingManufacturerSteps() {
+        val manufacturer = mutableStateOf(" Xiaomi ")
+        compose.setContent {
+            ManagerTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BatteryRecoveryGuide(manufacturer.value, openAppInfo = { true })
+                }
+            }
+        }
+        compose.onNodeWithText("Show battery recovery steps").performClick()
+        val manufacturers =
+            listOf(
+                " Xiaomi " to "On HyperOS",
+                "REDMI" to "On HyperOS",
+                "vivo" to "On Funtouch OS",
+                "iQOO" to "On Funtouch OS",
+                "OPPO" to "On ColorOS",
+                "realme" to "On realme UI",
+            )
+        val guideLabels = manufacturers.map { it.second }.toSet() + "On Galaxy phones"
+        for ((brand, expected) in manufacturers) {
+            compose.runOnIdle { manufacturer.value = brand }
+            compose.onNodeWithText(expected, substring = true).performScrollTo().assertIsDisplayed()
+            (guideLabels - expected).forEach { label ->
+                compose.onNodeWithText(label, substring = true).assertDoesNotExist()
+            }
+        }
+        compose.runOnIdle { manufacturer.value = "Other" }
+        guideLabels.forEach { label -> compose.onNodeWithText(label, substring = true).assertDoesNotExist() }
+        compose.onNodeWithText("Distraction Manager → Battery", substring = true).performScrollTo().assertIsDisplayed()
+    }
 }
