@@ -17,6 +17,8 @@ import com.distractionmanager.domain.capture.SenderIdScope
 import com.distractionmanager.domain.capture.VerifiedChatEvidence
 import com.distractionmanager.domain.capture.VerifiedSenderId
 import com.distractionmanager.domain.capture.matchVerifiedChatRules
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -51,6 +53,29 @@ class InboxStoreTest {
     fun closeDatabase() {
         database.close()
     }
+
+    @Test
+    fun generationIdentityStaysExactAcrossSavesAndDeletion() =
+        runBlocking {
+            val sameGeneration = List(2) { async { store.save(sample) } }.awaitAll()
+            val id = sameGeneration.filterNotNull().single()
+            assertNull(store.save(sample.copy(title = "Different title")))
+            checkNotNull(store.save(sample.copy(generation = 2)))
+            checkNotNull(store.save(sample.copy(profileId = 1)))
+            checkNotNull(store.save(sample.copy(sourcePackage = "com.example.other")))
+            assertEquals(4, store.active(now).size)
+
+            store.clear(id)
+            checkNotNull(store.save(sample))
+            SavedDataStore(database).delete()
+            for (table in listOf("inbox_scope", "inbox_generation")) {
+                database.fixtureQuery("SELECT COUNT(*) FROM $table") { rows ->
+                    assertTrue(rows.step())
+                    assertEquals(0, rows.getInt(0))
+                }
+            }
+            assertTrue(store.save(sample) != null)
+        }
 
     @Test
     fun verifiedSenderRoundTripsWithoutIndexingRawIdentity() =
@@ -349,6 +374,8 @@ class InboxStoreTest {
                 }
             assertEquals("Synthetic rollback", rolledBack.exceptionOrNull()?.message)
             assertTrue(store.search("rollback", false, now).isEmpty())
+            val retried = checkNotNull(store.save(sample.copy(generation = 2, preview = "Retry marker")))
+            store.clear(retried)
 
             store.markRead(id, now)
             store.markHandled(id, now)
