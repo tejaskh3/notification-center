@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -479,13 +480,15 @@ class SyntheticInboxCaptureTest {
         compose.onNodeWithText("Other notifications").assertIsDisplayed()
 
         list.performScrollToIndex(0)
-        compose.onNodeWithText("Search app, title, or text").performTextReplacement("Older label")
+        val search = compose.onNodeWithText("Search app, title, or text")
+        // Exercise search without the software keyboard obscuring the results on compact screens.
+        search.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Older label")) }
         compose.waitUntil(timeoutMillis = 5_000) { rowIndex(renamed) >= 0 && rowIndex(latest) < 0 }
         list.performScrollToKey(personKey(renamed))
         compose.onNode(hasText("Older label") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
 
         list.performScrollToIndex(0)
-        compose.onNodeWithText("Search app, title, or text").performTextReplacement("")
+        search.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("")) }
         compose.onNodeWithText("History").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { rowIndex(history) >= 0 }
         assertEquals(rowIndex(history) - 1, indexForKey(personKey(history)))
