@@ -250,6 +250,14 @@ Install `platforms;android-36`, `build-tools;35.0.0`, and `ndk;27.0.12077973` in
 
 For the local signature-copy trial, Build Tools 34.0.0 signed the macOS APK with a test key. apksigcopier 1.1.1 applied that signature to the Linux rebuild, and the result matched the signed macOS APK and passed Android signature verification. Build Tools 35.0.0 failed the signature-copy trial even with the same unsigned input. The F-Droid build server and publisher-signed artifacts remain separate release checks. [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/)
 
+**Cross-host recheck after the export change.** Clean clones of `cb172c3` built the unsigned release APK and AAB offline on macOS ARM64 and Ubuntu ARM64 with the pinned NDK and matching SDK revisions above. Both pairs matched byte-for-byte and passed the APK and bundle verifiers. Build Tools 34.0.0 signed the macOS APK with a local test key. apksigcopier 1.1.1 copied the signature to the Linux rebuild. The result matched the signed macOS APK byte-for-byte and passed signature verification with Build Tools 35.0.0.
+
+| Reproduced artifact | SHA-256 |
+| --- | --- |
+| Unsigned release APK | `45ce14df4db18c6500bbad93b4fa2cce9b679af90345fff4ad2331acd4f31317` |
+| Unsigned release AAB | `71cf95016c56d115205a4743def42d93fe9108921cf0ccee29fa4e407f640777` |
+| APK with copied local test signature | `33144d84ca323f5e10f4fd3f68b51e76dbf5e57dcbab2cb17b979bf83662cd09` |
+
 **16 KB runtime.** On the API 36 Google APIs ARM64 16 KB emulator image, `adb shell getconf PAGE_SIZE` returned `16384`. Nine debug instrumentation tests passed across bundled SQLite FTS5 search, migration and rollback, and Delete all cleanup and retry. The same emulator then installed the locally signed release bundle splits and opened Inbox, Insights and Weekly summary. The ordinary API 36 emulator used 4 KB pages.
 
 **Listener recovery after reboot.** On the API 36 emulator running the locally signed bundle splits, a synthetic source posted one alert and updated the same notification key. The JSON export's source-specific observed total increased by exactly one. After an Android reboot and opening Access settings, the notification listener showed connected and the counting preference was still enabled. The exported count was unchanged. A new post and same-key update increased the count by exactly one again.
