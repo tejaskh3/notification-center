@@ -130,7 +130,7 @@ adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debu
 bash scripts/verify_digest_process_recovery.sh emulator-5554
 ```
 
-Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. Each scenario kills the process after a durable claim. The first kills it before posting. The second posts through Android and then kills the process. The restarted app verifies that the posted summary survived, removes it through NotificationManager, and checks that neither the original slot nor the next slot posts. Both scenarios verify that the item remains active and unread. The script temporarily grants notification permission on API 33 and above when needed. The recovery run deletes its fixture database.
+Replace `emulator-5554` with the listed serial. Pass the ADB server port as the second script argument when it differs from 5037. To use a disposable emulator user, switch to it, unlock the emulator, and install both APKs for that user. Pass its numeric ID as the third argument. The script runs instrumentation and checks notification permission for that user. Each scenario kills the process after a durable claim. The first kills it before posting. The second posts through Android and then kills the process. The restarted app verifies that the posted summary survived, removes it through NotificationManager, and checks that neither the original slot nor the next slot posts. Both scenarios verify that the item remains active and unread. The script temporarily grants notification permission on API 33 and above when needed. The recovery run deletes its fixture database.
 
 ## WorkManager digest claim retry
 
