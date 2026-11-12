@@ -14,7 +14,9 @@ import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.ManagerDatabase
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
@@ -24,7 +26,7 @@ class CommerceSuggestionTest {
     val compose = createComposeRule()
 
     @Test
-    fun suggestedCategoryLeavesTheCommerceFilterOff() {
+    fun categoryCanBeSavedAndClearedWhileCommerceStaysOff() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ManagerDatabase.inMemory(context)
         val rules = AppRuleStore(context)
@@ -63,7 +65,17 @@ class CommerceSuggestionTest {
             compose.onNodeWithText(label).performClick()
             compose.onNodeWithText("Suggested category: Fintech").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Filter commerce alerts").performScrollTo().assertIsOff()
+            compose.onNodeWithText("Commerce category: No category").performScrollTo().performClick()
+            compose.onNodeWithText("Food").performClick()
             compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            assertEquals(CommerceCategory.FOOD, AppRuleStore(context).get(source).commerceCategory)
+            assertFalse(rules.get(source).commerceEnabled)
+
+            compose.onNodeWithText(label).performClick()
+            compose.onNodeWithText("Commerce category: Food").performScrollTo().performClick()
+            compose.onNodeWithText("No category").performClick()
+            compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            assertNull(AppRuleStore(context).get(source).commerceCategory)
             assertFalse(rules.get(source).commerceEnabled)
         } finally {
             rules.save(source, AppRuleSettings())

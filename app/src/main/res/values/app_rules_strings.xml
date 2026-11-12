@@ -19,6 +19,8 @@
     <string name="app_rules_always_allow">Always Allow</string>
     <string name="app_rules_always_allow_description">Let Android deliver alerts even during Focus or when the selected mode would hold them.</string>
     <string name="app_rules_commerce">Filter commerce alerts</string>
+    <string name="app_rules_commerce_category">Commerce category: %1$s</string>
+    <string name="app_rules_commerce_no_category">No category</string>
     <string name="app_rules_commerce_category_suggestion">Suggested category: %1$s</string>
     <string name="app_rules_commerce_shopping">Shopping</string>
     <string name="app_rules_commerce_food">Food</string>

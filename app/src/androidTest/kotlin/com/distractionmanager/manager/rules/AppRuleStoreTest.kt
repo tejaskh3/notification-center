@@ -44,7 +44,13 @@ class AppRuleStoreTest {
 
     @Test
     fun alwaysAllowPreservesDeliveryModeAndCommerceSettings() {
-        val current = AppRuleSettings(DeliveryMode.BATCH, commerceEnabled = true, commerceTransactions = setOf("order delivered"))
+        val current =
+            AppRuleSettings(
+                DeliveryMode.BATCH,
+                commerceEnabled = true,
+                commerceTransactions = setOf("order delivered"),
+                commerceCategory = CommerceCategory.SHOPPING,
+            )
         store.save(personal, current)
         store.save(work, AppRuleSettings(DeliveryMode.MUTE))
 

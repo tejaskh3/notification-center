@@ -21,6 +21,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -67,6 +69,7 @@ internal fun AppRulesScreen(
     var draftMode by rememberSaveable { mutableStateOf(DeliveryMode.INSTANT) }
     var draftAllow by rememberSaveable { mutableStateOf(false) }
     var draftCommerce by rememberSaveable { mutableStateOf(false) }
+    var draftCategory by rememberSaveable { mutableStateOf<CommerceCategory?>(null) }
     var draftTransactions by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(context, inboxStore, ruleStore, retry, resumeRevision) {
@@ -95,16 +98,18 @@ internal fun AppRulesScreen(
                             mode = draftMode,
                             alwaysAllow = draftAllow,
                             commerceEnabled = draftCommerce,
+                            category = draftCategory,
                             transactionText = draftTransactions,
                             chooseMode = { draftMode = it },
                             chooseAlwaysAllow = { draftAllow = it },
                             chooseCommerce = { draftCommerce = it },
+                            chooseCategory = { draftCategory = it },
                             changeTransactionText = { draftTransactions = it },
                             goBack = leaveEditor,
                             save = { transactions ->
                                 ruleStore.save(
                                     selected.source,
-                                    AppRuleSettings(draftMode, draftAllow, draftCommerce, transactions),
+                                    AppRuleSettings(draftMode, draftAllow, draftCommerce, transactions, draftCategory),
                                 )
                                 leaveEditor()
                                 retry++
@@ -152,6 +157,7 @@ internal fun AppRulesScreen(
                                         draftMode = settings.mode
                                         draftAllow = settings.alwaysAllow
                                         draftCommerce = settings.commerceEnabled
+                                        draftCategory = settings.commerceCategory
                                         draftTransactions = settings.commerceTransactions.sorted().joinToString("\n")
                                         selectedProfile = option.source.profileId
                                         selectedPackage = option.source.packageName
@@ -175,10 +181,12 @@ private fun AppRuleEditor(
     mode: DeliveryMode,
     alwaysAllow: Boolean,
     commerceEnabled: Boolean,
+    category: CommerceCategory?,
     transactionText: String,
     chooseMode: (DeliveryMode) -> Unit,
     chooseAlwaysAllow: (Boolean) -> Unit,
     chooseCommerce: (Boolean) -> Unit,
+    chooseCategory: (CommerceCategory?) -> Unit,
     changeTransactionText: (String) -> Unit,
     goBack: () -> Unit,
     save: (Set<String>) -> Unit,
@@ -225,7 +233,7 @@ private fun AppRuleEditor(
             onChange = chooseAlwaysAllow,
         )
         HorizontalDivider()
-        CommerceCategorySuggestion(option.source.packageName)
+        CommerceCategoryPicker(category, suggestedCommerceCategory(option.source.packageName), chooseCategory)
         AppRuleSwitch(
             title = R.string.app_rules_commerce,
             description = R.string.app_rules_commerce_description,
@@ -254,23 +262,61 @@ private fun AppRuleEditor(
 }
 
 @Composable
-private fun CommerceCategorySuggestion(packageName: String) {
-    val category = commerceCategorySuggestion(packageName) ?: return
-    Text(
-        stringResource(R.string.app_rules_commerce_category_suggestion, stringResource(category)),
-        style = MaterialTheme.typography.bodyMedium,
-    )
+private fun CommerceCategoryPicker(
+    category: CommerceCategory?,
+    suggestion: CommerceCategory?,
+    chooseCategory: (CommerceCategory?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    if (category == null && suggestion != null) {
+        Text(
+            stringResource(R.string.app_rules_commerce_category_suggestion, stringResource(suggestion.label)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    Box {
+        val selection = stringResource(category?.label ?: R.string.app_rules_commerce_no_category)
+        TextButton(onClick = { expanded = true }) {
+            Text(stringResource(R.string.app_rules_commerce_category, selection))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.app_rules_commerce_no_category)) },
+                onClick = {
+                    chooseCategory(null)
+                    expanded = false
+                },
+            )
+            CommerceCategory.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(option.label)) },
+                    onClick = {
+                        chooseCategory(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }
 
-@StringRes
-private fun commerceCategorySuggestion(packageName: String): Int? =
+private fun suggestedCommerceCategory(packageName: String): CommerceCategory? =
     when (packageName) {
-        "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.myntra.android" -> R.string.app_rules_commerce_shopping
-        "in.swiggy.android", "com.application.zomato" -> R.string.app_rules_commerce_food
-        "com.phonepe.app", "net.one97.paytm" -> R.string.app_rules_commerce_fintech
-        "com.makemytrip" -> R.string.app_rules_commerce_travel
+        "in.amazon.mShop.android.shopping", "com.flipkart.android", "com.myntra.android" -> CommerceCategory.SHOPPING
+        "in.swiggy.android", "com.application.zomato" -> CommerceCategory.FOOD
+        "com.phonepe.app", "net.one97.paytm" -> CommerceCategory.FINTECH
+        "com.makemytrip" -> CommerceCategory.TRAVEL
         else -> null
     }
+
+private val CommerceCategory.label: Int
+    @StringRes get() =
+        when (this) {
+            CommerceCategory.SHOPPING -> R.string.app_rules_commerce_shopping
+            CommerceCategory.FOOD -> R.string.app_rules_commerce_food
+            CommerceCategory.FINTECH -> R.string.app_rules_commerce_fintech
+            CommerceCategory.TRAVEL -> R.string.app_rules_commerce_travel
+        }
 
 @Composable
 private fun AppRuleSwitch(

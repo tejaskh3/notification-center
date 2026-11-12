@@ -14,11 +14,19 @@ internal data class AppSource(
     val profileId: Int,
 )
 
+internal enum class CommerceCategory {
+    SHOPPING,
+    FOOD,
+    FINTECH,
+    TRAVEL,
+}
+
 internal data class AppRuleSettings(
     val mode: DeliveryMode = DeliveryMode.INSTANT,
     val alwaysAllow: Boolean = false,
     val commerceEnabled: Boolean = false,
     val commerceTransactions: Set<String> = emptySet(),
+    val commerceCategory: CommerceCategory? = null,
 )
 
 internal class AppRuleStore(
@@ -27,14 +35,15 @@ internal class AppRuleStore(
     private val preferences = context.getSharedPreferences("app_rules", Context.MODE_PRIVATE)
 
     fun get(source: AppSource): AppRuleSettings {
-        val stored = preferences.getString(source.key(), null) ?: return AppRuleSettings()
-        val fields = stored.split(':', limit = 4)
+        val fields = preferences.getString(source.key(), null).orEmpty().split(':', limit = 4)
+        val category = preferences.getString(source.categoryKey(), null)
         val mode = DeliveryMode.entries.firstOrNull { it.name == fields.first() } ?: DeliveryMode.INSTANT
         return AppRuleSettings(
             mode = mode,
             alwaysAllow = fields.getOrNull(1) == "allow",
             commerceEnabled = fields.getOrNull(2) == "commerce",
             commerceTransactions = readCommerceTransactions(fields.getOrNull(3)),
+            commerceCategory = CommerceCategory.entries.firstOrNull { it.name == category },
         )
     }
 
@@ -56,8 +65,9 @@ internal class AppRuleStore(
 
     fun configuredSources(): Set<AppSource> =
         preferences.all.keys.mapNotNullTo(mutableSetOf()) { key ->
-            val profileId = key.substringBefore(':').toIntOrNull() ?: return@mapNotNullTo null
-            val packageName = key.substringAfter(':', "")
+            val sourceKey = key.removePrefix(CATEGORY_PREFIX)
+            val profileId = sourceKey.substringBefore(':').toIntOrNull() ?: return@mapNotNullTo null
+            val packageName = sourceKey.substringAfter(':', "")
             packageName.takeIf(String::isNotEmpty)?.let { AppSource(it, profileId) }
         }
 
@@ -72,7 +82,9 @@ internal class AppRuleStore(
     ): SharedPreferences.Editor {
         val phrases = settings.commerceTransactions.mapNotNull(::normalizeCommerceTransactionPhrase).toSet()
         val editor = preferences.edit()
-        if (settings.copy(commerceTransactions = phrases) == AppRuleSettings()) {
+        val category = settings.commerceCategory
+        if (category == null) editor.remove(source.categoryKey()) else editor.putString(source.categoryKey(), category.name)
+        if (settings.copy(commerceTransactions = phrases, commerceCategory = null) == AppRuleSettings()) {
             editor.remove(source.key())
         } else {
             val allow = if (settings.alwaysAllow) "allow" else ""
@@ -104,4 +116,10 @@ internal class AppRuleStore(
     }
 
     private fun AppSource.key() = "$profileId:$packageName"
+
+    private fun AppSource.categoryKey() = CATEGORY_PREFIX + key()
+
+    private companion object {
+        const val CATEGORY_PREFIX = "commerce_category:"
+    }
 }
