@@ -21,10 +21,12 @@ import java.util.Locale
 @Composable
 internal fun FocusScheduleFields(
     current: FocusDraft,
+    enabled: Boolean,
     update: (FocusDraft) -> Unit,
 ) {
     OutlinedTextField(
         value = current.name,
+        enabled = enabled,
         onValueChange = { update(current.copy(name = it.take(80))) },
         label = { Text(stringResource(R.string.focus_name)) },
         modifier = Modifier.fillMaxWidth(),
@@ -34,13 +36,13 @@ internal fun FocusScheduleFields(
         val sleep = stringResource(R.string.focus_sleep)
         val work = stringResource(R.string.focus_work)
         val study = stringResource(R.string.focus_study)
-        TextButton(onClick = {
+        TextButton(enabled = enabled, onClick = {
             update(current.copy(name = sleep, start = "22:00", end = "07:00", days = DayOfWeek.entries.toSet()))
         }) { Text(sleep) }
-        TextButton(onClick = {
+        TextButton(enabled = enabled, onClick = {
             update(current.copy(name = work, start = "09:00", end = "17:00", days = weekdays))
         }) { Text(work) }
-        TextButton(onClick = {
+        TextButton(enabled = enabled, onClick = {
             update(current.copy(name = study, start = "18:00", end = "20:00", days = weekdays))
         }) { Text(study) }
     }
@@ -48,6 +50,7 @@ internal fun FocusScheduleFields(
         FocusWindowKind.entries.forEach { kind ->
             FilterChip(
                 selected = kind == current.kind,
+                enabled = enabled,
                 onClick = { update(current.copy(kind = kind)) },
                 label = {
                     Text(stringResource(if (kind == FocusWindowKind.HOLD) R.string.focus_hold else R.string.focus_delivery))
@@ -59,6 +62,7 @@ internal fun FocusScheduleFields(
         DayOfWeek.entries.forEach { day ->
             FilterChip(
                 selected = day in current.days,
+                enabled = enabled,
                 onClick = {
                     update(current.copy(days = if (day in current.days) current.days - day else current.days + day))
                 },
@@ -69,6 +73,7 @@ internal fun FocusScheduleFields(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = current.start,
+            enabled = enabled,
             onValueChange = { update(current.copy(start = it.take(5))) },
             label = { Text(stringResource(R.string.focus_start)) },
             modifier = Modifier.fillMaxWidth(),
@@ -76,6 +81,7 @@ internal fun FocusScheduleFields(
         )
         OutlinedTextField(
             value = current.end,
+            enabled = enabled,
             onValueChange = { update(current.copy(end = it.take(5))) },
             label = { Text(stringResource(R.string.focus_end)) },
             modifier = Modifier.fillMaxWidth(),
