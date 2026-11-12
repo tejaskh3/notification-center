@@ -115,6 +115,36 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
+    fun unreadCountUpdatesForCommittedWritesWhileInboxStaysOpen() {
+        val store = InboxStore(database)
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertTrue(captureTrial(trial, SpikeMode.HOLD, ::save) {})
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("1 unread").fetchSemanticsNodes().isNotEmpty()
+        }
+        val id = runBlocking { store.active(now).single().id }
+        runBlocking { store.markRead(id, Instant.now()) }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun rolledBackTrialNeverReachesTheSavedCallbackOrInbox() {
         val captured =
             captureTrial(trial, SpikeMode.ROLLBACK_SAVE, ::save) {
