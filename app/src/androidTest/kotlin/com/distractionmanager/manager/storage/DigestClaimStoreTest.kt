@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
+import com.distractionmanager.domain.digest.FocusHeldDigestPolicy
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -124,6 +125,28 @@ class DigestClaimStoreTest {
                 assertTrue(rows.step())
                 assertEquals(ordinary, rows.getLong(0))
             }
+        }
+
+    @Test
+    fun explicitFocusPolicyClaimsOnlyConfirmedRowsWithMatchingOrdinaryDispositions() =
+        runBlocking {
+            val focusClaims = DigestClaimStore(database, FocusHeldDigestPolicy.INCLUDE_ORDINARY_INSTANT_AND_BATCH)
+            val instant = save(1, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_INSTANT.name, disposition = "INSTANT")
+            val batch = save(2, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH.name)
+            val unconfirmed = save(3, confirmed = false, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH.name)
+            val mismatched = save(4, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_INSTANT.name, disposition = "MUTE")
+            val inboxOnly = save(5, holdKind = DigestHoldKind.INBOX_ONLY.name, disposition = "STRANGERS")
+            val readBeforeClaim = save(6, holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH.name)
+
+            assertTrue(claims.candidates(slot, nominal, 30).isEmpty())
+            val selected = focusClaims.candidates(slot, nominal, 30)
+            assertEquals(setOf(instant, batch, readBeforeClaim), selected.keys)
+            assertEquals(DigestHoldKind.FOCUS_HELD_ORDINARY_INSTANT, selected.getValue(instant).item.holdKind)
+            assertEquals(DigestHoldKind.FOCUS_HELD_ORDINARY_BATCH, selected.getValue(batch).item.holdKind)
+            inbox.markRead(readBeforeClaim, nominal)
+            val result = focusClaims.claim(slot, selected.keys + setOf(unconfirmed, mismatched, inboxOnly), nominal, 30)
+            assertTrue(result is DigestClaimResult.Ready && result.itemCount == 2)
+            assertTrue(focusClaims.candidates(slot, nominal, 30).isEmpty())
         }
 
     @Test
