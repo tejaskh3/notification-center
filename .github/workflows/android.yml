@@ -25,6 +25,7 @@ jobs:
         run: ./gradlew ktlintCheck lintDebug :domain:check testDebugUnitTest assembleDebug :app:assembleDebugAndroidTest
       - name: Build and verify release artifacts
         run: |
+          python3 scripts/test_release_listener_dismissal.py
           ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease
           bash scripts/verify_release_apk.sh "$ANDROID_HOME/build-tools/35.0.0/aapt2" app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Validate bundle configuration
