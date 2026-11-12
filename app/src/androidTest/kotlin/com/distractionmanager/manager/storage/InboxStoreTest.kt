@@ -234,7 +234,14 @@ class InboxStoreTest {
             assertNull(rules.saveFromActiveEntry(renamed, now, DeliveryMode.INSTANT))
             val workId = checkNotNull(rules.saveFromActiveEntry(work, now, DeliveryMode.INSTANT))
             assertTrue(id != workId)
-            assertEquals(workGroup, rules.rules(sample.sourcePackage, 10).single().captureRule().group)
+            assertEquals(
+                workGroup,
+                rules
+                    .rules(sample.sourcePackage, 10)
+                    .single()
+                    .captureRule()
+                    .group,
+            )
             rules.remove(id, sample.sourcePackage, 10)
             assertEquals(id, rules.rules(sample.sourcePackage, 0).single().id)
             rules.remove(id, sample.sourcePackage, 0)
