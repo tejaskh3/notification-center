@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.VipRuleStore
 
@@ -60,6 +61,8 @@ internal fun AppRulesScreen(
     resumeRevision: Int,
     vipRules: VipRuleStore? = null,
     removeVip: (suspend (AppSource, Long) -> Boolean)? = null,
+    groupRules: GroupRuleStore? = null,
+    removeGroupRule: (suspend (AppSource, Long) -> Boolean)? = null,
     phoneNumberSenderRoutingVerified: (AppSource) -> Boolean = { false },
     backToInbox: () -> Unit,
 ) {
@@ -77,10 +80,10 @@ internal fun AppRulesScreen(
     var draftCategory by rememberSaveable { mutableStateOf<CommerceCategory?>(null) }
     var draftTransactions by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(context, inboxStore, ruleStore, vipRules, retry, resumeRevision) {
+    LaunchedEffect(context, inboxStore, ruleStore, vipRules, groupRules, retry, resumeRevision) {
         loadFailed = false
         try {
-            options = loadAppRuleOptions(context, inboxStore, ruleStore, vipRules)
+            options = loadAppRuleOptions(context, inboxStore, ruleStore, vipRules, groupRules)
         } catch (_: SQLException) {
             loadFailed = true
         }
@@ -114,14 +117,13 @@ internal fun AppRulesScreen(
                             chooseCategory = { draftCategory = it },
                             changeTransactionText = { draftTransactions = it },
                             goBack = leaveEditor,
-                            vipControls = {
+                            savedChatRules = {
+                                val source = selected.source
                                 if (vipRules != null && removeVip != null) {
-                                    VipRuleControls(
-                                        selected.source,
-                                        vipRules,
-                                        remove = { removeVip(selected.source, it) },
-                                        onRemoved = { retry++ },
-                                    )
+                                    SavedVipRules(source, vipRules, { removeVip(source, it) }, onRemoved = { retry++ })
+                                }
+                                if (groupRules != null && removeGroupRule != null) {
+                                    SavedGroupRules(source, groupRules, { removeGroupRule(source, it) }, onRemoved = { retry++ })
                                 }
                             },
                             save = { transactions ->
@@ -222,7 +224,7 @@ private fun AppRuleEditor(
     chooseCategory: (CommerceCategory?) -> Unit,
     changeTransactionText: (String) -> Unit,
     goBack: () -> Unit,
-    vipControls: @Composable () -> Unit,
+    savedChatRules: @Composable () -> Unit,
     save: (Set<String>) -> Unit,
 ) {
     val lines = transactionText.lines().filter(String::isNotBlank)
@@ -301,7 +303,7 @@ private fun AppRuleEditor(
         Button(onClick = { save(transactions.toSet()) }, enabled = !invalidPhrases) {
             Text(stringResource(R.string.app_rules_save))
         }
-        vipControls()
+        savedChatRules()
     }
 }
 

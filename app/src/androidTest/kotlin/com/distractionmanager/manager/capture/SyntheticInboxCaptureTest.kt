@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -670,7 +672,11 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0 }
         list.performScrollToKey(id)
 
-        fun openRule() = compose.onNodeWithText("Edit group rule").performScrollTo().performClick()
+        fun openRule() =
+            compose
+                .onNodeWithText("Edit group rule")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
         openRule()
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Batch").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Batch").performScrollTo().performClick()
@@ -693,6 +699,70 @@ class SyntheticInboxCaptureTest {
         val muted = runBlocking { checkNotNull(rules.ruleFor(group)) }
         assertEquals(savedId, muted.id)
         assertEquals(emptySet<GroupBatchException>(), muted.captureRule().enabledBatchExceptions)
+    }
+
+    @Test
+    fun groupRuleStaysRemovableWithoutRetainingItsExpiredObservationTitle() {
+        val inbox = InboxStore(database)
+        val rules = GroupRuleStore(database, inbox)
+        val appRules = AppRuleStore(context)
+        val source = AppSource("com.example.synthetic.savedgroup", 0)
+        val group = ChatGroupKey(ChatSource(source.packageName, source.profileId.toLong()), "fixture-group")
+        val title = "Synthetic group message"
+        val ruleId =
+            runBlocking {
+                val entry =
+                    checkNotNull(
+                        inbox.save(
+                            InboxEntry(
+                                sourcePackage = source.packageName,
+                                profileId = source.profileId,
+                                sourceKey = "group-observation",
+                                generation = 1,
+                                postedAtMillis = now.toEpochMilli(),
+                                savedAtMillis = now.toEpochMilli(),
+                                title = title,
+                                preview = null,
+                                reason = "APP_MODE",
+                                ordinaryDisposition = "BATCH",
+                            ),
+                            verifiedGroup = group,
+                        ),
+                    )
+                val rule = checkNotNull(rules.saveFromActiveEntry(entry, now, DeliveryMode.BATCH))
+                assertEquals(title, rules.summaries(source.packageName, source.profileId, now).single().observationTitle)
+                val afterRetention = now.plusSeconds(31 * 24 * 60 * 60L)
+                assertEquals(null, rules.summaries(source.packageName, source.profileId, afterRetention).single().observationTitle)
+                inbox.prune(afterRetention)
+                rule
+            }
+
+        compose.setContent {
+            ManagerTheme {
+                AppRulesScreen(
+                    inbox,
+                    appRules,
+                    resumeRevision = 0,
+                    groupRules = rules,
+                    removeGroupRule = { selected, id ->
+                        rules.remove(id, selected.packageName, selected.profileId)
+                        true
+                    },
+                    backToInbox = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Find an app").performTextReplacement("synthetic.savedgroup")
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(source.packageName).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(source.packageName).performScrollTo().performClick()
+        val remove = "Remove Group rule $ruleId (Batch)"
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(remove).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Saved message: $title").assertDoesNotExist()
+        compose.onNodeWithText(remove).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group) == null } }
     }
 
     @Test
