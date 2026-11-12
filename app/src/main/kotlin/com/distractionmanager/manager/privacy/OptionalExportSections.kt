@@ -3,6 +3,7 @@ package com.distractionmanager.manager.privacy
 import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.focus.FocusWindowKind
+import com.distractionmanager.manager.rules.CommerceCategory
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -13,6 +14,7 @@ internal data class ExportRule(
     val mode: DeliveryMode,
     val alwaysAllow: Boolean,
     val commerceEnabled: Boolean = false,
+    val commerceCategory: CommerceCategory? = null,
 )
 
 internal data class ExportSchedule(
@@ -56,6 +58,7 @@ private fun ExportRule.toJson(): JSONObject =
         .put("mode", mode.name)
         .put("alwaysAllow", alwaysAllow)
         .put("commerceEnabled", commerceEnabled)
+        .apply { commerceCategory?.let { put("commerceCategory", it.name) } }
 
 private fun ExportSchedule.toJson(): JSONObject =
     JSONObject()

@@ -2,6 +2,7 @@ package com.distractionmanager.manager.privacy
 
 import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.manager.rules.CommerceCategory
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,11 +17,21 @@ class OptionalExportSectionsTest {
         val document =
             JSONObject(
                 OptionalExportSections(
-                    rules = listOf(ExportRule("com.example.source", DeliveryMode.BATCH, alwaysAllow = false)),
+                    rules =
+                        listOf(
+                            ExportRule(
+                                "com.example.source",
+                                DeliveryMode.BATCH,
+                                alwaysAllow = false,
+                                commerceCategory = CommerceCategory.FOOD,
+                            ),
+                        ),
                     schedules = emptyList(),
                 ).addTo(aggregate),
             )
-        assertEquals(1, document.getJSONArray("appRules").length())
+        val rules = document.getJSONArray("appRules")
+        assertEquals(1, rules.length())
+        assertEquals("FOOD", rules.getJSONObject(0).getString("commerceCategory"))
         assertEquals(0, document.getJSONArray("focusSchedules").length())
         assertFalse(document.has("inbox"))
         assertEquals(1, document.getInt("schemaVersion"))
