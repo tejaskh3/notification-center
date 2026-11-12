@@ -18,22 +18,36 @@ if [[ -z "$dex_entries" ]]; then
     exit 1
 fi
 
+allowed_calls=0
 while IFS= read -r dex_entry; do
     unzip -p "$artifact" "$dex_entry" > "$scratch/classes.dex"
     calls=$("$dexdump" -d "$scratch/classes.dex" | awk '
+        /Class descriptor/ { owner = $NF }
         /\|[[:xdigit:]]+: invoke-/ {
             if ($0 ~ /\.cancelNotification:\(Ljava\/lang\/String;\)V/ ||
                 $0 ~ /\.cancelNotification:\(Ljava\/lang\/String;Ljava\/lang\/String;I\)V/ ||
                 $0 ~ /\.cancelNotifications:\(\[Ljava\/lang\/String;\)V/ ||
                 $0 ~ /\.cancelAllNotifications:\(\)V/ ||
-                $0 ~ /\.snoozeNotification:\(Ljava\/lang\/String;J\)V/) print
+                $0 ~ /\.snoozeNotification:\(Ljava\/lang\/String;J\)V/) {
+                if (owner ~ /Lcom\/distractionmanager\/manager\/capture\/MuteNotificationDismissal;/ &&
+                    $0 ~ /Landroid\/service\/notification\/NotificationListenerService;\.cancelNotification:\(Ljava\/lang\/String;\)V/) {
+                    print "ALLOWED_MUTE"
+                } else print
+            }
         }
     ')
-    if [[ -n "$calls" ]]; then
+    count=$(awk '$0 == "ALLOWED_MUTE" { n++ } END { print n+0 }' <<< "$calls")
+    allowed_calls=$((allowed_calls + count))
+    unexpected=$(awk '$0 != "ALLOWED_MUTE" && NF' <<< "$calls")
+    if [[ -n "$unexpected" ]]; then
         echo "Release artifact contains a notification listener dismissal call in $dex_entry" >&2
-        printf '%s\n' "$calls" >&2
+        printf '%s\n' "$unexpected" >&2
         exit 1
     fi
 done <<< "$dex_entries"
 
-echo "Release artifact has no direct notification listener dismissal calls"
+if [[ "$allowed_calls" -ne 1 ]]; then
+    echo "Expected exactly one inspected Mute dismissal boundary, found $allowed_calls" >&2
+    exit 1
+fi
+echo "Release artifact permits only the single Mute dismissal boundary; no bulk cancellation or snoozing"

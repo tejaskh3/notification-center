@@ -40,7 +40,7 @@ if ! grep -Eq "A: ${android_namespace}:allowBackup\(0x[[:xdigit:]]+\)=false$" <<
     exit 1
 fi
 
-# Production holding requires a generation-safe Android dismissal path.
+# Only the inspected Mute boundary may request a single-key dismissal.
 bash "$(dirname "${BASH_SOURCE[0]}")/verify_no_listener_dismissal.sh" "$(dirname "$aapt2")/dexdump" "$apk"
 
 resources=$("$aapt2" dump resources "$apk")

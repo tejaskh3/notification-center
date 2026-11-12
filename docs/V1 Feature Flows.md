@@ -139,3 +139,9 @@ The listener sees notifications after Android posts them. Successful shade dismi
 3. **Digests and notification schedules.** Add F2 scheduling and F9 using the same local pending-state and time rules. Verify empty slots, duplicate work, handled items, overnight windows, and muted items.
 4. **WhatsApp and commerce rules.** Build F3 and F4 on the common evaluator after resolving rule precedence. Verify with synthetic or sanitized fixtures and real devices.
 5. **Insights and sharing.** Implement F6 aggregates and UI, then F8 share card. Use the pilot to validate the inbox workflow and treat any important alert hidden by a rule as a blocker to expanding coverage.
+
+### Release Mute delivery
+
+Explicit per-app Mute runs in the release notification listener independently of the optional Insights counting switch. A new current-profile alert passes whole-notification safety, Pause and app Always Allow before an Inbox-only save. Sources with saved person rules pass through until a release adapter can verify those identities. Unconfigured apps, Instant, Batch, group summaries, ongoing/non-clearable alerts, unavailable metadata and reconnect baselines pass through. Mute items have `INBOX_ONLY` digest hold kind and no confirmed removal evidence.
+
+After the save transaction commits, the listener rechecks the live session, reset generation, source rules and active alert snapshot before requesting a single-key dismissal. Failed evaluation, save or current-alert checks leave Android delivery alone. A failed request preserves the saved Inbox copy. Android can still replace the notification between the final read and key-based cancellation. A request or correlated removal callback does not prove which listener removed an alert. An initial sound or banner can occur before the listener callback; Mute cannot promise to prevent it.

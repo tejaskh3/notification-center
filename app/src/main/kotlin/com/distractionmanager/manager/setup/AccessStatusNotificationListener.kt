@@ -11,6 +11,7 @@ import com.distractionmanager.domain.capture.CountedNotificationKey
 import com.distractionmanager.domain.capture.NotificationCountObservation
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.manager.DistractionManagerApplication
+import com.distractionmanager.manager.capture.MuteNotificationCapture
 import com.distractionmanager.manager.capture.NotificationCountSession
 import com.distractionmanager.manager.capture.PostedNotificationMetadata
 import com.distractionmanager.manager.platform.sourceProfileId
@@ -30,6 +31,9 @@ import java.time.LocalDate
 class AccessStatusNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val managerApplication get() = application as DistractionManagerApplication
+    private val muteCapture by lazy {
+        MuteNotificationCapture(this, managerApplication, scope)
+    }
     private var listenerConnected = false
     private var session: Session? = null
     private var sessionJob: Job? = null
@@ -43,6 +47,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        muteCapture.connected()
         listenerConnected = true
         connection.value = true
         stopSession()
@@ -50,6 +55,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        muteCapture.disconnected()
         recordInterruption(LocalDate.now())
         listenerConnected = false
         connection.value = false
@@ -57,14 +63,17 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        muteCapture.posted(sbn)
         enqueue(sbn, removed = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        muteCapture.removed(sbn)
         enqueue(sbn, removed = true)
     }
 
     override fun onDestroy() {
+        muteCapture.disconnected()
         if (listenerConnected) recordInterruption(LocalDate.now())
         listenerConnected = false
         connection.value = false
