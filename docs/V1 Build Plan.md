@@ -474,6 +474,20 @@ Add `-e includeChatIdentityStorage true` to the combined turnover command with `
 
 **Search and compression storage trials.** Setting FTS5 `automerge` to 2 on a fresh Inbox index raised the onboarded per-alert fixture's app-data peak from 100,409,322 to 105,759,922 bytes. The new peak was during expiry with a 14,535,392-byte WAL. Retention, search, digest claims and SQLite integrity still passed. A host comparison of the same 90,000 retained previews found that zlib level 9 saved only 4,805 payload bytes compared with level 6. Host SQLite 3.51.0 and 3.53.2 rejected `columnsize=0` with the current `contentless_delete=1` index. The app retains its existing index and compression settings. [SQLite FTS5 settings](https://www.sqlite.org/fts5.html#the_automerge_configuration_option)
 
+**Checkpointed storage by table and index.** The API 36 per-alert fixture retained 90,000 rows and passed the usual retention, search, claim and integrity checks. App data peaked at 100,194,616 sampled bytes. After checkpointing and closing the fixture, a read-only host SQLite 3.51 inspection passed integrity again and reported 90,677,248 bytes in the database file, with 4,096-byte pages and no free pages.
+
+| Table or index | Allocated bytes |
+| --- | ---: |
+| Inbox rows | 64,155,648 |
+| Inbox search segments | 8,712,192 |
+| Scoped notification generation uniqueness index | 5,877,760 |
+| Usage app-hour rows and primary key index | 3,756,032 |
+| Inbox search document sizes | 1,675,264 |
+| Inbox saved-time index | 1,556,480 |
+| Digest item claims, attempt index and removal confirmations | 2,019,328 |
+
+The largest secondary index repeats package names and source keys. A compact representation needs to preserve exact source, profile, key and generation uniqueness. These page totals describe the closed synthetic database. The WAL peak and physical-device budget are separate measurements.
+
 **Samsung turnover.** The Galaxy A07 (SM-M075F, API 36) completed the combined fixture on the earlier build that checkpoints before and after a single daily expiry transaction. It expired 30,000 rows and kept 90,000 Inbox entries alongside a year of synthetic Insights history. Peak sampled footprint was 99,710,768 bytes and final checkpointed footprint was 84,959,232 bytes. The write and expiry workload took 981,189 ms. The run verified unread totals, preview recovery, removal of an expired search reference and SQLite integrity. It used the fixed synthetic corpus and omitted other app files and digest history. The newer batched implementation has emulator measurements.
 
 **Retention reduction.** The API 36 combined fixture changed Inbox retention from 90 days to 7 after filling the database. Before cleanup, the unread total already reflected only the 5,250 unread items within the new period. One cleanup pass removed 83,000 rows in 15.4 seconds, leaving 7,000 total. The test verified a retained preview, absence of an expired search reference and SQLite integrity. The sampled peak stayed at 94,353,616 bytes and the final checkpointed footprint was 12,656,640 bytes. Add `-e includeInsightsStorage true -e measureRetentionReduction true` to the measurement command to reproduce.
