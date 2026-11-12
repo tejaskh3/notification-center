@@ -2,6 +2,7 @@ package com.distractionmanager.manager.settings
 
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestClockReading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,7 +31,7 @@ class PauseStoreTest {
         try {
             val initialStore = PauseStore(context.getSharedPreferences(fileName, Context.MODE_PRIVATE))
             assertNull(initialStore.activeUntil(now))
-            assertTrue(initialStore.activate(PausePeriod.THIRTY_MINUTES, now, ZoneId.of("Asia/Kolkata")))
+            assertTrue(initialStore.activate(PausePeriod.THIRTY_MINUTES, DigestClockReading(now, 0, null), ZoneId.of("Asia/Kolkata")))
 
             val reopened = PauseStore(context.getSharedPreferences(fileName, Context.MODE_PRIVATE))
             val deadline = now.plusSeconds(1_800)
@@ -39,9 +40,36 @@ class PauseStoreTest {
             assertEquals(deadline, reopened.lastDeadline())
 
             val earlyEnd = now.plusSeconds(30)
-            assertTrue(reopened.resume(earlyEnd))
+            assertTrue(reopened.resume(DigestClockReading(earlyEnd, 0, null)))
             assertNull(initialStore.activeUntil(earlyEnd))
             assertEquals(earlyEnd, initialStore.lastDeadline())
+        } finally {
+            context.deleteSharedPreferences(fileName)
+        }
+    }
+
+    @Test
+    fun timedPauseUsesElapsedTimeAfterWallClockChangesAndReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fileName = "pause-elapsed-test-${UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+        val start = DigestClockReading(Instant.parse("2026-11-11T09:00:00Z"), 60_000, 7)
+        val zone = ZoneId.of("Asia/Kolkata")
+        try {
+            assertTrue(PauseStore(preferences).activate(PausePeriod.THIRTY_MINUTES, start, zone))
+            val reopened = PauseStore(preferences)
+            val fastClock = start.copy(wallTime = start.wallTime.plusSeconds(3_600), elapsedRealtimeMillis = 660_000)
+            val slowClock = fastClock.copy(wallTime = start.wallTime.minusSeconds(3_600))
+            assertEquals(fastClock.wallTime.plusSeconds(1_200), reopened.activeUntil(fastClock))
+            assertEquals(slowClock.wallTime.plusSeconds(1_200), reopened.activeUntil(slowClock))
+            assertNull(reopened.activeUntil(slowClock.copy(elapsedRealtimeMillis = 1_860_000)))
+            assertEquals(start.wallTime.plusSeconds(1_800), reopened.lastDeadline(fastClock.copy(bootCount = 8)))
+
+            assertTrue(reopened.resume(fastClock))
+            assertEquals(fastClock.wallTime, reopened.lastDeadline(slowClock))
+            assertNull(reopened.activeUntil(slowClock))
+            assertTrue(reopened.activate(PausePeriod.UNTIL_TOMORROW, start, zone))
+            assertEquals(pauseDeadline(PausePeriod.UNTIL_TOMORROW, start.wallTime, zone), reopened.lastDeadline(slowClock))
         } finally {
             context.deleteSharedPreferences(fileName)
         }
@@ -55,12 +83,13 @@ class PauseStoreTest {
         try {
             val store = PauseStore(context.getSharedPreferences(fileName, Context.MODE_PRIVATE))
             val oldGeneration = store.generation
-            assertTrue(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), oldGeneration))
+            val reading = DigestClockReading(now, 0, null)
+            assertTrue(store.activate(PausePeriod.ONE_HOUR, reading, ZoneId.of("UTC"), oldGeneration))
             assertTrue(store.clear())
-            assertFalse(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), oldGeneration))
-            assertFalse(store.resume(now, oldGeneration))
+            assertFalse(store.activate(PausePeriod.ONE_HOUR, reading, ZoneId.of("UTC"), oldGeneration))
+            assertFalse(store.resume(reading, oldGeneration))
             assertNull(store.lastDeadline())
-            assertTrue(store.activate(PausePeriod.ONE_HOUR, now, ZoneId.of("UTC"), store.generation))
+            assertTrue(store.activate(PausePeriod.ONE_HOUR, reading, ZoneId.of("UTC"), store.generation))
         } finally {
             context.deleteSharedPreferences(fileName)
         }

@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.manager.setup.ManagerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +35,7 @@ class PauseControlsTest {
         val startedAt = Instant.parse("2026-01-10T10:00:00Z")
         var now = startedAt
         var clockReads = 0
-        assertTrue(store.activate(PausePeriod.THIRTY_MINUTES, startedAt, ZoneOffset.UTC))
+        assertTrue(store.activate(PausePeriod.THIRTY_MINUTES, DigestClockReading(startedAt, 0, null), ZoneOffset.UTC))
         try {
             compose.runOnUiThread {
                 owner.lifecycle.currentState = Lifecycle.State.CREATED

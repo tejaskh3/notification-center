@@ -128,8 +128,8 @@ class DistractionManagerApplication : Application() {
     ): Boolean =
         withContext(Dispatchers.IO) {
             withLocalDataWrite(expectedGeneration) {
-                val now = Instant.now()
-                val saved = if (period == null) pauseStore.resume(now) else pauseStore.activate(period, now, ZoneId.systemDefault())
+                val clock = readAndroidClock(this@DistractionManagerApplication)
+                val saved = if (period == null) pauseStore.resume(clock) else pauseStore.activate(period, clock, ZoneId.systemDefault())
                 if (saved) {
                     DigestWorkSchedule.reconcile(
                         this@DistractionManagerApplication,
@@ -195,7 +195,7 @@ class DistractionManagerApplication : Application() {
                             null
                         } else {
                             val reading = readAndroidClock(this@DistractionManagerApplication)
-                            val pauseDeadline = pauseStore.activeUntil(reading.wallTime)
+                            val pauseDeadline = pauseStore.activeUntil(reading)
                             // Rollback can put the trusted cutoff beyond the planner's date horizon.
                             fallbackWakeup = pauseDeadline ?: reading.wallTime.plus(Duration.ofDays(1))
                             digestStateReader.read(reading, ZoneId.systemDefault(), inboxRetention.days())
