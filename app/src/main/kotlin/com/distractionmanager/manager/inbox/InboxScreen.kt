@@ -166,7 +166,7 @@ internal fun InboxRoute(
     focusPreview: InboxFocusPreview? = null,
     openFocusSchedules: (() -> Unit)? = null,
     notificationCoverageInterrupted: Boolean = false,
-    alwaysAllowApp: ((AppSource) -> Unit)? = null,
+    alwaysAllowApp: (suspend (AppSource) -> Boolean)? = null,
     saveVip: (suspend (Long) -> Boolean)? = null,
     groupRules: GroupRuleStore? = null,
     saveGroupRule: (suspend (Long, GroupRuleDraft) -> Boolean)? = null,
@@ -401,7 +401,9 @@ internal fun InboxRoute(
             confirmButton = {
                 TextButton(onClick = {
                     pendingAlwaysAllow = null
-                    alwaysAllowApp?.invoke(source)
+                    edit {
+                        if (alwaysAllowApp?.invoke(source) != true) editError = R.string.inbox_always_allow_failed
+                    }
                 }) {
                     Text(stringResource(R.string.app_rules_always_allow))
                 }
