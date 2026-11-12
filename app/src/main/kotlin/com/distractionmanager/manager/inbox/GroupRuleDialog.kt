@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.GroupBatchException
+import com.distractionmanager.domain.capture.defaultGroupUrgentPhrases
+import com.distractionmanager.domain.capture.normalizeGroupUrgentPhrase
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxEntry
@@ -41,11 +44,12 @@ internal fun GroupRuleDialog(
     entry: InboxEntry,
     store: GroupRuleStore,
     dismiss: () -> Unit,
-    save: suspend (DeliveryMode, Set<GroupBatchException>) -> Boolean,
+    save: suspend (DeliveryMode, Set<GroupBatchException>, Set<String>?) -> Boolean,
 ) {
     val group = entry.verifiedGroup() ?: return
     var mode by remember(entry.id) { mutableStateOf<DeliveryMode?>(null) }
     var exceptions by remember(entry.id) { mutableStateOf(emptySet<GroupBatchException>()) }
+    var urgentText by remember(entry.id) { mutableStateOf("") }
     var loading by remember(entry.id) { mutableStateOf(true) }
     var saving by remember(entry.id) { mutableStateOf(false) }
     var error by remember(entry.id) { mutableStateOf<Int?>(null) }
@@ -55,11 +59,16 @@ internal fun GroupRuleDialog(
             val saved = store.ruleFor(group)?.captureRule()
             mode = saved?.mode?.mode
             exceptions = saved?.enabledBatchExceptions.orEmpty()
+            urgentText = (saved?.urgentPhrases ?: defaultGroupUrgentPhrases).sorted().joinToString("\n")
             loading = false
         } catch (_: SQLException) {
             error = R.string.inbox_group_rule_load_failed
         }
     }
+    val editUrgentPhrases = mode == DeliveryMode.BATCH && GroupBatchException.URGENT_WORD in exceptions
+    val phraseLines = if (editUrgentPhrases) urgentText.lines().filter(String::isNotBlank) else emptyList()
+    val normalizedPhrases = phraseLines.mapNotNull(::normalizeGroupUrgentPhrase)
+    val invalidPhrases = normalizedPhrases.size != phraseLines.size
     AlertDialog(
         onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(R.string.inbox_edit_group_rule)) },
@@ -116,20 +125,45 @@ internal fun GroupRuleDialog(
                         }
                     }
                 }
+                if (editUrgentPhrases) {
+                    OutlinedTextField(
+                        value = urgentText,
+                        onValueChange = { urgentText = it },
+                        enabled = !saving,
+                        label = { Text(stringResource(R.string.inbox_group_urgent_phrases)) },
+                        isError = invalidPhrases,
+                        supportingText = {
+                            val hint =
+                                if (invalidPhrases) {
+                                    R.string.inbox_group_urgent_phrases_invalid
+                                } else {
+                                    R.string.inbox_group_urgent_phrases_scope
+                                }
+                            Text(stringResource(hint))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 error?.let { Text(stringResource(it)) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = !loading && !saving && mode != null,
+                enabled = !loading && !saving && mode != null && !invalidPhrases,
                 onClick = {
                     val chosenMode = checkNotNull(mode)
                     val chosenExceptions = if (chosenMode == DeliveryMode.BATCH) exceptions else emptySet()
+                    val phrases =
+                        urgentText
+                            .lineSequence()
+                            .mapNotNull(::normalizeGroupUrgentPhrase)
+                            .toSet()
+                            .takeIf { editUrgentPhrases }
                     saving = true
                     error = null
                     scope.launch {
                         try {
-                            if (save(chosenMode, chosenExceptions)) dismiss() else error = R.string.inbox_group_rule_failed
+                            if (save(chosenMode, chosenExceptions, phrases)) dismiss() else error = R.string.inbox_group_rule_failed
                         } catch (_: SQLException) {
                             error = R.string.inbox_group_rule_failed
                         } finally {

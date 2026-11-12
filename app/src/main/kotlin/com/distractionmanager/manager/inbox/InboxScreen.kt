@@ -169,7 +169,7 @@ internal fun InboxRoute(
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
     saveVip: (suspend (Long) -> Boolean)? = null,
     groupRules: GroupRuleStore? = null,
-    saveGroupRule: (suspend (Long, DeliveryMode, Set<GroupBatchException>) -> Boolean)? = null,
+    saveGroupRule: (suspend (Long, DeliveryMode, Set<GroupBatchException>, Set<String>?) -> Boolean)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
     saveCommerceTransaction: suspend (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
@@ -357,7 +357,7 @@ internal fun InboxRoute(
             entry = groupEntry,
             store = groupRules,
             dismiss = { pendingGroupRule = null },
-            save = { mode, exceptions -> saveGroupRule(groupEntry.id, mode, exceptions) },
+            save = { mode, exceptions, phrases -> saveGroupRule(groupEntry.id, mode, exceptions, phrases) },
         )
     }
 

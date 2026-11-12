@@ -663,7 +663,9 @@ class SyntheticInboxCaptureTest {
                     openSource = { SourceHandoffResult.UNAVAILABLE },
                     openInsights = {},
                     groupRules = rules,
-                    saveGroupRule = { entry, mode, exceptions -> rules.saveFromActiveEntry(entry, now, mode, exceptions) != null },
+                    saveGroupRule = { entry, mode, exceptions, phrases ->
+                        rules.saveFromActiveEntry(entry, now, mode, exceptions, phrases) != null
+                    },
                 )
             }
         }
@@ -681,9 +683,16 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Batch").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Batch").performScrollTo().performClick()
         compose.onNodeWithText("Allow verified mentions").performScrollTo().performClick()
-        compose.onNodeWithText("Save rule").performClick()
+        compose.onNodeWithText("Allow recognized urgent words").performScrollTo().performClick()
+        val phrases = compose.onNodeWithText("Urgent phrases").performScrollTo()
+        phrases.performTextReplacement("!!!")
+        compose.onNodeWithText("Save rule").assertIsNotEnabled()
+        phrases.performTextReplacement("Meeting moved\nCafé")
+        compose.onNodeWithText("Save rule").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.allowMentions == true } }
-        val savedId = runBlocking { checkNotNull(rules.ruleFor(group)).id }
+        val saved = runBlocking { checkNotNull(rules.ruleFor(group)) }
+        assertEquals(setOf("meeting moved", "café"), saved.captureRule().urgentPhrases)
+        val savedId = saved.id
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty() }
 
         openRule()
@@ -692,12 +701,14 @@ class SyntheticInboxCaptureTest {
         ) { compose.onAllNodesWithText("Allow verified mentions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Batch").assertIsSelected()
         compose.onNodeWithText("Allow verified mentions").assertIsOn()
+        compose.onNodeWithText("café\nmeeting moved").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Mute").performScrollTo().performClick()
         compose.onNodeWithText("Allow verified mentions").assertDoesNotExist()
         compose.onNodeWithText("Save rule").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.mode == DeliveryMode.MUTE } }
         val muted = runBlocking { checkNotNull(rules.ruleFor(group)) }
         assertEquals(savedId, muted.id)
+        assertEquals(saved.captureRule().urgentPhrases, muted.captureRule().urgentPhrases)
         assertEquals(emptySet<GroupBatchException>(), muted.captureRule().enabledBatchExceptions)
     }
 

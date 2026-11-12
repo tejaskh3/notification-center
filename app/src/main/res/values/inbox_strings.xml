@@ -67,4 +67,7 @@
     <string name="inbox_group_rule_urgent">Allow recognized urgent words</string>
     <string name="inbox_group_rule_failed">Couldn’t save the group rule. The verified message may no longer be active.</string>
     <string name="inbox_group_rule_load_failed">Couldn’t load the group rule.</string>
+    <string name="inbox_group_urgent_phrases">Urgent phrases</string>
+    <string name="inbox_group_urgent_phrases_scope">One word or phrase per line. This list applies only to this group.</string>
+    <string name="inbox_group_urgent_phrases_invalid">Each nonblank line needs at least one letter or number.</string>
 </resources>
