@@ -41,9 +41,9 @@ class BundledInboxSearchTest {
                         """
                         INSERT INTO inbox_entry
                             (id, sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
-                             title, preview, reason, ordinaryDisposition, compressedPreview)
+                             title, preview, reason, ordinaryDisposition, compressedPreview, senderLabel)
                         VALUES (?, 'com.example.synthetic', 0, 'legacy', 1, ?, ?,
-                                'Synthetic alert', 'cafe pickup reference', 'APP_MODE', 'BATCH', ?)
+                                'Synthetic alert', 'cafe pickup reference', 'APP_MODE', 'BATCH', ?, 'Synthetic sender')
                         """.trimIndent(),
                         arrayOf(id, now.toEpochMilli(), now.toEpochMilli(), requireNotNull(compressInboxPreview(preview))),
                     )
@@ -61,6 +61,8 @@ class BundledInboxSearchTest {
                     }
                     val entry = requireNotNull(store.activeEntry(id, now))
                     assertNull(entry.digestHoldKind)
+                    assertEquals("Synthetic sender", entry.senderLabel)
+                    assertNull(entry.verifiedSender)
                     val rollback =
                         runCatching {
                             bundled.writeTransaction {

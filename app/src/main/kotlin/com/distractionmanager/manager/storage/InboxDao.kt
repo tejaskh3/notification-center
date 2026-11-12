@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.storage
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
@@ -36,6 +37,7 @@ internal data class InboxEntry(
     val compressedPreview: ByteArray? = null,
     // Legacy saves cannot establish whether Batch or Focus caused the hold.
     val digestHoldKind: String? = null,
+    @Embedded(prefix = "verifiedSender") val verifiedSender: InboxVerifiedSender? = null,
 )
 
 internal data class InboxSource(

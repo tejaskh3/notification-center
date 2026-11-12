@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.SenderIdScope
+import com.distractionmanager.domain.capture.VerifiedSenderId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +40,25 @@ class InboxStoreTest {
     fun closeDatabase() {
         database.close()
     }
+
+    @Test
+    fun verifiedSenderRoundTripsWithoutIndexingRawIdentity() =
+        runBlocking {
+            val stableId = InboxVerifiedSender.from(VerifiedSenderId.StableId("syntheticidentifier", SenderIdScope.GROUP))
+            val phoneId = InboxVerifiedSender.from(VerifiedSenderId.ConfirmedPhone("+12025550101", SenderIdScope.DIRECT))
+            val stableRow = checkNotNull(store.save(sample.copy(senderLabel = "Sender name", verifiedSender = stableId)))
+            val phoneRow =
+                checkNotNull(store.save(sample.copy(sourceKey = "phone", senderLabel = "Sender name", verifiedSender = phoneId)))
+
+            assertEquals(stableId, store.activeEntry(stableRow, now)?.verifiedSender)
+            assertEquals(phoneId, store.activeEntry(phoneRow, now)?.verifiedSender)
+            assertEquals(setOf(stableRow, phoneRow), store.search("sender name", history = false, now).map(InboxEntry::id).toSet())
+            assertTrue(store.search("syntheticidentifier", history = false, now).isEmpty())
+            assertTrue(store.search("12025550101", history = false, now).isEmpty())
+
+            store.markHandled(phoneRow, now)
+            assertEquals(phoneId, store.history(now).single().verifiedSender)
+        }
 
     @Test
     fun retainedExportCountIncludesActiveAndHandledRowsWithinTheSameCutoff() =
