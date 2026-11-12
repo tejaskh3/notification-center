@@ -70,6 +70,7 @@ internal class DigestDispatchCoordinator(
     private val canPost: () -> DigestPostingGate,
     private val post: (DigestClaimResult.Ready) -> DigestPostResult,
     private val recordPostingGate: (DigestPostingGate, Instant) -> Instant? = { _, _ -> null },
+    focusHeldPolicy: FocusHeldDigestPolicy = FocusHeldDigestPolicy.INBOX_ONLY,
 ) {
     constructor(
         mutationMutex: Mutex,
@@ -85,6 +86,7 @@ internal class DigestDispatchCoordinator(
         publisher::canPost,
         publisher::post,
         recordPostingGate,
+        ledger.focusHeldPolicy,
     )
 
     /**
@@ -153,11 +155,9 @@ internal class DigestDispatchCoordinator(
             DigestDispatchResult(outcome, plan.nextFuture)
         }
 
-    private companion object {
-        val eligibilityPolicy =
-            DigestEligibilityPolicy(
-                removal = DigestRemovalPolicy.REQUIRE_CONFIRMED_APP_REMOVAL,
-                focusHeld = FocusHeldDigestPolicy.INBOX_ONLY,
-            )
-    }
+    private val eligibilityPolicy =
+        DigestEligibilityPolicy(
+            removal = DigestRemovalPolicy.REQUIRE_CONFIRMED_APP_REMOVAL,
+            focusHeld = focusHeldPolicy,
+        )
 }

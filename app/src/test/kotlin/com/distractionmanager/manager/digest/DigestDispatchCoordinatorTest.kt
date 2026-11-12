@@ -11,6 +11,7 @@ import com.distractionmanager.domain.digest.DigestItemCandidate
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
 import com.distractionmanager.domain.digest.DigestSlotSchedule
+import com.distractionmanager.domain.digest.FocusHeldDigestPolicy
 import com.distractionmanager.manager.storage.DigestClaimResult
 import com.distractionmanager.manager.storage.DigestFocusGates
 import com.distractionmanager.manager.storage.FocusSource
@@ -91,6 +92,29 @@ class DigestDispatchCoordinatorTest {
             assertEquals(listOf(DigestClaimResult.Ready(2L, 1)), posted)
             assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
             assertEquals(nominalAt.plusSeconds(3600), result.nextFuture?.nominalAt)
+        }
+
+    @Test
+    fun explicitFocusPolicyStillRequiresBothFocusGatesAndConfirmedRemoval() =
+        runBlocking {
+            val ledger = FakeLedger()
+            val coordinator =
+                ledger.coordinator(
+                    focusHeldPolicy = FocusHeldDigestPolicy.INCLUDE_ORDINARY_INSTANT_AND_BATCH,
+                    post = { DigestPostResult.Requested },
+                )
+            val held = candidate.copy(holdKind = DigestHoldKind.FOCUS_HELD_ORDINARY_INSTANT)
+            val result =
+                coordinator.reconcile({ state }) { _, _, _ ->
+                    mapOf(
+                        1L to ScopedDigestCandidate(source, held),
+                        2L to ScopedDigestCandidate(closedSource, held),
+                        3L to ScopedDigestCandidate(source, held.copy(dismissal = DigestDismissalEvidence.Unavailable)),
+                    )
+                }
+
+            assertEquals(listOf(emptySet<Long>(), setOf(1L)), ledger.claimedItems)
+            assertEquals(DigestDispatchOutcome.Committed(DigestPostResult.Requested), result.outcome)
         }
 
     @Test
@@ -258,6 +282,7 @@ class DigestDispatchCoordinatorTest {
             canPost: () -> DigestPostingGate = { DigestPostingGate.ALLOWED },
             post: (DigestClaimResult.Ready) -> DigestPostResult = { error("Unexpected post") },
             recordPostingGate: (DigestPostingGate, Instant) -> Instant? = { _, _ -> null },
+            focusHeldPolicy: FocusHeldDigestPolicy = FocusHeldDigestPolicy.INBOX_ONLY,
         ) = DigestDispatchCoordinator(
             mutex,
             { _, _ -> aliases.toSet() },
@@ -273,6 +298,7 @@ class DigestDispatchCoordinatorTest {
             canPost,
             post,
             recordPostingGate,
+            focusHeldPolicy,
         )
 
         private suspend fun claim(

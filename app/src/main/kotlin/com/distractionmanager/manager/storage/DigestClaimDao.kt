@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import com.distractionmanager.domain.digest.DigestHoldKind
 
 @Entity(tableName = "digest_attempt")
 internal data class DigestAttemptRecord(
@@ -69,11 +70,18 @@ internal data class DigestCandidateRecord(
     val sourcePackage: String,
     val profileId: Int,
     val savedAtMillis: Long,
+    val holdKind: DigestHoldKind,
 )
 
 private const val CLAIMABLE_INBOX_ROWS = """
     savedAtMillis < :nominalCutoff AND savedAtMillis > :retentionCutoff
-    AND digestHoldKind = 'ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH'
+    AND (
+        (digestHoldKind = 'ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH') OR
+        (:includeFocusHeld = 1 AND (
+            (digestHoldKind = 'FOCUS_HELD_ORDINARY_INSTANT' AND ordinaryDisposition = 'INSTANT') OR
+            (digestHoldKind = 'FOCUS_HELD_ORDINARY_BATCH' AND ordinaryDisposition = 'BATCH')
+        ))
+    )
     AND readAtMillis IS NULL AND handledAtMillis IS NULL
     AND EXISTS (SELECT 1 FROM confirmed_inbox_removal WHERE inboxId = inbox_entry.id)
     AND NOT EXISTS (SELECT 1 FROM digest_item_claim WHERE inboxId = inbox_entry.id)
@@ -97,10 +105,16 @@ internal interface DigestClaimDao {
         minute: Int,
     ): Boolean
 
-    @Query("SELECT id, sourcePackage, profileId, savedAtMillis FROM inbox_entry WHERE $CLAIMABLE_INBOX_ROWS ORDER BY id")
+    @Query(
+        """
+        SELECT id, sourcePackage, profileId, savedAtMillis, digestHoldKind AS holdKind
+        FROM inbox_entry WHERE $CLAIMABLE_INBOX_ROWS ORDER BY id
+        """,
+    )
     suspend fun unclaimedUnreadCandidates(
         nominalCutoff: Long,
         retentionCutoff: Long,
+        includeFocusHeld: Boolean,
     ): List<DigestCandidateRecord>
 
     @Query("SELECT id FROM inbox_entry WHERE id IN (:candidateIds) AND $CLAIMABLE_INBOX_ROWS ORDER BY id")
@@ -108,6 +122,7 @@ internal interface DigestClaimDao {
         candidateIds: List<Long>,
         nominalCutoff: Long,
         retentionCutoff: Long,
+        includeFocusHeld: Boolean,
     ): List<Long>
 
     @Insert
