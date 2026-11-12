@@ -33,4 +33,8 @@
     <string name="app_rules_save">Save rule</string>
     <string name="app_rules_phone_number_senders">Filter phone-number senders</string>
     <string name="app_rules_phone_number_senders_description">Send eligible verified direct messages with phone-number titles to the Inbox tray. A title cannot tell whether the number is saved in your contacts.</string>
+    <string name="app_rules_vips">VIP senders</string>
+    <string name="app_rules_remove_vip">Remove VIP for %1$s</string>
+    <string name="app_rules_vip_failed">Couldn’t update VIP senders.</string>
+    <string name="app_rules_vip_retry">Retry VIP senders</string>
 </resources>

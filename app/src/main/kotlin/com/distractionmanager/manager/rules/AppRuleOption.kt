@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Process
 import com.distractionmanager.manager.platform.sourceProfileId
 import com.distractionmanager.manager.storage.InboxStore
+import com.distractionmanager.manager.storage.VipRuleStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -19,9 +20,12 @@ internal suspend fun loadAppRuleOptions(
     context: Context,
     inboxStore: InboxStore,
     ruleStore: AppRuleStore,
+    vipRules: VipRuleStore? = null,
 ): List<AppRuleOption> {
     val currentProfile = sourceProfileId(context, Process.myUserHandle())
     val labels = ruleStore.configuredSources().associateWithTo(mutableMapOf<AppSource, String?>()) { null }
+
+    vipRules?.configuredSources()?.forEach { labels[AppSource(it.sourcePackage, it.profileId)] = null }
 
     inboxStore.observedSources(Instant.now()).forEach { source ->
         labels[AppSource(source.sourcePackage, source.profileId)] = source.sourceLabel?.takeIf(String::isNotBlank)

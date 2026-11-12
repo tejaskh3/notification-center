@@ -3,6 +3,10 @@ package com.distractionmanager.manager.capture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -37,12 +41,15 @@ import com.distractionmanager.manager.SyntheticTrial
 import com.distractionmanager.manager.captureTrial
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.inbox.SourceHandoffResult
+import com.distractionmanager.manager.rules.AppRuleStore
+import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.rules.AppSource
 import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import com.distractionmanager.manager.storage.InboxVerifiedSender
 import com.distractionmanager.manager.storage.ManagerDatabase
+import com.distractionmanager.manager.storage.VipRuleStore
 import com.distractionmanager.manager.storage.fixtureExec
 import com.distractionmanager.manager.storage.writeTransaction
 import kotlinx.coroutines.CompletableDeferred
@@ -529,6 +536,89 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { rowIndex(opened) >= 0 }
         assertEquals(-1, rowIndex(cleared))
         assertEquals(-1, rowIndex(active))
+    }
+
+    @Test
+    fun vipCanBeSavedFromVerifiedInboxAndRemovedAfterItsSourceRowIsGone() {
+        val store = InboxStore(database)
+        val vip = VipRuleStore(database, store)
+        val appRules = AppRuleStore(context)
+        val source = AppSource("com.example.synthetic.vip", 0)
+        val id =
+            runBlocking {
+                checkNotNull(
+                    store.save(
+                        InboxEntry(
+                            sourcePackage = source.packageName,
+                            profileId = source.profileId,
+                            sourceKey = "vip-observation",
+                            generation = 1,
+                            postedAtMillis = now.toEpochMilli(),
+                            savedAtMillis = now.toEpochMilli(),
+                            title = "Verified fixture message",
+                            preview = null,
+                            reason = "APP_MODE",
+                            ordinaryDisposition = "BATCH",
+                            senderLabel = "Alex",
+                            verifiedSender = InboxVerifiedSender.from(VerifiedSenderId.StableId("fixture-vip", SenderIdScope.DIRECT)),
+                        ),
+                    ),
+                )
+            }
+
+        compose.setContent {
+            var showingRules by remember { mutableStateOf(false) }
+            ManagerTheme {
+                if (showingRules) {
+                    AppRulesScreen(
+                        store,
+                        appRules,
+                        resumeRevision = 0,
+                        vipRules = vip,
+                        removeVip = { app, ruleId ->
+                            vip.remove(ruleId, app.packageName, app.profileId)
+                            true
+                        },
+                        backToInbox = { showingRules = false },
+                    )
+                } else {
+                    InboxRoute(
+                        store = store,
+                        resumeRevision = 0,
+                        openAccessSettings = {},
+                        openAppRules = { showingRules = true },
+                        openSource = { SourceHandoffResult.UNAVAILABLE },
+                        openInsights = {},
+                        saveVip = { vip.allowFromActiveEntry(it, now) },
+                    )
+                }
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+        compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0 }
+        list.performScrollToKey(id)
+        compose.onNodeWithText("Always allow sender").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(runBlocking { vip.rules(source.packageName, source.profileId).isEmpty() })
+
+        compose.onNodeWithText("Always allow sender").performScrollTo().performClick()
+        compose.onNodeWithText("Save VIP").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { vip.rules(source.packageName, source.profileId).size == 1 } }
+        runBlocking { store.clear(id) }
+
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("App rules").performScrollTo().performClick()
+        compose.onNodeWithText("Find an app").performTextReplacement("synthetic.vip")
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(source.packageName).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(source.packageName).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Remove VIP for Alex").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Remove VIP for Alex").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { vip.rules(source.packageName, source.profileId).isEmpty() } }
     }
 
     @Test

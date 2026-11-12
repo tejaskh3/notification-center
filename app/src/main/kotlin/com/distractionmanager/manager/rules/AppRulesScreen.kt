@@ -51,12 +51,15 @@ import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.normalizeCommerceTransactionPhrase
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.InboxStore
+import com.distractionmanager.manager.storage.VipRuleStore
 
 @Composable
 internal fun AppRulesScreen(
     inboxStore: InboxStore,
     ruleStore: AppRuleStore,
     resumeRevision: Int,
+    vipRules: VipRuleStore? = null,
+    removeVip: (suspend (AppSource, Long) -> Boolean)? = null,
     phoneNumberSenderRoutingVerified: (AppSource) -> Boolean = { false },
     backToInbox: () -> Unit,
 ) {
@@ -74,10 +77,10 @@ internal fun AppRulesScreen(
     var draftCategory by rememberSaveable { mutableStateOf<CommerceCategory?>(null) }
     var draftTransactions by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(context, inboxStore, ruleStore, retry, resumeRevision) {
+    LaunchedEffect(context, inboxStore, ruleStore, vipRules, retry, resumeRevision) {
         loadFailed = false
         try {
-            options = loadAppRuleOptions(context, inboxStore, ruleStore)
+            options = loadAppRuleOptions(context, inboxStore, ruleStore, vipRules)
         } catch (_: SQLException) {
             loadFailed = true
         }
@@ -111,6 +114,16 @@ internal fun AppRulesScreen(
                             chooseCategory = { draftCategory = it },
                             changeTransactionText = { draftTransactions = it },
                             goBack = leaveEditor,
+                            vipControls = {
+                                if (vipRules != null && removeVip != null) {
+                                    VipRuleControls(
+                                        selected.source,
+                                        vipRules,
+                                        remove = { removeVip(selected.source, it) },
+                                        onRemoved = { retry++ },
+                                    )
+                                }
+                            },
                             save = { transactions ->
                                 ruleStore.save(
                                     selected.source,
@@ -209,6 +222,7 @@ private fun AppRuleEditor(
     chooseCategory: (CommerceCategory?) -> Unit,
     changeTransactionText: (String) -> Unit,
     goBack: () -> Unit,
+    vipControls: @Composable () -> Unit,
     save: (Set<String>) -> Unit,
 ) {
     val lines = transactionText.lines().filter(String::isNotBlank)
@@ -287,6 +301,7 @@ private fun AppRuleEditor(
         Button(onClick = { save(transactions.toSet()) }, enabled = !invalidPhrases) {
             Text(stringResource(R.string.app_rules_save))
         }
+        vipControls()
     }
 }
 

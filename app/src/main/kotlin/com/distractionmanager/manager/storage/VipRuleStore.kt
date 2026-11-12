@@ -44,6 +44,9 @@ internal interface VipRuleDao {
         profileId: Int,
     ): List<VipRuleRecord>
 
+    @Query("SELECT DISTINCT sourcePackage, profileId, NULL AS sourceLabel FROM verified_vip_rule")
+    suspend fun configuredSources(): List<InboxSource>
+
     @Query("DELETE FROM verified_vip_rule WHERE id = :id AND sourcePackage = :sourcePackage AND profileId = :profileId")
     suspend fun remove(
         id: Long,
@@ -78,6 +81,8 @@ internal class VipRuleStore(
         sourcePackage: String,
         profileId: Int,
     ): List<VipRuleRecord> = dao.rules(sourcePackage, profileId)
+
+    suspend fun configuredSources(): List<InboxSource> = dao.configuredSources()
 
     suspend fun remove(
         id: Long,
