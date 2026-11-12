@@ -39,6 +39,10 @@ if ! grep -Eq "A: ${android_namespace}:allowBackup\(0x[[:xdigit:]]+\)=false$" <<
     echo "Release APK must explicitly disable application backup" >&2
     exit 1
 fi
+if grep -Eq "A: ${android_namespace}:backupAgent\(" <<< "$manifest"; then
+    echo "Release APK must not declare a custom backup agent" >&2
+    exit 1
+fi
 
 # Production holding requires a generation-safe Android dismissal path.
 bash "$(dirname "${BASH_SOURCE[0]}")/verify_no_listener_dismissal.sh" "$(dirname "$aapt2")/dexdump" "$apk"
@@ -56,15 +60,18 @@ verify_backup_rules() {
         }
         $1 == "E:" {
             record_exclusion()
-            if ($0 ~ /^E:/) {
+            depth = match($0, /[^ ]/) - 1
+            if (depth == 0) {
                 actual_root = $2
                 scope = ($2 == "full-backup-content" ? $2 : "")
-            } else if ($2 == "cloud-backup" || $2 == "device-transfer") {
+            } else if (root == "data-extraction-rules" && depth == 4 &&
+                       ($2 == "cloud-backup" || $2 == "device-transfer")) {
                 scope = $2
-            } else if ($2 == "exclude") {
+            } else if ($2 == "exclude" && scope != "" &&
+                       depth == (root == "full-backup-content" ? 4 : 8)) {
                 exclusion = 1
-            } else if ($2 == "include") {
-                has_include = 1
+            } else {
+                unexpected_element = 1
             }
         }
         $1 == "A:" && exclusion {
@@ -77,8 +84,8 @@ verify_backup_rules() {
         }
         END {
             record_exclusion()
-            if (actual_root != root || has_include) {
-                print "Expected " root " rules with exclusions only"
+            if (actual_root != root || unexpected_element) {
+                print "Expected " root " rules with exclusions only in the supported sections"
                 exit 1
             }
             section_count = split(sections, section_names, " ")
