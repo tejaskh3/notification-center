@@ -64,6 +64,15 @@ class AndroidSafetyEvidenceTest {
     }
 
     @Test
+    fun verificationCodeWithDevanagariDigitsBypassesFocus() {
+        val alert = builder().setContentText("आपका OTP है १२३४५६।").build()
+        val evidence = readAndroidSafetyEvidence(context, alert, SourceSafetyContext.NO_CREDIBLE_SAFETY_SIGNAL)
+        val decision = evaluateCapturePolicy(CapturePolicyInput(evidence, focusHold = FocusHold(1)))
+
+        assertEquals(CaptureDecision.Apply(CaptureRuleMatch(CaptureDisposition.INSTANT, CaptureReason.PROTECTED_ALERT)), decision)
+    }
+
+    @Test
     fun olderProtectedMessageInHistoryProtectsWholeNotification() {
         val style =
             Notification
