@@ -1,17 +1,20 @@
 package com.distractionmanager.manager.inbox
 
 import android.database.SQLException
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,12 +34,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -191,8 +198,12 @@ internal fun InboxRoute(
         }
     }
 
+    val appContext = LocalContext.current.applicationContext
+    val sourceIconPixels = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val sourceDirectory = remember(appContext, sourceIconPixels, resumeRevision) { InboxSourceDirectory(appContext, sourceIconPixels) }
     InboxContent(
         section = section,
+        sourceDirectory = sourceDirectory,
         unreadCount = unreadCount,
         selectSection = { section = it },
         byApp = byApp,
@@ -319,6 +330,7 @@ internal fun InboxRoute(
 @Composable
 private fun InboxContent(
     section: InboxSection,
+    sourceDirectory: InboxSourceDirectory,
     unreadCount: Int?,
     selectSection: (InboxSection) -> Unit,
     byApp: Boolean,
@@ -476,6 +488,8 @@ private fun InboxContent(
                                 val source = AppSource(entry.sourcePackage, entry.profileId)
                                 InboxItem(
                                     entry = entry,
+                                    source = source,
+                                    sourceDirectory = sourceDirectory,
                                     formattedTime = timestamp.format(Instant.ofEpochMilli(entry.postedAtMillis)),
                                     canMarkRead = section == InboxSection.ACTIVE && entry.readAtMillis == null,
                                     actionsEnabled = !editing,
@@ -555,6 +569,8 @@ private fun InboxEmpty(
 @Composable
 private fun InboxItem(
     entry: InboxEntry,
+    source: AppSource,
+    sourceDirectory: InboxSourceDirectory,
     formattedTime: String,
     canMarkRead: Boolean,
     actionsEnabled: Boolean,
@@ -579,7 +595,20 @@ private fun InboxItem(
     OutlinedCard(modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(entry.title.ifBlank { stringResource(R.string.inbox_untitled) }, style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.inbox_source_and_time, entry.sourcePackage, formattedTime))
+            val identity by produceState(InboxSourceIdentity(), sourceDirectory, source) {
+                value = InboxSourceIdentity()
+                value = sourceDirectory.resolve(source)
+            }
+            val sourceLabel = entry.sourceLabel?.takeIf(String::isNotBlank) ?: identity.label ?: entry.sourcePackage
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                identity.icon?.let { bitmap ->
+                    Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.size(24.dp))
+                }
+                Text(stringResource(R.string.inbox_source_and_time, sourceLabel, formattedTime))
+            }
             if (canMarkRead) Text(stringResource(R.string.inbox_unread), style = MaterialTheme.typography.labelLarge)
             entry.preview?.takeIf(String::isNotBlank)?.let { Text(it) }
             if (entry.reason.isNotBlank()) Text(stringResource(R.string.inbox_held_reason, entry.reason))
