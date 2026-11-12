@@ -81,6 +81,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         val identity = observationIdentity()
         if (identity == null || current == null || current.identity != identity) {
             // If the baseline must be rebuilt, the triggering callback has uncertain freshness.
+            if (identity != null && !removed) recordInterruption(LocalDate.now())
             refreshSession(identity)
             return
         }
@@ -97,17 +98,22 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         stopSession()
         if (identity == null) return
 
-        val profileId = sourceProfileId(this, Process.myUserHandle()) ?: return
+        val profileId = sourceProfileId(this, Process.myUserHandle())
         val active =
             try {
-                activeNotifications
+                if (profileId == null) null else activeNotifications
             } catch (_: SecurityException) {
                 null
-            } ?: return
+            }
+        if (profileId == null || active == null) {
+            recordInterruption(LocalDate.now())
+            return
+        }
         val baseline = active.mapNotNull { readNotificationCountMetadata(it, packageName, profileId) }
         val tracker = NotificationCountSession(packageName, baseline, LocalDate.now(), SystemClock.elapsedRealtime())
         val current = Session(identity, profileId, Channel(capacity = MAX_PENDING_OBSERVATIONS))
         session = current
+        counting.value = true
         sessionJob = scope.launch { consume(current, tracker) }
     }
 
@@ -153,6 +159,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     private fun stopSession() {
         val previous = session
         session = null
+        counting.value = false
         previous?.events?.cancel()
         sessionJob?.cancel()
         sessionJob = null
@@ -190,6 +197,8 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         private const val MAX_PENDING_OBSERVATIONS = 64
         private val connection = MutableStateFlow(false)
         internal val connected = connection.asStateFlow()
+        private val counting = MutableStateFlow(false)
+        internal val countingActive = counting.asStateFlow()
     }
 }
 

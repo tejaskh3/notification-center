@@ -54,7 +54,7 @@ class NotificationTodayCoverageTest {
             }
 
             val count = "Observed notifications: 4"
-            val interruption = "Notification counting is interrupted. Open Access settings to restore the connection."
+            val interruption = "Notification counting is interrupted. Check notification access in Access settings."
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodesWithText(count).fetchSemanticsNodes().isNotEmpty()
             }
