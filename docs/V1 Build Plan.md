@@ -138,6 +138,8 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 **Battery recovery handoff.** The locally debug-signed optimized APK from `ff1ff80` matched the installed APK by SHA-256 and passed the release verifier. In fresh emulator users on API 28 and 36 at 200% font scale, the manual setup path led to Access settings. On both versions, the battery recovery guide expanded, opened Distraction Manager’s App info in Android Settings, and stayed expanded after pressing Back. This exercises the generic Android handoff. Manufacturer-specific menus and their effect on listener recovery still need physical-device checks.
 
+**Maintenance listener recovery.** After notification listener access was granted in a fresh API 36 emulator user, the opt-in test used Android’s unbind API and confirmed the grant stayed active. The maintenance worker left the listener disconnected before manual setup. After setup, the same worker reconnected the listener without opening an Activity. The test launches the production worker as one-time WorkManager work. Periodic timing under physical OEM restrictions remains open. To repeat, grant access in a fresh API 34+ emulator user and run `LocalMaintenanceRecoveryTest` with `-e runMaintenanceListenerRecovery true`.
+
 ### M3 — Focus calendar and durable digest dispatch
 
 | Slice | Prerequisites and deliverables | Tests and exit |
