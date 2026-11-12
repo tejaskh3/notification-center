@@ -7,6 +7,7 @@ import java.time.LocalDate
 internal fun projectAggregateExportDays(
     usage: UsageHourTotals,
     notificationRows: List<DailyNotificationCountRecord>,
+    lastCountInterruption: LocalDate? = null,
 ): Map<LocalDate, DailyAggregate> {
     val usageDates = usage.coverage.keys.mapTo(mutableSetOf()) { it.date } + usage.device.keys
     val notificationsByDate = notificationRows.filter { it.observed > 0 }.groupBy { LocalDate.ofEpochDay(it.localEpochDay) }
@@ -32,6 +33,7 @@ internal fun projectAggregateExportDays(
             screenOnMillis = device?.takeUnless { it.screenStateCoverage.isZero }?.interactiveTime?.toMillis(),
             unlockProxyCount = device?.takeUnless { it.eventCoverage.isZero }?.observedUnlocks,
             byPackage = packages,
+            notificationCountingInterrupted = date == lastCountInterruption,
         )
     }
 }

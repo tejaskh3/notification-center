@@ -18,7 +18,7 @@ You can use manual checking without granting either access. To stop counting, sw
 
 ## Export and share
 
-When you choose **Export data**, the app shows what the JSON export will include and opens Android's document picker. The default export contains available usage, screen and unlock totals, and notification counts for the most recent 30 calendar days, including today. You can also include app rules, Focus schedules and Inbox metadata. Inbox metadata contains source app names as package identifiers, timestamps and handling reasons. Message text, sender names and notification keys stay out of the file.
+When you choose **Export data**, the app shows what the JSON export will include and opens Android's document picker. The default export contains available usage, screen and unlock totals, and notification counts for the most recent 30 calendar days, including today. You can also include app rules, Focus schedules and Inbox metadata. Inbox metadata contains source app names as package identifiers, timestamps and handling reasons. Message text, sender names and notification keys stay out of the file. An exported day can also identify the most recent detected notification counting interruption when it falls within the export period.
 
 If weekly image sharing is available, you can choose a recipient in Android's share sheet. The image contains summary statistics. A document provider or recipient you choose can store, sync or forward the copy according to its own settings and policies.
 
