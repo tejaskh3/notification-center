@@ -237,7 +237,7 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
-    fun retryLoadingRecoversTheInboxAfterAStorageError() {
+    fun committedRepairRecoversTheInboxAfterAStorageError() {
         save(trial, rollback = false)
         runBlocking {
             database.fixtureExec("UPDATE inbox_entry SET compressedPreview = X'00'")
@@ -259,10 +259,10 @@ class SyntheticInboxCaptureTest {
             runCatching { compose.onNode(hasScrollAction()).performScrollToKey("inbox-load-error") }.isSuccess
         }
         compose.onNodeWithText("Could not load saved notifications.").assertIsDisplayed()
+        compose.onNodeWithText("Retry loading notifications").performScrollTo().assertIsDisplayed()
         runBlocking {
             database.fixtureExec("UPDATE inbox_entry SET compressedPreview = NULL")
         }
-        compose.onNodeWithText("Retry loading notifications").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
