@@ -24,6 +24,7 @@ class OptionalExportSectionsTest {
                                 DeliveryMode.BATCH,
                                 alwaysAllow = false,
                                 commerceCategory = CommerceCategory.FOOD,
+                                phoneNumberSendersEnabled = true,
                             ),
                         ),
                     schedules = emptyList(),
@@ -32,6 +33,7 @@ class OptionalExportSectionsTest {
         val rules = document.getJSONArray("appRules")
         assertEquals(1, rules.length())
         assertEquals("FOOD", rules.getJSONObject(0).getString("commerceCategory"))
+        assertEquals(true, rules.getJSONObject(0).getBoolean("phoneNumberSendersEnabled"))
         assertEquals(0, document.getJSONArray("focusSchedules").length())
         assertFalse(document.has("inbox"))
         assertEquals(1, document.getInt("schemaVersion"))

@@ -57,6 +57,7 @@ internal fun AppRulesScreen(
     inboxStore: InboxStore,
     ruleStore: AppRuleStore,
     resumeRevision: Int,
+    phoneNumberSenderRoutingVerified: (AppSource) -> Boolean = { false },
     backToInbox: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
@@ -69,6 +70,7 @@ internal fun AppRulesScreen(
     var draftMode by rememberSaveable { mutableStateOf(DeliveryMode.INSTANT) }
     var draftAllow by rememberSaveable { mutableStateOf(false) }
     var draftCommerce by rememberSaveable { mutableStateOf(false) }
+    var draftPhoneNumberSenders by rememberSaveable { mutableStateOf(false) }
     var draftCategory by rememberSaveable { mutableStateOf<CommerceCategory?>(null) }
     var draftTransactions by rememberSaveable { mutableStateOf("") }
 
@@ -93,11 +95,14 @@ internal fun AppRulesScreen(
             ) {
                 if (selected != null) {
                     item(key = "editor") {
+                        val showPhoneNumberSenders = phoneNumberSenderRoutingVerified(selected.source)
                         AppRuleEditor(
                             option = selected,
                             mode = draftMode,
                             alwaysAllow = draftAllow,
                             commerceEnabled = draftCommerce,
+                            phoneNumberSendersEnabled = draftPhoneNumberSenders.takeIf { showPhoneNumberSenders },
+                            choosePhoneNumberSenders = { draftPhoneNumberSenders = it },
                             category = draftCategory,
                             transactionText = draftTransactions,
                             chooseMode = { draftMode = it },
@@ -109,7 +114,19 @@ internal fun AppRulesScreen(
                             save = { transactions ->
                                 ruleStore.save(
                                     selected.source,
-                                    AppRuleSettings(draftMode, draftAllow, draftCommerce, transactions, draftCategory),
+                                    AppRuleSettings(
+                                        mode = draftMode,
+                                        alwaysAllow = draftAllow,
+                                        commerceEnabled = draftCommerce,
+                                        commerceTransactions = transactions,
+                                        commerceCategory = draftCategory,
+                                        phoneNumberSendersEnabled =
+                                            if (showPhoneNumberSenders) {
+                                                draftPhoneNumberSenders
+                                            } else {
+                                                ruleStore.get(selected.source).phoneNumberSendersEnabled
+                                            },
+                                    ),
                                 )
                                 leaveEditor()
                                 retry++
@@ -157,6 +174,7 @@ internal fun AppRulesScreen(
                                         draftMode = settings.mode
                                         draftAllow = settings.alwaysAllow
                                         draftCommerce = settings.commerceEnabled
+                                        draftPhoneNumberSenders = settings.phoneNumberSendersEnabled
                                         draftCategory = settings.commerceCategory
                                         draftTransactions = settings.commerceTransactions.sorted().joinToString("\n")
                                         selectedProfile = option.source.profileId
@@ -181,6 +199,8 @@ private fun AppRuleEditor(
     mode: DeliveryMode,
     alwaysAllow: Boolean,
     commerceEnabled: Boolean,
+    phoneNumberSendersEnabled: Boolean?,
+    choosePhoneNumberSenders: (Boolean) -> Unit,
     category: CommerceCategory?,
     transactionText: String,
     chooseMode: (DeliveryMode) -> Unit,
@@ -233,6 +253,15 @@ private fun AppRuleEditor(
             onChange = chooseAlwaysAllow,
         )
         HorizontalDivider()
+        if (phoneNumberSendersEnabled != null) {
+            AppRuleSwitch(
+                title = R.string.app_rules_phone_number_senders,
+                description = R.string.app_rules_phone_number_senders_description,
+                checked = phoneNumberSendersEnabled,
+                onChange = choosePhoneNumberSenders,
+            )
+            HorizontalDivider()
+        }
         CommerceCategoryPicker(category, suggestedCommerceCategory(option.source.packageName), chooseCategory)
         AppRuleSwitch(
             title = R.string.app_rules_commerce,

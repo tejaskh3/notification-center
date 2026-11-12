@@ -31,4 +31,6 @@
     <string name="app_rules_transaction_help">Enter the full alert text, one confirmed transaction per line. Remove a line to forget it. Matching ignores case and repeated spaces. Focus still applies.</string>
     <string name="app_rules_transaction_invalid">Remove hidden text placeholders and verification codes before saving.</string>
     <string name="app_rules_save">Save rule</string>
+    <string name="app_rules_phone_number_senders">Filter phone-number senders</string>
+    <string name="app_rules_phone_number_senders_description">Send eligible verified direct messages with phone-number titles to the Inbox tray. A title cannot tell whether the number is saved in your contacts.</string>
 </resources>
