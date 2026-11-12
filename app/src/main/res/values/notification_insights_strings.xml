@@ -8,4 +8,8 @@
     <string name="insights_notifications_confirmed_held">Confirmed holds: %1$d</string>
     <string name="insights_notifications_show_apps">Show counts by app</string>
     <string name="insights_notifications_hide_apps">Hide counts by app</string>
+    <string name="insights_notifications_choose_date">Choose notification date</string>
+    <string name="insights_notifications_on_date">Notifications on %1$s</string>
+    <string name="insights_notifications_date_unavailable">No observed notification data for this date.</string>
+    <string name="insights_notifications_no_past_days">No earlier dates with observed notifications.</string>
 </resources>

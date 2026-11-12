@@ -8,23 +8,30 @@ import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,6 +46,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 internal data class ObservedNotificationTotals(
     val observed: Long,
@@ -68,17 +77,17 @@ private fun summarizeNotificationsByApp(rows: List<DailyNotificationCountRecord>
             summarizeObservedNotifications(appRows)?.let { AppNotificationTotals(packageName, it) }
         }.sortedWith(compareByDescending<AppNotificationTotals> { it.totals.observed }.thenBy { it.packageName })
 
-private sealed interface NotificationTodayState {
-    data object Loading : NotificationTodayState
+private sealed interface NotificationDayState {
+    data object Loading : NotificationDayState
 
-    data object Unavailable : NotificationTodayState
+    data object Unavailable : NotificationDayState
 
-    data object Failed : NotificationTodayState
+    data object Failed : NotificationDayState
 
     data class Observed(
         val totals: ObservedNotificationTotals,
         val apps: List<AppNotificationTotals>,
-    ) : NotificationTodayState
+    ) : NotificationDayState
 }
 
 @Composable
@@ -86,24 +95,35 @@ internal fun NotificationTodayRoute(
     store: NotificationCountStore,
     coverageInterrupted: Boolean,
 ) {
-    val state = remember(store) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
+    val today = remember { mutableStateOf(LocalDate.now()) }
+    val selectedDay = rememberSaveable { mutableStateOf<Long?>(null) }
+    val choosingDate = rememberSaveable { mutableStateOf(false) }
     val expanded = rememberSaveable { mutableStateOf(false) }
+    val day = selectedDay.value?.let(LocalDate::ofEpochDay)?.takeIf { it < today.value } ?: today.value
+    val state = remember(store, day) { mutableStateOf<NotificationDayState>(NotificationDayState.Loading) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current.applicationContext
-    LaunchedEffect(state, lifecycle, context) {
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    LaunchedEffect(lifecycle, context) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            observeLocalDates(context).collect { today.value = it }
+        }
+    }
+    LaunchedEffect(state, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             store
-                .observeDailyCounts(observeLocalDates(context))
+                .observeDailyCounts(day)
                 .catch { failure ->
                     if (failure !is SQLException) throw failure
-                    state.value = NotificationTodayState.Failed
+                    state.value = NotificationDayState.Failed
                 }.collect { rows ->
                     val totals = summarizeObservedNotifications(rows)
                     state.value =
                         if (totals == null) {
-                            NotificationTodayState.Unavailable
+                            NotificationDayState.Unavailable
                         } else {
-                            NotificationTodayState.Observed(totals, summarizeNotificationsByApp(rows))
+                            NotificationDayState.Observed(totals, summarizeNotificationsByApp(rows))
                         }
                 }
         }
@@ -111,13 +131,31 @@ internal fun NotificationTodayRoute(
 
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            InsightsHeading(stringResource(R.string.insights_notifications_today))
+            InsightsHeading(
+                if (day == today.value) {
+                    stringResource(R.string.insights_notifications_today)
+                } else {
+                    stringResource(R.string.insights_notifications_on_date, day.format(formatter))
+                },
+            )
+            TextButton(onClick = { choosingDate.value = true }) {
+                Text(stringResource(R.string.insights_notifications_choose_date))
+            }
             when (val current = state.value) {
-                NotificationTodayState.Loading -> Text(stringResource(R.string.insights_notifications_loading))
-                NotificationTodayState.Unavailable -> Text(stringResource(R.string.insights_notifications_unavailable))
-                NotificationTodayState.Failed ->
+                NotificationDayState.Loading -> Text(stringResource(R.string.insights_notifications_loading))
+                NotificationDayState.Unavailable ->
+                    Text(
+                        stringResource(
+                            if (day == today.value) {
+                                R.string.insights_notifications_unavailable
+                            } else {
+                                R.string.insights_notifications_date_unavailable
+                            },
+                        ),
+                    )
+                NotificationDayState.Failed ->
                     Text(stringResource(R.string.insights_notifications_failed), color = MaterialTheme.colorScheme.error)
-                is NotificationTodayState.Observed -> {
+                is NotificationDayState.Observed -> {
                     NotificationTotalsText(current.totals)
                     val toggleLabel =
                         if (expanded.value) R.string.insights_notifications_hide_apps else R.string.insights_notifications_show_apps
@@ -127,12 +165,72 @@ internal fun NotificationTodayRoute(
                     if (expanded.value) NotificationAppBreakdown(current.apps)
                 }
             }
-            if (coverageInterrupted) {
+            if (coverageInterrupted && day == today.value) {
                 Text(
                     stringResource(R.string.setup_notification_coverage_interrupted),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+    }
+    if (choosingDate.value) {
+        NotificationDateDialog(
+            store = store,
+            today = today.value,
+            formatter = formatter,
+            onSelect = { date ->
+                selectedDay.value = date
+                choosingDate.value = false
+            },
+            onDismiss = { choosingDate.value = false },
+        )
+    }
+}
+
+@Composable
+private fun NotificationDateDialog(
+    store: NotificationCountStore,
+    today: LocalDate,
+    formatter: DateTimeFormatter,
+    onSelect: (Long?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val dates =
+        produceState<Result<List<Long>>?>(null, store, today, lifecycle) {
+            value = null
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                store
+                    .observePastDays(today)
+                    .catch { failure ->
+                        if (failure !is SQLException) throw failure
+                        value = Result.failure(failure)
+                    }.collect { value = Result.success(it) }
+            }
+        }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                InsightsHeading(stringResource(R.string.insights_notifications_choose_date))
+                TextButton(onClick = { onSelect(null) }) {
+                    Text(stringResource(R.string.insights_today))
+                }
+                val available = dates.value?.getOrNull()
+                when {
+                    dates.value == null -> Text(stringResource(R.string.insights_notifications_loading))
+                    available == null -> Text(stringResource(R.string.insights_notifications_failed))
+                    available.isEmpty() -> Text(stringResource(R.string.insights_notifications_no_past_days))
+                    else -> {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                            items(available, key = { it }) { epochDay ->
+                                TextButton(onClick = { onSelect(epochDay) }) {
+                                    Text(LocalDate.ofEpochDay(epochDay).format(formatter))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
