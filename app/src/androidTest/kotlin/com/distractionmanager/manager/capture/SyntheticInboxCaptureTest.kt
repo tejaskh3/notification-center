@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.capture
 
+import android.database.SQLException
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +35,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.room.Room
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
@@ -68,6 +72,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The spike's save contract with an isolated Room database and the real inbox renderer. */
 class SyntheticInboxCaptureTest {
@@ -85,6 +90,48 @@ class SyntheticInboxCaptureTest {
     fun deleteFixtureDatabase() {
         database.close()
         context.deleteDatabase(databaseName)
+    }
+
+    @Test
+    fun retryLoadsSavedInboxAfterDatabaseOpenFailure() {
+        save(trial, rollback = false)
+        database.close()
+        val canOpen = AtomicBoolean(false)
+        val driver = BundledSQLiteDriver()
+        database =
+            Room
+                .databaseBuilder(context, ManagerDatabase::class.java, context.getDatabasePath(databaseName).path)
+                .setDriver(
+                    object : SQLiteDriver {
+                        override fun open(fileName: String) =
+                            if (canOpen.get()) driver.open(fileName) else throw SQLException("Synthetic database open failure")
+                    },
+                ).build()
+        val store = InboxStore(database)
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Retry loading notifications").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Could not load saved notifications.").performScrollTo().assertIsDisplayed()
+        canOpen.set(true)
+        compose.onNodeWithText("Retry loading notifications").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Retry loading notifications").assertDoesNotExist()
     }
 
     @Test

@@ -208,25 +208,30 @@ internal fun InboxRoute(
     val history = section.history
     LaunchedEffect(rows, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            store.observeChanges().collect {
-                pageLoads.withLock {
-                    rows.value =
-                        try {
-                            val page =
-                                store.page(
-                                    query,
-                                    history,
-                                    Instant.now(),
-                                    pageSize = loadedLimit.intValue,
-                                    phoneNumberSenders = section.phoneNumberSenders,
-                                )
-                            val current = rows.value as? InboxRows.Loaded
-                            InboxRows.Loaded(page.entries, page.hasMore, loadingMore = current?.loadingMore == true)
-                        } catch (_: SQLException) {
-                            InboxRows.Failed
-                        }
+            store
+                .observeChanges()
+                .catch { failure ->
+                    if (failure !is SQLException) throw failure
+                    rows.value = InboxRows.Failed
+                }.collect {
+                    pageLoads.withLock {
+                        rows.value =
+                            try {
+                                val page =
+                                    store.page(
+                                        query,
+                                        history,
+                                        Instant.now(),
+                                        pageSize = loadedLimit.intValue,
+                                        phoneNumberSenders = section.phoneNumberSenders,
+                                    )
+                                val current = rows.value as? InboxRows.Loaded
+                                InboxRows.Loaded(page.entries, page.hasMore, loadingMore = current?.loadingMore == true)
+                            } catch (_: SQLException) {
+                                InboxRows.Failed
+                            }
+                    }
                 }
-            }
         }
     }
 
