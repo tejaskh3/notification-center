@@ -136,6 +136,8 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 | M2.2 · Capture and durable history | M0 gate, M1 safety/evidence. Build normalization, dedupe and generation checks, rule order, atomic Room writes plus FTS, post-commit dismissal and evidence transitions. Build retention, search, read/clear and history. | Rollback, read/clear races, duplicate/update/repost, whole-alert safety, disconnected listener and 7/30/90-day retention. A physical run shows saved content before removal. |
 | M2.3 · Allow, Pause and handoff | M2.2 and M1 handoff/badge. Add app Always Allow, hooks for verified-person matches, timed Pause, source launch fallback and active unread count. | Safety and Allow bypass Focus in evaluator fixtures. Verify pause across restart, correct history only after accepted handoff, failed launch remains active, and no unread-counter notification. |
 
+**Battery recovery handoff.** The locally debug-signed optimized APK from `ff1ff80` matched the installed APK by SHA-256 and passed the release verifier. In fresh emulator users on API 28 and 36 at 200% font scale, the manual setup path led to Access settings. On both versions, the battery recovery guide expanded, opened Distraction Manager’s App info in Android Settings, and stayed expanded after pressing Back. This exercises the generic Android handoff. Manufacturer-specific menus and their effect on listener recovery still need physical-device checks.
+
 ### M3 — Focus calendar and durable digest dispatch
 
 | Slice | Prerequisites and deliverables | Tests and exit |
