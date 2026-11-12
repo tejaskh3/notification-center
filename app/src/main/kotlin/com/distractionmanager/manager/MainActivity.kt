@@ -153,7 +153,6 @@ class MainActivity : ComponentActivity() {
                     InsightsRoute(
                         store = managerApplication.usageStore,
                         notificationCounts = managerApplication.notificationCountStore,
-                        notificationRefreshRevision = resumeRevision,
                         notificationCoverageInterrupted = notificationCoverageInterrupted,
                         prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
                         displayStore = managerApplication.insightsDisplay,

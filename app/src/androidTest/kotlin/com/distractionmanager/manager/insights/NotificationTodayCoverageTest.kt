@@ -21,7 +21,7 @@ class NotificationTodayCoverageTest {
     val compose = createComposeRule()
 
     @Test
-    fun interruptionIsShownBesideSavedCountUntilConnectionReturns() {
+    fun interruptionAndNewSavedCountsUpdateWithoutLeavingTheCard() {
         val database = ManagerDatabase.inMemory(InstrumentationRegistry.getInstrumentation().targetContext)
         try {
             val store = NotificationCountStore(database)
@@ -33,7 +33,7 @@ class NotificationTodayCoverageTest {
             val interrupted = mutableStateOf(false)
             compose.setContent {
                 ManagerTheme {
-                    NotificationTodayRoute(store, refreshRevision = 0, coverageInterrupted = interrupted.value)
+                    NotificationTodayRoute(store, coverageInterrupted = interrupted.value)
                 }
             }
 
@@ -51,6 +51,15 @@ class NotificationTodayCoverageTest {
             compose.runOnIdle { interrupted.value = false }
             compose.onNodeWithText(interruption).assertDoesNotExist()
             compose.onNodeWithText(count).assertIsDisplayed()
+
+            runBlocking {
+                val observed = ObservedNotificationCount(NotificationCountSource("app.synthetic.coverage", 0), LocalDate.now(), 1)
+                store.record(expectedRevision = 1, observed = listOf(observed))
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Observed notifications: 5").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Observed notifications: 5").assertIsDisplayed()
         } finally {
             database.close()
         }

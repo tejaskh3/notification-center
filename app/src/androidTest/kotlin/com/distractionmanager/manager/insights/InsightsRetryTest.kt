@@ -43,7 +43,6 @@ class InsightsRetryTest {
                     InsightsRoute(
                         store = usage,
                         notificationCounts = counts,
-                        notificationRefreshRevision = 0,
                         notificationCoverageInterrupted = false,
                         prepareWeeklyShare = { null },
                         displayStore = display,
