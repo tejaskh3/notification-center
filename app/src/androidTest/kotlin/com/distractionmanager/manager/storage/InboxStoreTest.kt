@@ -216,7 +216,7 @@ class InboxStoreTest {
                     source = group.source,
                     context = ChatContext.Group(group.stableConversationId),
                     newestPreview = NewestChatPreview.Text("Fixture mention"),
-                    newestBatchException = GroupBatchException.MENTION,
+                    hasVerifiedMention = true,
                 )
             assertEquals(
                 GroupBatchException.MENTION,

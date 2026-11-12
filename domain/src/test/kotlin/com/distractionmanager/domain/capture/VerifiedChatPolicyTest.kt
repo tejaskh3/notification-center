@@ -99,13 +99,46 @@ class VerifiedChatPolicyTest {
 
     @Test
     fun groupExceptionNeedsASelectedBatchGroupAndExplicitEnablement() {
-        val urgent = groupAlert.copy(newestBatchException = GroupBatchException.URGENT_WORD)
+        val urgent = groupAlert.copy(newestPreview = NewestChatPreview.Text("Please call me."))
 
         assertEquals(ChatRuleMatch(groupRule.mode, GroupBatchException.URGENT_WORD), match(urgent).chat)
-        assertEquals(ChatRuleMatch(groupRule.mode), match(groupAlert.copy(newestBatchException = GroupBatchException.MENTION)).chat)
+        assertEquals(ChatRuleMatch(groupRule.mode), match(groupAlert.copy(hasVerifiedMention = true)).chat)
         val muted = groupRule.copy(mode = groupRule.mode.copy(mode = DeliveryMode.MUTE))
         assertEquals(ChatRuleMatch(muted.mode), match(urgent, groupRules = listOf(muted)).chat)
         assertNull(match(urgent, groupRules = listOf(groupRule, muted)).chat)
+    }
+
+    @Test
+    fun urgentPhrasesMatchWholeNewestMessageWordsAndRespectRuleScope() {
+        fun matchBody(
+            body: String,
+            rule: VerifiedGroupRule = groupRule,
+        ): GroupBatchException? =
+            match(groupAlert.copy(newestPreview = NewestChatPreview.Text(body)), groupRules = listOf(rule)).chat?.groupBatchException
+
+        for (body in listOf("URGENT!", "Please call\u00a0me.", "Hospital?", "emergency.")) {
+            assertEquals(GroupBatchException.URGENT_WORD, matchBody(body))
+        }
+        for (body in listOf("nonurgent", "urgent_notice", "hospitality", "call meowing", "emergency2", "éurgent")) {
+            assertNull(matchBody(body))
+        }
+        val custom = groupRule.copy(urgentPhrases = setOf("Café rendezvous", "gate (4)"))
+        assertEquals(GroupBatchException.URGENT_WORD, matchBody("Cafe\u0301 rendezvous!", custom))
+        assertEquals(GroupBatchException.URGENT_WORD, matchBody("Meet at gate (4).", custom))
+        assertNull(matchBody("Urgent!", custom))
+        assertNull(matchBody("Urgent!", groupRule.copy(urgentPhrases = emptySet())))
+        assertNull(match(groupAlert.copy(newestPreview = NewestChatPreview.UncaptionedMedia)).chat?.groupBatchException)
+    }
+
+    @Test
+    fun mentionAndUrgentEvidenceAreEvaluatedIndependently() {
+        val both = groupAlert.copy(newestPreview = NewestChatPreview.Text("urgent"), hasVerifiedMention = true)
+        val mentions = groupRule.copy(enabledBatchExceptions = setOf(GroupBatchException.MENTION))
+        val bothEnabled = groupRule.copy(enabledBatchExceptions = GroupBatchException.entries.toSet())
+
+        assertEquals(GroupBatchException.URGENT_WORD, match(both).chat?.groupBatchException)
+        assertEquals(GroupBatchException.MENTION, match(both, groupRules = listOf(mentions)).chat?.groupBatchException)
+        assertEquals(GroupBatchException.MENTION, match(both, groupRules = listOf(bothEnabled)).chat?.groupBatchException)
     }
 
     @Test

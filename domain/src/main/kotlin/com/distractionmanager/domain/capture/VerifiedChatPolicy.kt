@@ -71,7 +71,7 @@ data class VerifiedChatEvidence(
     val newestPreview: NewestChatPreview,
     val newestSender: VerifiedSenderId? = null,
     val isCall: Boolean = false,
-    val newestBatchException: GroupBatchException? = null,
+    val hasVerifiedMention: Boolean = false,
 )
 
 data class VerifiedPersonRule(
@@ -89,6 +89,7 @@ data class VerifiedGroupRule(
     val group: ChatGroupKey,
     val mode: DeliveryModeRule,
     val enabledBatchExceptions: Set<GroupBatchException> = emptySet(),
+    val urgentPhrases: Set<String> = defaultGroupUrgentPhrases,
 )
 
 data class PhoneNumberTrayRule(
@@ -132,14 +133,7 @@ fun matchVerifiedChatRules(
 
     val groupKey = evidence.verifiedGroupKey()
     val groupRule = groupKey?.let { key -> groups.asSequence().filter { it.group == key }.singleOrNull() }
-    val chat =
-        groupRule?.let {
-            val exception =
-                evidence.newestBatchException?.takeIf { candidate ->
-                    it.mode.mode == DeliveryMode.BATCH && candidate in it.enabledBatchExceptions
-                }
-            ChatRuleMatch(it.mode, exception)
-        }
+    val chat = groupRule?.let { ChatRuleMatch(it.mode, it.matchBatchException(evidence)) }
 
     val direct = evidence.context as? ChatContext.Direct
     val phoneTitle = direct?.exactPhoneTitle()
@@ -154,6 +148,15 @@ fun matchVerifiedChatRules(
             }?.ruleId
 
     return VerifiedChatMatches(allow, chat, strangersRuleId)
+}
+
+private fun VerifiedGroupRule.matchBatchException(evidence: VerifiedChatEvidence): GroupBatchException? {
+    if (mode.mode != DeliveryMode.BATCH) return null
+    if (GroupBatchException.MENTION in enabledBatchExceptions && evidence.hasVerifiedMention) return GroupBatchException.MENTION
+    if (GroupBatchException.URGENT_WORD in enabledBatchExceptions && matchesGroupUrgentPhrase(evidence.newestPreview, urgentPhrases)) {
+        return GroupBatchException.URGENT_WORD
+    }
+    return null
 }
 
 /** Call for persisted inbox items. Grouping changes presentation and does not merge the saved rows. */
