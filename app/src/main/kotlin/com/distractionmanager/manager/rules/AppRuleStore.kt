@@ -63,7 +63,7 @@ internal class AppRuleStore(
             val phrase = normalizeCommerceTransactionPhrase(text) ?: return@withContext false
             val current = get(source)
             if (!current.commerceEnabled) return@withContext false
-            editRule(source, current.copy(commerceTransactions = current.commerceTransactions + phrase)).commit()
+            commitRule(source, current.copy(commerceTransactions = current.commerceTransactions + phrase), current)
         }
 
     fun configuredSources(): Set<AppSource> =
