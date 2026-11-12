@@ -244,43 +244,7 @@ class BundledInboxSearchTest {
                     }
                 }
                 val driver = BundledSQLiteDriver()
-                val sawDatabaseFull = AtomicBoolean()
-                val cappedDriver =
-                    object : SQLiteDriver {
-                        override fun open(fileName: String): SQLiteConnection {
-                            val connection = driver.open(fileName)
-                            val pages = connection.readInteger("PRAGMA page_count")
-                            assertEquals(pages, connection.readInteger("PRAGMA max_page_count = $pages"))
-                            return object : SQLiteConnection by connection {
-                                override fun prepare(sql: String): SQLiteStatement {
-                                    val statement = connection.prepare(sql)
-                                    return object : SQLiteStatement by statement {
-                                        override fun step(): Boolean =
-                                            try {
-                                                statement.step()
-                                            } catch (error: SQLException) {
-                                                if (error.message.orEmpty().contains("database or disk is full")) sawDatabaseFull.set(true)
-                                                throw error
-                                            }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                val capped =
-                    Room
-                        .databaseBuilder(context, ManagerDatabase::class.java, file.path)
-                        .setDriver(cappedDriver)
-                        .addMigrations(MigrateInboxSearchToFts5, MigrateInboxGenerationIdentity)
-                        .build()
-                try {
-                    val failure = runCatching { InboxStore(capped).unreadCount(now) }.exceptionOrNull()
-                    assertTrue("Expected a failed migration, saw $failure", failure is SQLException)
-                    // SQLite can roll back on SQLITE_FULL before Room issues its own rollback.
-                    assertTrue("Expected the driver to report SQLITE_FULL", sawDatabaseFull.get())
-                } finally {
-                    capped.close()
-                }
+                assertMigrationRunsOutOfSpace(file.path, now, driver)
 
                 driver.open(file.path).use { old ->
                     assertEquals(9, old.readInteger("PRAGMA user_version"))
@@ -302,6 +266,111 @@ class BundledInboxSearchTest {
                 SQLiteDatabase.deleteDatabase(file)
             }
         }
+
+    @Test
+    fun fullDatabaseDuringIdentityUpgradePreservesOldIndexAndAllowsRetry() =
+        runBlocking {
+            val context = instrumentation.targetContext
+            val name = "bundled-v18-full-test.db"
+            val file = context.getDatabasePath(name)
+            val now = Instant.ofEpochMilli(2_000)
+            val driver = BundledSQLiteDriver()
+            context.deleteDatabase(name)
+            try {
+                migration.createDatabase(name, 18).close()
+                driver.open(file.path).use { old ->
+                    old.createInboxSearch()
+                    old.execSQL(
+                        """
+                        INSERT INTO inbox_entry
+                            (id, sourcePackage, profileId, sourceKey, generation, postedAtMillis, savedAtMillis,
+                             title, preview, reason, ordinaryDisposition)
+                        VALUES (1, 'com.example.synthetic', 0, 'legacy', 1, 1000, 1000,
+                                'Legacy alert', 'Identity recovery fixture', 'APP_MODE', 'BATCH')
+                        """.trimIndent(),
+                    )
+                    old.prepare(INSERT_INBOX_SEARCH).use { index ->
+                        index.bindInboxSearch(1, "com.example.synthetic", null, null, "Legacy alert", "Identity recovery fixture")
+                        index.step()
+                    }
+                }
+
+                assertMigrationRunsOutOfSpace(file.path, now, driver)
+                driver.open(file.path).use { old ->
+                    assertEquals(18, old.readInteger("PRAGMA user_version"))
+                    assertEquals(1, old.readInteger("SELECT count(*) FROM inbox_search WHERE inbox_search MATCH 'recovery'"))
+                    assertEquals(
+                        1,
+                        old.readInteger(
+                            "SELECT count(*) FROM sqlite_master WHERE name='index_inbox_entry_sourcePackage_profileId_sourceKey_generation'",
+                        ),
+                    )
+                    assertEquals(0, old.readInteger("SELECT count(*) FROM sqlite_master WHERE name='inbox_generation'"))
+                }
+
+                val recovered = ManagerDatabase.open(context, file)
+                try {
+                    val store = InboxStore(recovered)
+                    val existing = store.search("recovery", history = false, now).single()
+                    assertEquals("Identity recovery fixture", existing.preview)
+                    assertNull(store.save(existing.copy(id = 0)))
+                    checkNotNull(store.save(existing.copy(id = 0, generation = 2)))
+                    assertEquals(2, store.unreadCount(now))
+                    recovered.fixtureQuery("PRAGMA integrity_check") {
+                        assertTrue(it.step())
+                        assertEquals("ok", it.getText(0))
+                    }
+                } finally {
+                    recovered.close()
+                }
+            } finally {
+                context.deleteDatabase(name)
+            }
+        }
+
+    private suspend fun assertMigrationRunsOutOfSpace(
+        path: String,
+        now: Instant,
+        driver: BundledSQLiteDriver,
+    ) {
+        val sawDatabaseFull = AtomicBoolean()
+        val cappedDriver =
+            object : SQLiteDriver {
+                override fun open(fileName: String): SQLiteConnection {
+                    val connection = driver.open(fileName)
+                    val pages = connection.readInteger("PRAGMA page_count")
+                    assertEquals(pages, connection.readInteger("PRAGMA max_page_count = $pages"))
+                    return object : SQLiteConnection by connection {
+                        override fun prepare(sql: String): SQLiteStatement {
+                            val statement = connection.prepare(sql)
+                            return object : SQLiteStatement by statement {
+                                override fun step(): Boolean =
+                                    try {
+                                        statement.step()
+                                    } catch (error: SQLException) {
+                                        if (error.message.orEmpty().contains("database or disk is full")) sawDatabaseFull.set(true)
+                                        throw error
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
+        val capped =
+            Room
+                .databaseBuilder(instrumentation.targetContext, ManagerDatabase::class.java, path)
+                .setDriver(cappedDriver)
+                .addMigrations(MigrateInboxSearchToFts5, MigrateInboxGenerationIdentity)
+                .build()
+        try {
+            val failure = runCatching { InboxStore(capped).unreadCount(now) }.exceptionOrNull()
+            assertTrue("Expected a failed migration, saw $failure", failure is SQLException)
+            // SQLite can roll back on SQLITE_FULL before Room issues its own rollback.
+            assertTrue("Expected the driver to report SQLITE_FULL", sawDatabaseFull.get())
+        } finally {
+            capped.close()
+        }
+    }
 
     private fun SQLiteConnection.readInteger(sql: String): Int =
         prepare(sql).use {
