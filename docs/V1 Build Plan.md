@@ -353,6 +353,8 @@ adb shell am instrument -w -r -e measureInboxStorage true \
 
 **Search storage alternatives.** Narrowing FTS4 update triggers to indexed columns reduced the API 36 fixture's checkpointed size from 156.3 MB to 155.5 MB, and the sampled peak rose to 184.0 MB. The app keeps the existing triggers.
 
+**Room v17 to v18 group rules.** API 28 and 36 opened a v17 fixture through the production database builder. The migrated rules retained their IDs, profile, Batch settings and custom or default urgent phrases. Both started with the new name-match fallback off, and the database integrity checks passed.
+
 A host SQLite 3.51 comparison used the same 90,000 previews and matched the fixture's 88,704,211 UTF-8 input bytes. FTS4 reached 159,481,696 peak bytes. FTS5 with a contentless-delete index, row-level detail, and compressed previews reached 83,105,360 peak bytes and 77,365,248 checkpointed bytes. Both passed scoped prefix lookup, byte-for-byte preview recovery, deletion, rollback, and integrity checks. The FTS5 prototype indexes the original text and avoids storing a separate plaintext token list. [SQLite FTS5 contentless-delete and detail options](https://www.sqlite.org/fts5.html)
 
 The Android 9 and 16 platform SQLite shells both rejected FTS5 as unavailable. On those same ARM64 emulators, AndroidX SQLite Bundled 2.6.2 passed contentless-delete FTS5 prefix, multilingual match, rollback, deletion and integrity checks. It also reopened an existing platform Room v9 Inbox, read an exact compressed preview through FTS4, and moved the row to History. The optimized unsigned APK measured 7,262,120 bytes with all four native ABIs and passed the APK verifier. [AndroidX SQLite release notes](https://developer.android.com/jetpack/androidx/releases/sqlite#2.6.2)

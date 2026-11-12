@@ -10,6 +10,11 @@ import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
+import com.distractionmanager.domain.capture.DeliveryMode
+import com.distractionmanager.domain.capture.GroupBatchException
+import com.distractionmanager.domain.capture.defaultGroupUrgentPhrases
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -86,6 +91,53 @@ class BundledInboxSearchTest {
                     assertTrue(store.history(now).isEmpty())
                 } finally {
                     bundled.close()
+                }
+            } finally {
+                SQLiteDatabase.deleteDatabase(file)
+            }
+        }
+
+    @Test
+    fun groupRuleUpgradePreservesSettingsWithNameFallbackOff() =
+        runBlocking {
+            val context = instrumentation.targetContext
+            val name = "bundled-v17-group-rules-test.db"
+            val file = context.getDatabasePath(name)
+            val source = ChatSource("com.example.synthetic.upgrade", 7)
+            context.deleteDatabase(name)
+            try {
+                migration.createDatabase(name, 17).use { old ->
+                    old.execSQL(
+                        """
+                        INSERT INTO verified_group_rule
+                            (id, sourcePackage, profileId, conversationId, mode, allowMentions, allowUrgentWords, urgentPhrasesJson)
+                        VALUES (21, ?, 7, 'custom-fixture', 'BATCH', 1, 1, '["meeting moved"]'),
+                               (22, ?, 7, 'default-fixture', 'BATCH', 0, 1, NULL)
+                        """.trimIndent(),
+                        arrayOf(source.packageName, source.packageName),
+                    )
+                }
+                val database = ManagerDatabase.open(context, file)
+                try {
+                    val rules = GroupRuleStore(database, InboxStore(database))
+                    val custom = checkNotNull(rules.ruleFor(ChatGroupKey(source, "custom-fixture"))).captureRule()
+                    val defaults = checkNotNull(rules.ruleFor(ChatGroupKey(source, "default-fixture"))).captureRule()
+
+                    assertEquals(21L, custom.mode.ruleId)
+                    assertEquals(DeliveryMode.BATCH, custom.mode.mode)
+                    assertEquals(setOf(GroupBatchException.MENTION, GroupBatchException.URGENT_WORD), custom.enabledBatchExceptions)
+                    assertEquals(setOf("meeting moved"), custom.urgentPhrases)
+                    assertNull(custom.mentionFallbackName)
+                    assertEquals(22L, defaults.mode.ruleId)
+                    assertEquals(defaultGroupUrgentPhrases, defaults.urgentPhrases)
+                    assertNull(defaults.mentionFallbackName)
+                    assertTrue(rules.rules(source.packageName, 0).isEmpty())
+                    database.fixtureQuery("PRAGMA integrity_check") { rows ->
+                        assertTrue(rows.step())
+                        assertEquals("ok", rows.getText(0))
+                    }
+                } finally {
+                    database.close()
                 }
             } finally {
                 SQLiteDatabase.deleteDatabase(file)
