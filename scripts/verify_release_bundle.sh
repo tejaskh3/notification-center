@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-    echo "Usage: bash scripts/verify_release_bundle.sh BUNDLETOOL_JAR RELEASE_AAB" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+    echo "Usage: bash scripts/verify_release_bundle.sh BUNDLETOOL_JAR RELEASE_AAB [UPLOAD_SIGNER_SHA256]" >&2
     exit 2
 fi
 
@@ -19,3 +19,8 @@ if native.get("enabled") is not True or native.get("alignment") != "PAGE_ALIGNME
     sys.exit("Release bundle must request uncompressed native libraries with PAGE_ALIGNMENT_16K")
 print("Release bundle passed validation and requests 16 KB alignment for uncompressed native libraries")
 '
+
+if [[ $# -eq 3 ]]; then
+    scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+    java "$scripts_dir/VerifyBundleSigner.java" "$bundle" "$3"
+fi
