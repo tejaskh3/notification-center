@@ -3,6 +3,7 @@ package com.distractionmanager.manager.capture
 import android.app.Notification
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Telephony
@@ -59,16 +60,19 @@ internal fun readAndroidSafetyEvidence(
 ): NotificationSafetyInput {
     val extras = notification.extras ?: Bundle.EMPTY
     val isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+    val category = notification.category
     val alert =
-        when (notification.category) {
-            Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM -> AlertTextEvidence(SafetyEvidence.PROTECTED)
-            Notification.CATEGORY_NAVIGATION ->
-                if (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) {
-                    AlertTextEvidence(SafetyEvidence.PROTECTED)
-                } else {
-                    classifyAlertText(extras, classifyText)
-                }
-            else -> classifyAlertText(extras, classifyText)
+        if (category == Notification.CATEGORY_CALL ||
+            category == Notification.CATEGORY_ALARM ||
+            (category == Notification.CATEGORY_NAVIGATION && notification.flags and Notification.FLAG_ONGOING_EVENT != 0) ||
+            (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    extras.getString(Notification.EXTRA_TEMPLATE) == Notification.CallStyle::class.java.name
+            )
+        ) {
+            AlertTextEvidence(SafetyEvidence.PROTECTED)
+        } else {
+            classifyAlertText(extras, classifyText)
         }
     if (alert.evidence == SafetyEvidence.PROTECTED || isGroupSummary) {
         return NotificationSafetyInput(sourceContext, alert.evidence, emptyList(), isGroupSummary)
