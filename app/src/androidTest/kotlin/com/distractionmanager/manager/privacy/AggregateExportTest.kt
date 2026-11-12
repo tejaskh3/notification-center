@@ -112,6 +112,28 @@ class AggregateExportTest {
     }
 
     @Test
+    fun marksTheKnownInterruptionWithoutInventingMissingObservations() {
+        val days =
+            projectAggregateExportDays(
+                UsageHourTotals(emptyMap(), emptyList()),
+                listOf(
+                    DailyNotificationCountRecord("com.example.app", 0, start.toEpochDay(), 2, 0, 0),
+                    DailyNotificationCountRecord("com.example.app", 0, start.plusDays(2).toEpochDay(), 3, 0, 0),
+                ),
+                lastCountInterruption = start,
+            )
+        val exported = JSONObject(serializeAggregateExport(start, end, days)).getJSONArray("days")
+        assertEquals(2, exported.length())
+        val interrupted = exported.getJSONObject(0)
+        assertEquals(start.toString(), interrupted.getString("date"))
+        val coverage = interrupted.getJSONObject("coverage")
+        assertEquals("partial", coverage.getString("notifications"))
+        assertTrue(coverage.getBoolean("notificationCountingInterrupted"))
+        assertEquals(2L, interrupted.getJSONObject("notifications").getLong("observed"))
+        assertTrue(!exported.getJSONObject(1).getJSONObject("coverage").has("notificationCountingInterrupted"))
+    }
+
+    @Test
     fun emptyExportPreservesItsRequestedPeriod() {
         val export = JSONObject(serializeAggregateExport(start, end, emptyMap()))
         assertEquals(start.toString(), export.getJSONObject("period").getString("startInclusive"))

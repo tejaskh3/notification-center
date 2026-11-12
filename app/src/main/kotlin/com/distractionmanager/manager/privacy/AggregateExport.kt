@@ -46,6 +46,7 @@ data class DailyAggregate(
     val screenOnMillis: Long?,
     val unlockProxyCount: Long?,
     val byPackage: Map<String, AppDailyAggregate>,
+    val notificationCountingInterrupted: Boolean = false,
 ) {
     init {
         require(screenOnMillis == null || screenOnMillis >= 0)
@@ -101,7 +102,8 @@ private fun DailyAggregate.toJson(date: LocalDate): JSONObject {
             "coverage",
             JSONObject()
                 .put("notifications", notificationCoverage.jsonValue)
-                .put("usage", usageCoverage.jsonValue),
+                .put("usage", usageCoverage.jsonValue)
+                .apply { if (notificationCountingInterrupted) put("notificationCountingInterrupted", true) },
         ).put("notifications", notifications?.toJson() ?: JSONObject.NULL)
         .put("screenOnMillis", screenOnMillis ?: JSONObject.NULL)
         .put("unlockProxyCount", unlockProxyCount ?: JSONObject.NULL)

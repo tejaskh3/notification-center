@@ -144,6 +144,9 @@ internal fun AggregateExportControls() {
                 ) {
                     Text(stringResource(R.string.aggregate_export_dates, reviewed.startInclusive, reviewed.endExclusive.minusDays(1)))
                     Text(stringResource(R.string.aggregate_export_preview, reviewed.days.size))
+                    if (reviewed.days.values.any(DailyAggregate::notificationCountingInterrupted)) {
+                        Text(stringResource(R.string.aggregate_export_interruption))
+                    }
                     ExportSectionOption(
                         includeRules,
                         enabled = !busy,
@@ -258,7 +261,10 @@ private suspend fun loadAggregatePreview(
     val endExclusive = today.plusDays(1)
     val usage = app.usageStore.totals(firstDay, today)
     val notifications = app.notificationCountStore.snapshot(firstDay, endExclusive)
-    val days = projectAggregateExportDays(usage, notifications.rows)
+    val lastInterruption =
+        app.setupStore.lastCountInterruption.value
+            ?.let(LocalDate::ofEpochDay)
+    val days = projectAggregateExportDays(usage, notifications.rows, lastInterruption)
     return AggregatePreview(firstDay, endExclusive, days, rules, schedules, inboxCount)
 }
 
