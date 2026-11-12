@@ -3,7 +3,6 @@ package com.distractionmanager.manager.capture
 import android.app.Notification
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.Process
 import android.provider.Telephony
@@ -75,8 +74,14 @@ internal fun readAndroidSafetyEvidence(
         return NotificationSafetyInput(sourceContext, alert.evidence, emptyList(), isGroupSummary)
     }
 
-    val messages = readMessages(context, notification, extras)
-    val messageEvidence = messages.texts.map { it?.takeIf(CharSequence::isNotBlank)?.let(classifyText) ?: SafetyEvidence.INCONCLUSIVE }
+    val messages = readAndroidMessagingStyle(context, notification, extras)
+    val messageEvidence =
+        messages.style
+            ?.let { style ->
+                (style.historicMessages + style.messages).map { message ->
+                    message.text?.takeIf(CharSequence::isNotBlank)?.let(classifyText) ?: SafetyEvidence.INCONCLUSIVE
+                }
+            }.orEmpty()
     // Standard extras do not describe the full content of a custom layout.
     return if (alert.incomplete || messages.incomplete || notification.hasOpaqueLayout()) {
         NotificationSafetyInput(
@@ -133,46 +138,4 @@ private fun classifyAlertText(
             else -> SafetyEvidence.INCONCLUSIVE
         }
     return AlertTextEvidence(classification, incomplete)
-}
-
-private data class MessageTexts(
-    val texts: List<CharSequence?> = emptyList(),
-    val incomplete: Boolean = false,
-)
-
-@Suppress("DEPRECATION") // Array lengths detect silently skipped message bundles on API 28 onward.
-private fun readMessages(
-    context: Context,
-    notification: Notification,
-    extras: Bundle,
-): MessageTexts {
-    if (!extras.containsKey(Notification.EXTRA_MESSAGES) &&
-        !extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES) &&
-        extras.getString(Notification.EXTRA_TEMPLATE) != Notification.MessagingStyle::class.java.name
-    ) {
-        return MessageTexts()
-    }
-
-    return try {
-        val current = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        val history = extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
-        val style = Notification.Builder.recoverBuilder(context, notification.clone()).style as? Notification.MessagingStyle
-        if (style == null) return MessageTexts(incomplete = true)
-
-        val incomplete =
-            current.isNullOrEmpty() ||
-                style.messages.size != current.size ||
-                (extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES) && history == null) ||
-                style.historicMessages.size != (history?.size ?: 0)
-        MessageTexts(
-            texts = (style.historicMessages + style.messages).map { it.text },
-            incomplete = incomplete,
-        )
-    } catch (_: BadParcelableException) {
-        MessageTexts(incomplete = true)
-    } catch (_: ClassCastException) {
-        MessageTexts(incomplete = true)
-    } catch (_: IllegalArgumentException) {
-        MessageTexts(incomplete = true)
-    }
 }
