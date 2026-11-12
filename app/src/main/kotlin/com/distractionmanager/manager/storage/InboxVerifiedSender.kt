@@ -15,6 +15,12 @@ internal data class InboxVerifiedSender(
     @ColumnInfo(name = "Scope") val scope: SenderIdScope,
     @ColumnInfo(name = "Value") val value: String,
 ) {
+    fun toVerifiedSenderId(): VerifiedSenderId =
+        when (kind) {
+            InboxSenderIdKind.STABLE_ID -> VerifiedSenderId.StableId(value, scope)
+            InboxSenderIdKind.CONFIRMED_PHONE -> VerifiedSenderId.ConfirmedPhone(value, scope)
+        }
+
     companion object {
         fun from(sender: VerifiedSenderId): InboxVerifiedSender =
             when (sender) {
