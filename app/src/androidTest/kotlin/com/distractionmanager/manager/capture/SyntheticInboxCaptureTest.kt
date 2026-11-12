@@ -783,11 +783,13 @@ class SyntheticInboxCaptureTest {
             }
         }
 
-        compose.onNodeWithText("Find an app").performTextReplacement("synthetic.savedgroup")
+        val list = compose.onNode(hasScrollAction())
+        val sourceKey = "${source.profileId}:${source.packageName}"
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(source.packageName).fetchSemanticsNodes().isNotEmpty()
+            list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](sourceKey) >= 0
         }
-        compose.onNodeWithText(source.packageName).performScrollTo().performClick()
+        list.performScrollToKey(sourceKey)
+        compose.onNodeWithText(source.packageName).performSemanticsAction(SemanticsActions.OnClick)
         val remove = "Remove Group rule $ruleId (Batch)"
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(remove).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Saved message: $title").assertDoesNotExist()
