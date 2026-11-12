@@ -135,6 +135,41 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
+    fun failedSourceLaunchShowsFeedbackWhenTheInboxHeaderIsOffScreen() {
+        val store = InboxStore(database)
+        save(trial, rollback = false)
+        val id = runBlocking { store.active(now).single().id }
+        repeat(8) { index ->
+            save(SyntheticTrial(100L + index, now.toEpochMilli() + index + 1), rollback = false)
+        }
+        compose.setContent {
+            ManagerTheme {
+                InboxRoute(
+                    store = store,
+                    resumeRevision = 0,
+                    openAccessSettings = {},
+                    openAppRules = {},
+                    openSource = { SourceHandoffResult.UNAVAILABLE },
+                    openInsights = {},
+                )
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+        compose.waitUntil(timeoutMillis = 5_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](id) >= 0 }
+        list.performScrollToKey(id)
+        compose.onNodeWithText("Inbox").assertDoesNotExist()
+        compose.onNodeWithText(title).performClick()
+
+        val error = compose.onNodeWithText("The source app could not be opened. This notification is still in your inbox.")
+        error.assertIsDisplayed()
+        val entry = runBlocking { checkNotNull(store.activeEntry(id, now)) }
+        assertEquals(null, entry.readAtMillis)
+        compose.onNodeWithText("Dismiss").performClick()
+        error.assertDoesNotExist()
+    }
+
+    @Test
     fun committedTrialSurvivesReopenAndAppearsInActiveInbox() {
         var commitObserved = false
         val captured =
