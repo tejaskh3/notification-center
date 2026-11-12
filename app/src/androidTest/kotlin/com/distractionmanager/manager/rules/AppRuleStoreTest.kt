@@ -1,6 +1,8 @@
 package com.distractionmanager.manager.rules
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.DeliveryMode
 import kotlinx.coroutines.runBlocking
@@ -112,5 +114,37 @@ class AppRuleStoreTest {
 
             assertEquals(current.copy(commerceTransactions = setOf("order status: coupon saved")), AppRuleStore(context).get(personal))
             assertEquals(AppRuleSettings(), store.get(work))
+        }
+
+    @Test
+    fun failedCommerceSaveRestoresThePreviousRule() =
+        runBlocking {
+            val current = AppRuleSettings(commerceEnabled = true, commerceTransactions = setOf("order paid"))
+            store.save(personal, current)
+            val preferences = context.getSharedPreferences("app_rules", Context.MODE_PRIVATE)
+            val failingContext =
+                object : ContextWrapper(context) {
+                    override fun getSharedPreferences(
+                        name: String,
+                        mode: Int,
+                    ): SharedPreferences =
+                        object : SharedPreferences by preferences {
+                            override fun edit(): SharedPreferences.Editor {
+                                val delegate = preferences.edit()
+                                return object : SharedPreferences.Editor by delegate {
+                                    override fun commit(): Boolean {
+                                        // Android exposes the new value in memory even when commit returns false.
+                                        delegate.apply()
+                                        return false
+                                    }
+                                }
+                            }
+                        }
+                }
+            val failingStore = AppRuleStore(failingContext)
+            assertFalse(failingStore.addCommerceTransaction(personal, "Order delivered"))
+            assertEquals(current, store.get(personal))
+            assertTrue(store.addCommerceTransaction(personal, "Order delivered"))
+            assertEquals(setOf("order paid", "order delivered"), store.get(personal).commerceTransactions)
         }
 }
