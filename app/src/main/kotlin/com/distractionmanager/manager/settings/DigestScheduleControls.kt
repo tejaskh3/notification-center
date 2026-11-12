@@ -15,10 +15,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,6 +126,31 @@ internal fun DigestSlotList(
 ) {
     val context = LocalContext.current
     val use24HourClock = DateFormat.is24HourFormat(context)
+    var picking by remember { mutableStateOf(false) }
+    val currentMinutes by rememberUpdatedState(minutes)
+    val currentUpdate by rememberUpdatedState(update)
+    val canEdit by rememberUpdatedState(editable)
+    if (picking) {
+        DisposableEffect(context, use24HourClock) {
+            val now = LocalTime.now()
+            val dialog =
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        if (canEdit && currentMinutes.size < 4) currentUpdate(currentMinutes + (hour * 60 + minute))
+                    },
+                    now.hour,
+                    now.minute,
+                    use24HourClock,
+                )
+            dialog.setOnDismissListener { picking = false }
+            dialog.show()
+            onDispose {
+                dialog.setOnDismissListener(null)
+                dialog.dismiss()
+            }
+        }
+    }
     Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
     for (minute in minutes.sorted()) {
         val label = LocalTime.of(minute / 60, minute % 60).format(timeFormatter)
@@ -132,16 +159,7 @@ internal fun DigestSlotList(
         }
     }
     TextButton(
-        onClick = {
-            val now = LocalTime.now()
-            TimePickerDialog(
-                context,
-                { _, hour, minute -> update(minutes + (hour * 60 + minute)) },
-                now.hour,
-                now.minute,
-                use24HourClock,
-            ).show()
-        },
+        onClick = { picking = true },
         enabled = editable && minutes.size < 4,
     ) {
         Text(stringResource(R.string.digest_schedule_add_time, title))
