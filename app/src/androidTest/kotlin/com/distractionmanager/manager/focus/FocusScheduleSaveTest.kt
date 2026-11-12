@@ -3,10 +3,12 @@ package com.distractionmanager.manager.focus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -40,7 +42,8 @@ class FocusScheduleSaveTest {
             val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(5)))
             val validDraft = FocusDraft(id = 1, name = "Synthetic window", sources = setOf(FocusSource("app.synthetic.focus", 0)))
             val schedule = (validDraft.validate() as FocusDraftValidation.Ready).schedule
-            runBlocking { store.save(readAndroidClock(context), listOf(schedule)) }
+            val other = schedule.copy(name = "Another window", window = schedule.window.copy(scheduleId = 2, enabled = false))
+            runBlocking { store.save(readAndroidClock(context), listOf(schedule, other)) }
             val inbox = InboxStore(database)
             val appRules = AppRuleStore(context)
             val saveStarted = CompletableDeferred<Unit>()
@@ -61,9 +64,14 @@ class FocusScheduleSaveTest {
                 }
             }
             compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithText("Edit").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasContentDescription("Edit Synthetic window")).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("Edit").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Disable Synthetic window").performScrollTo().assertIsDisplayed()
+            compose.onNode(hasScrollAction()).performScrollToIndex(3)
+            compose.onNodeWithContentDescription("Enable Another window").performScrollTo().assertIsDisplayed()
+            compose.onNode(hasScrollAction()).performScrollToIndex(2)
+            compose.onNodeWithContentDescription("Edit Synthetic window").performScrollTo().performClick()
+            compose.onNodeWithText("Synthetic window").assertIsDisplayed()
             compose.onNodeWithText("22:00").performScrollTo().performTextReplacement("07:00")
             compose.onNodeWithText("Save schedule").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithText("Start and end times must be different.").performScrollTo().assertIsDisplayed()

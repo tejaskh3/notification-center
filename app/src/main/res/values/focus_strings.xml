@@ -14,6 +14,9 @@
     <string name="focus_edit">Edit</string>
     <string name="focus_disable">Disable</string>
     <string name="focus_enable">Enable</string>
+    <string name="focus_edit_named">Edit %1$s</string>
+    <string name="focus_disable_named">Disable %1$s</string>
+    <string name="focus_enable_named">Enable %1$s</string>
     <string name="focus_name">Schedule name</string>
     <string name="focus_sleep">Sleep</string>
     <string name="focus_work">Work</string>

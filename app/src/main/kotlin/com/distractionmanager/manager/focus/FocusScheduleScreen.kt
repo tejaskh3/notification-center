@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -164,7 +166,7 @@ internal fun FocusScheduleScreen(
                 items(saved, key = { it.window.scheduleId }) { schedule ->
                     val name = schedule.name.ifBlank { stringResource(R.string.focus_unnamed) }
                     Column {
-                        Text(name, style = MaterialTheme.typography.titleMedium)
+                        Text(name, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         Text(
                             stringResource(
                                 R.string.focus_summary,
@@ -174,17 +176,32 @@ internal fun FocusScheduleScreen(
                         )
                         if (!schedule.window.enabled) Text(stringResource(R.string.focus_disabled))
                         Row {
-                            TextButton(enabled = !saving, onClick = {
-                                filter = ""
-                                draft = schedule.toDraft()
-                            }) {
-                                Text(stringResource(R.string.focus_edit))
+                            val editLabel = stringResource(R.string.focus_edit_named, name)
+                            TextButton(
+                                modifier = Modifier.semantics { contentDescription = editLabel },
+                                enabled = !saving,
+                                onClick = {
+                                    filter = ""
+                                    draft = schedule.toDraft()
+                                },
+                            ) {
+                                Text(stringResource(R.string.focus_edit), modifier = Modifier.clearAndSetSemantics {})
                             }
-                            TextButton(enabled = !saving, onClick = {
-                                val revised = schedule.copy(window = schedule.window.copy(enabled = !schedule.window.enabled))
-                                persist(saved.map { if (it == schedule) revised else it })
-                            }) {
-                                Text(stringResource(if (schedule.window.enabled) R.string.focus_disable else R.string.focus_enable))
+                            val enabled = schedule.window.enabled
+                            val toggleLabel =
+                                stringResource(if (enabled) R.string.focus_disable_named else R.string.focus_enable_named, name)
+                            TextButton(
+                                modifier = Modifier.semantics { contentDescription = toggleLabel },
+                                enabled = !saving,
+                                onClick = {
+                                    val revised = schedule.copy(window = schedule.window.copy(enabled = !enabled))
+                                    persist(saved.map { if (it == schedule) revised else it })
+                                },
+                            ) {
+                                Text(
+                                    stringResource(if (enabled) R.string.focus_disable else R.string.focus_enable),
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
                             }
                         }
                     }
