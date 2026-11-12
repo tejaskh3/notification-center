@@ -13,6 +13,10 @@ import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.DeliveryModeRule
 import com.distractionmanager.domain.capture.GroupBatchException
 import com.distractionmanager.domain.capture.VerifiedGroupRule
+import com.distractionmanager.domain.capture.defaultGroupUrgentPhrases
+import com.distractionmanager.domain.capture.normalizeGroupUrgentPhrase
+import org.json.JSONArray
+import org.json.JSONException
 import java.time.Instant
 
 @Entity(
@@ -27,6 +31,7 @@ internal data class GroupRuleRecord(
     val allowMentions: Boolean,
     val allowUrgentWords: Boolean,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val urgentPhrasesJson: String? = null,
 ) {
     fun captureRule(): VerifiedGroupRule =
         VerifiedGroupRule(
@@ -39,7 +44,20 @@ internal data class GroupRuleRecord(
                         if (allowUrgentWords) add(GroupBatchException.URGENT_WORD)
                     }
                 },
+            urgentPhrases = readUrgentPhrases(urgentPhrasesJson),
         )
+}
+
+private fun readUrgentPhrases(stored: String?): Set<String> {
+    if (stored == null) return defaultGroupUrgentPhrases
+    return try {
+        val phrases = JSONArray(stored)
+        (0 until phrases.length()).mapNotNullTo(mutableSetOf()) { index ->
+            (phrases.opt(index) as? String)?.let(::normalizeGroupUrgentPhrase)
+        }
+    } catch (_: JSONException) {
+        emptySet()
+    }
 }
 
 internal data class GroupRuleSummary(
@@ -121,12 +139,20 @@ internal class GroupRuleStore(
         now: Instant,
         mode: DeliveryMode,
         exceptions: Set<GroupBatchException> = emptySet(),
+        urgentPhrases: Set<String>? = null,
     ): Long? =
         database.writeTransaction {
             val cutoff = inboxRetentionCutoff(now, inbox.configuredRetentionDays())
             val entry = database.inboxDao().activeEntry(entryId, cutoff) ?: return@writeTransaction null
             val group = entry.verifiedGroup() ?: return@writeTransaction null
             val existing = dao.find(entry.sourcePackage, entry.profileId, group.stableConversationId)
+            val normalizedPhrases = urgentPhrases?.mapNotNull(::normalizeGroupUrgentPhrase)?.toSet()
+            val storedPhrases =
+                when (normalizedPhrases) {
+                    null -> existing?.urgentPhrasesJson
+                    defaultGroupUrgentPhrases -> null
+                    else -> JSONArray(normalizedPhrases.sorted()).toString()
+                }
             val rule =
                 GroupRuleRecord(
                     sourcePackage = entry.sourcePackage,
@@ -136,6 +162,7 @@ internal class GroupRuleStore(
                     allowMentions = mode == DeliveryMode.BATCH && GroupBatchException.MENTION in exceptions,
                     allowUrgentWords = mode == DeliveryMode.BATCH && GroupBatchException.URGENT_WORD in exceptions,
                     id = existing?.id ?: 0,
+                    urgentPhrasesJson = storedPhrases,
                 )
             if (existing == null) {
                 dao.insert(rule)
