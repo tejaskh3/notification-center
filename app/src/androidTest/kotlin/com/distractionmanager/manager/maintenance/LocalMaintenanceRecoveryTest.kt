@@ -33,6 +33,7 @@ class LocalMaintenanceRecoveryTest {
 
         val listener = ComponentName(app, AccessStatusNotificationListener::class.java)
         val connected = AccessStatusNotificationListener.connected
+        val counting = AccessStatusNotificationListener.countingActive
         val workManager = WorkManager.getInstance(app)
         runBlocking {
             withTimeout(15_000) { connected.first { it } }
@@ -46,14 +47,18 @@ class LocalMaintenanceRecoveryTest {
             app.setupStore.completeManualSetup()
             runMaintenance(workManager)
             withTimeout(15_000) { connected.first { it } }
+            assertFalse(counting.value)
 
             app.setupStore.setNotificationCountsEnabled(true)
+            withTimeout(15_000) { counting.first { it } }
             NotificationListenerService.requestUnbind(listener)
-            withTimeout(15_000) { connected.first { !it } }
+            withTimeout(15_000) { counting.first { !it } }
+            assertFalse(connected.value)
             val interruptionDay = LocalDate.now().toEpochDay()
             assertEquals(interruptionDay, app.setupStore.lastCountInterruption.value)
             runMaintenance(workManager)
-            withTimeout(15_000) { connected.first { it } }
+            withTimeout(15_000) { counting.first { it } }
+            assertTrue(connected.value)
             assertEquals(interruptionDay, SetupStore(app).lastCountInterruption.value)
         }
     }
