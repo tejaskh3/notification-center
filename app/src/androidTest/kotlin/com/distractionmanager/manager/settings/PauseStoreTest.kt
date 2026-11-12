@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.digest.DigestClockReading
 import org.junit.Assert.assertEquals
@@ -90,6 +91,66 @@ class PauseStoreTest {
             assertFalse(store.resume(reading, oldGeneration))
             assertNull(store.lastDeadline())
             assertTrue(store.activate(PausePeriod.ONE_HOUR, reading, ZoneId.of("UTC"), store.generation))
+        } finally {
+            context.deleteSharedPreferences(fileName)
+        }
+    }
+
+    @Test
+    fun failedPauseAndResumeKeepThePreviousDeadlineUntilRetrySucceeds() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fileName = "pause-write-failure-test-${UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+        val failingPreferences =
+            object : SharedPreferences by preferences {
+                override fun edit(): SharedPreferences.Editor {
+                    val delegate = preferences.edit()
+                    return object : SharedPreferences.Editor by delegate {
+                        override fun putLong(
+                            key: String,
+                            value: Long,
+                        ) = this.also { delegate.putLong(key, value) }
+
+                        override fun putInt(
+                            key: String,
+                            value: Int,
+                        ) = this.also { delegate.putInt(key, value) }
+
+                        override fun putBoolean(
+                            key: String,
+                            value: Boolean,
+                        ) = this.also { delegate.putBoolean(key, value) }
+
+                        override fun remove(key: String) = this.also { delegate.remove(key) }
+
+                        override fun commit(): Boolean {
+                            // Android exposes edited values in memory even on a failed commit.
+                            delegate.apply()
+                            return false
+                        }
+                    }
+                }
+            }
+        val store = PauseStore(preferences)
+        val failingStore = PauseStore(failingPreferences)
+        val start = DigestClockReading(Instant.parse("2026-11-11T09:00:00Z"), 60_000, 7)
+        val zone = ZoneId.of("Asia/Kolkata")
+        try {
+            assertFalse(failingStore.activate(PausePeriod.THIRTY_MINUTES, start, zone))
+            assertNull(store.lastDeadline())
+            assertTrue(store.activate(PausePeriod.THIRTY_MINUTES, start, zone))
+            val pause = preferences.all
+
+            val advanced = start.copy(wallTime = start.wallTime.plusSeconds(3_600), elapsedRealtimeMillis = 660_000)
+            assertFalse(failingStore.activate(PausePeriod.UNTIL_TOMORROW, advanced, zone))
+            assertEquals(pause, preferences.all)
+            assertFalse(failingStore.resume(advanced))
+            assertEquals(pause, preferences.all)
+            assertEquals(advanced.wallTime.plusSeconds(1_200), store.activeUntil(advanced))
+
+            assertTrue(store.resume(advanced))
+            assertNull(store.activeUntil(advanced))
+            assertEquals(advanced.wallTime, store.lastDeadline(advanced))
         } finally {
             context.deleteSharedPreferences(fileName)
         }
