@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -11,6 +12,27 @@ class FocusScheduleTest {
     private val newYork = ZoneId.of("America/New_York")
     private val friday = setOf(DayOfWeek.FRIDAY)
     private val sunday = setOf(DayOfWeek.SUNDAY)
+
+    @Test
+    fun closedDatesAccountForOvernightDeliveryAndOverlappingHold() {
+        val start = LocalDate.of(2026, 11, 13)
+        val delivery = window(FocusWindowKind.DELIVERY, start = 22 * 60, end = 7 * 60)
+        val hold = window(FocusWindowKind.HOLD, start = 0, end = 7 * 60, days = setOf(DayOfWeek.SATURDAY))
+        val dates = start..start.plusDays(2)
+
+        assertEquals(listOf(start.plusDays(2)), closedFocusDates(listOf(delivery), dates, ZoneOffset.UTC))
+        assertEquals(listOf(start.plusDays(1), start.plusDays(2)), closedFocusDates(listOf(delivery, hold), dates, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun springForwardCanRemoveTheOnlyDeliveryTimeOnADate() {
+        val date = LocalDate.of(2026, 3, 8)
+        val skipped = window(FocusWindowKind.DELIVERY, start = 2 * 60, end = 3 * 60, days = sunday)
+        val spanning = window(FocusWindowKind.DELIVERY, start = 2 * 60, end = 4 * 60, days = sunday)
+
+        assertEquals(listOf(date), closedFocusDates(listOf(skipped), date..date, newYork))
+        assertEquals(emptyList<LocalDate>(), closedFocusDates(listOf(spanning), date..date, newYork))
+    }
 
     @Test
     fun deliveryWindowStartsInclusivelyAndEndsExclusively() {
