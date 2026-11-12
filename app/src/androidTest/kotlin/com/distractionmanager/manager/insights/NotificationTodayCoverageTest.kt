@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
@@ -64,6 +65,48 @@ class NotificationTodayCoverageTest {
                 compose.onAllNodesWithText("Observed notifications: 5").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Observed notifications: 5").assertIsDisplayed()
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun showsObservedCountsByAppOnDemand() {
+        val database = ManagerDatabase.inMemory(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            val store = NotificationCountStore(database)
+            val today = LocalDate.now()
+            runBlocking {
+                store.record(
+                    expectedRevision = 0,
+                    observed =
+                        listOf(
+                            ObservedNotificationCount(NotificationCountSource("app.synthetic.chat", 0), today, 3),
+                            ObservedNotificationCount(NotificationCountSource("app.synthetic.store", 0), today, 6),
+                            ObservedNotificationCount(NotificationCountSource("app.synthetic.old", 0), today.minusDays(1), 10),
+                        ),
+                )
+            }
+            compose.setContent {
+                ManagerTheme { NotificationTodayRoute(store, coverageInterrupted = false) }
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Observed notifications: 9").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("app.synthetic.chat").assertDoesNotExist()
+            compose.onNodeWithText("Show counts by app").performClick()
+
+            compose.onNodeWithText("app.synthetic.chat").assertIsDisplayed()
+            compose.onNodeWithText("Observed notifications: 3").assertIsDisplayed()
+            compose.onNodeWithText("app.synthetic.store").assertIsDisplayed()
+            compose.onNodeWithText("Observed notifications: 6").assertIsDisplayed()
+            compose.onNodeWithText("app.synthetic.old").assertDoesNotExist()
+            compose.onNodeWithText("Confirmed holds:", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Left to Android:", substring = true).assertDoesNotExist()
+
+            compose.onNodeWithText("Hide counts by app").performClick()
+            compose.onNodeWithText("app.synthetic.chat").assertDoesNotExist()
+            compose.onNodeWithText("Observed notifications: 9").assertIsDisplayed()
         } finally {
             database.close()
         }

@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,10 +32,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DailyNotificationCountRecord
 import com.distractionmanager.manager.storage.NotificationCountStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal data class ObservedNotificationTotals(
@@ -52,6 +56,18 @@ internal fun summarizeObservedNotifications(rows: List<DailyNotificationCountRec
     )
 }
 
+private data class AppNotificationTotals(
+    val packageName: String,
+    val totals: ObservedNotificationTotals,
+)
+
+private fun summarizeNotificationsByApp(rows: List<DailyNotificationCountRecord>): List<AppNotificationTotals> =
+    rows
+        .groupBy(DailyNotificationCountRecord::sourcePackage)
+        .mapNotNull { (packageName, appRows) ->
+            summarizeObservedNotifications(appRows)?.let { AppNotificationTotals(packageName, it) }
+        }.sortedWith(compareByDescending<AppNotificationTotals> { it.totals.observed }.thenBy { it.packageName })
+
 private sealed interface NotificationTodayState {
     data object Loading : NotificationTodayState
 
@@ -61,6 +77,7 @@ private sealed interface NotificationTodayState {
 
     data class Observed(
         val totals: ObservedNotificationTotals,
+        val apps: List<AppNotificationTotals>,
     ) : NotificationTodayState
 }
 
@@ -70,6 +87,7 @@ internal fun NotificationTodayRoute(
     coverageInterrupted: Boolean,
 ) {
     val state = remember(store) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
+    val expanded = rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current.applicationContext
     LaunchedEffect(state, lifecycle, context) {
@@ -81,7 +99,12 @@ internal fun NotificationTodayRoute(
                     state.value = NotificationTodayState.Failed
                 }.collect { rows ->
                     val totals = summarizeObservedNotifications(rows)
-                    state.value = if (totals == null) NotificationTodayState.Unavailable else NotificationTodayState.Observed(totals)
+                    state.value =
+                        if (totals == null) {
+                            NotificationTodayState.Unavailable
+                        } else {
+                            NotificationTodayState.Observed(totals, summarizeNotificationsByApp(rows))
+                        }
                 }
         }
     }
@@ -95,9 +118,13 @@ internal fun NotificationTodayRoute(
                 NotificationTodayState.Failed ->
                     Text(stringResource(R.string.insights_notifications_failed), color = MaterialTheme.colorScheme.error)
                 is NotificationTodayState.Observed -> {
-                    Text(stringResource(R.string.insights_notifications_observed, current.totals.observed))
-                    current.totals.leftToAndroid?.let { Text(stringResource(R.string.insights_notifications_left_to_android, it)) }
-                    current.totals.confirmedHeld?.let { Text(stringResource(R.string.insights_notifications_confirmed_held, it)) }
+                    NotificationTotalsText(current.totals)
+                    val toggleLabel =
+                        if (expanded.value) R.string.insights_notifications_hide_apps else R.string.insights_notifications_show_apps
+                    TextButton(onClick = { expanded.value = !expanded.value }) {
+                        Text(stringResource(toggleLabel))
+                    }
+                    if (expanded.value) NotificationAppBreakdown(current.apps)
                 }
             }
             if (coverageInterrupted) {
@@ -109,6 +136,29 @@ internal fun NotificationTodayRoute(
             }
         }
     }
+}
+
+@Composable
+private fun NotificationAppBreakdown(apps: List<AppNotificationTotals>) {
+    val packages = LocalContext.current.applicationContext.packageManager
+    val packageNames = apps.map(AppNotificationTotals::packageName).sorted()
+    val labels = remember(packages, packageNames) { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(labels) {
+        labels.value = withContext(Dispatchers.IO) { packageNames.associateWith(packages::labelFor) }
+    }
+    apps.forEach { app ->
+        Column {
+            InsightsHeading(labels.value[app.packageName] ?: app.packageName)
+            NotificationTotalsText(app.totals)
+        }
+    }
+}
+
+@Composable
+private fun NotificationTotalsText(totals: ObservedNotificationTotals) {
+    Text(stringResource(R.string.insights_notifications_observed, totals.observed))
+    totals.leftToAndroid?.let { Text(stringResource(R.string.insights_notifications_left_to_android, it)) }
+    totals.confirmedHeld?.let { Text(stringResource(R.string.insights_notifications_confirmed_held, it)) }
 }
 
 private fun observeLocalDates(context: Context) =

@@ -6,4 +6,6 @@
     <string name="insights_notifications_observed">Observed notifications: %1$d</string>
     <string name="insights_notifications_left_to_android">Left to Android: %1$d</string>
     <string name="insights_notifications_confirmed_held">Confirmed holds: %1$d</string>
+    <string name="insights_notifications_show_apps">Show counts by app</string>
+    <string name="insights_notifications_hide_apps">Hide counts by app</string>
 </resources>
