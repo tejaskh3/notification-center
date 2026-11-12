@@ -696,6 +696,70 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
+    fun groupRuleStaysRemovableWithoutRetainingItsExpiredObservationTitle() {
+        val inbox = InboxStore(database)
+        val rules = GroupRuleStore(database, inbox)
+        val appRules = AppRuleStore(context)
+        val source = AppSource("com.example.synthetic.savedgroup", 0)
+        val group = ChatGroupKey(ChatSource(source.packageName, source.profileId.toLong()), "fixture-group")
+        val title = "Synthetic group message"
+        val ruleId =
+            runBlocking {
+                val entry =
+                    checkNotNull(
+                        inbox.save(
+                            InboxEntry(
+                                sourcePackage = source.packageName,
+                                profileId = source.profileId,
+                                sourceKey = "group-observation",
+                                generation = 1,
+                                postedAtMillis = now.toEpochMilli(),
+                                savedAtMillis = now.toEpochMilli(),
+                                title = title,
+                                preview = null,
+                                reason = "APP_MODE",
+                                ordinaryDisposition = "BATCH",
+                            ),
+                            verifiedGroup = group,
+                        ),
+                    )
+                val rule = checkNotNull(rules.saveFromActiveEntry(entry, now, DeliveryMode.BATCH))
+                assertEquals(title, rules.summaries(source.packageName, source.profileId, now).single().observationTitle)
+                val afterRetention = now.plusSeconds(31 * 24 * 60 * 60L)
+                assertEquals(null, rules.summaries(source.packageName, source.profileId, afterRetention).single().observationTitle)
+                inbox.prune(afterRetention)
+                rule
+            }
+
+        compose.setContent {
+            ManagerTheme {
+                AppRulesScreen(
+                    inbox,
+                    appRules,
+                    resumeRevision = 0,
+                    groupRules = rules,
+                    removeGroupRule = { selected, id ->
+                        rules.remove(id, selected.packageName, selected.profileId)
+                        true
+                    },
+                    backToInbox = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Find an app").performTextReplacement("synthetic.savedgroup")
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(source.packageName).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(source.packageName).performScrollTo().performClick()
+        val remove = "Remove Group rule $ruleId (Batch)"
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(remove).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Saved message: $title").assertDoesNotExist()
+        compose.onNodeWithText(remove).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group) == null } }
+    }
+
+    @Test
     fun inboxActionsWrapAndKeepMinimumSizeAtLargeText() {
         save(trial, rollback = false)
         val store = InboxStore(database)

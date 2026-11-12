@@ -42,6 +42,12 @@ internal data class GroupRuleRecord(
         )
 }
 
+internal data class GroupRuleSummary(
+    val id: Long,
+    val mode: DeliveryMode,
+    val observationTitle: String?,
+)
+
 @Dao
 internal interface GroupRuleDao {
     @Insert
@@ -67,6 +73,30 @@ internal interface GroupRuleDao {
         sourcePackage: String,
         profileId: Int,
     ): List<GroupRuleRecord>
+
+    @Query("SELECT DISTINCT sourcePackage, profileId, NULL AS sourceLabel FROM verified_group_rule")
+    suspend fun configuredSources(): List<InboxSource>
+
+    @Query(
+        """
+        SELECT rule.id, rule.mode, (
+            SELECT entry.title FROM inbox_entry AS entry
+            WHERE entry.sourcePackage = rule.sourcePackage AND entry.profileId = rule.profileId
+              AND COALESCE(entry.verifiedConversationId, entry.greetingConversationId) = rule.conversationId
+              AND entry.savedAtMillis > :cutoff
+            ORDER BY entry.postedAtMillis DESC, entry.id DESC
+            LIMIT 1
+        ) AS observationTitle
+        FROM verified_group_rule AS rule
+        WHERE rule.sourcePackage = :sourcePackage AND rule.profileId = :profileId
+        ORDER BY rule.id
+        """,
+    )
+    suspend fun summaries(
+        sourcePackage: String,
+        profileId: Int,
+        cutoff: Long,
+    ): List<GroupRuleSummary>
 
     @Query("DELETE FROM verified_group_rule WHERE id = :id AND sourcePackage = :sourcePackage AND profileId = :profileId")
     suspend fun remove(
@@ -122,6 +152,14 @@ internal class GroupRuleStore(
         sourcePackage: String,
         profileId: Int,
     ): List<GroupRuleRecord> = dao.rules(sourcePackage, profileId)
+
+    suspend fun configuredSources(): List<InboxSource> = dao.configuredSources()
+
+    suspend fun summaries(
+        sourcePackage: String,
+        profileId: Int,
+        now: Instant,
+    ): List<GroupRuleSummary> = dao.summaries(sourcePackage, profileId, inboxRetentionCutoff(now, inbox.configuredRetentionDays()))
 
     suspend fun remove(
         id: Long,

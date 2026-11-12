@@ -154,6 +154,13 @@ class MainActivity : ComponentActivity() {
                         managerApplication.appRules,
                         resumeRevision,
                         vipRules = managerApplication.vipRules,
+                        groupRules = managerApplication.groupRules,
+                        removeGroupRule = { source, id ->
+                            managerApplication.withLocalDataWrite(generation) {
+                                managerApplication.groupRules.remove(id, source.packageName, source.profileId)
+                                true
+                            } ?: false
+                        },
                         removeVip = { source, id ->
                             managerApplication.withLocalDataWrite(generation) {
                                 managerApplication.vipRules.remove(id, source.packageName, source.profileId)

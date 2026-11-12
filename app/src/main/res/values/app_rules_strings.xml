@@ -37,4 +37,10 @@
     <string name="app_rules_remove_vip">Remove VIP for %1$s</string>
     <string name="app_rules_vip_failed">Couldn’t update VIP senders.</string>
     <string name="app_rules_vip_retry">Retry VIP senders</string>
+    <string name="app_rules_groups">Group rules</string>
+    <string name="app_rules_group_label">Group rule %1$d (%2$s)</string>
+    <string name="app_rules_group_observation">Saved message: %1$s</string>
+    <string name="app_rules_remove_group">Remove %1$s</string>
+    <string name="app_rules_group_failed">Couldn’t update group rules.</string>
+    <string name="app_rules_group_retry">Retry group rules</string>
 </resources>
