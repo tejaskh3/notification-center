@@ -2,7 +2,7 @@ package com.distractionmanager.domain.capture
 
 private const val VERIFICATION_LABEL =
     """\b(?:otp|one[\s-]+time[\s-]+(?:password|passcode|code)|verification[\s-]+code|authentication[\s-]+code)\b"""
-private const val STANDALONE_CODE = """(?<![\p{L}\p{N}])[0-9]{4,8}(?![\p{L}\p{N}])"""
+private const val STANDALONE_CODE = """(?<![\p{L}\p{N}])\p{Nd}{4,8}(?![\p{L}\p{N}])"""
 private const val NEARBY_TEXT = """[^\p{N}]{0,24}"""
 
 private val visibleVerificationCode =
