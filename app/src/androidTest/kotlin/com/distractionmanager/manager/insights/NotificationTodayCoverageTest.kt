@@ -1,5 +1,6 @@
 package com.distractionmanager.manager.insights
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,9 +13,12 @@ import com.distractionmanager.manager.setup.ManagerTheme
 import com.distractionmanager.manager.storage.ManagerDatabase
 import com.distractionmanager.manager.storage.NotificationCountStore
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class NotificationTodayCoverageTest {
     @get:Rule
@@ -61,6 +65,58 @@ class NotificationTodayCoverageTest {
             }
             compose.onNodeWithText("Observed notifications: 5").assertIsDisplayed()
         } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun systemTimeZoneChangeUpdatesTheOpenCardWithoutAWrite() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("runTimeZoneChangeSmoke") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val originalZone = ZoneId.systemDefault()
+        val firstZone = ZoneId.of("Pacific/Pago_Pago")
+        val secondZone = ZoneId.of("Pacific/Kiritimati")
+
+        fun setTimeZone(zone: ZoneId) {
+            val result = instrumentation.uiAutomation.executeShellCommand("cmd alarm set-timezone ${zone.id}")
+            ParcelFileDescriptor.AutoCloseInputStream(result).bufferedReader().use { it.readText() }
+        }
+
+        val database = ManagerDatabase.inMemory(instrumentation.targetContext)
+        try {
+            setTimeZone(firstZone)
+            compose.waitUntil(timeoutMillis = 5_000) { ZoneId.systemDefault() == firstZone }
+            val store = NotificationCountStore(database)
+            val source = NotificationCountSource("app.synthetic.coverage", 0)
+            val observedAt = Instant.now()
+            runBlocking {
+                store.record(
+                    expectedRevision = 0,
+                    observed =
+                        listOf(
+                            ObservedNotificationCount(source, observedAt.atZone(firstZone).toLocalDate(), 4),
+                            ObservedNotificationCount(source, observedAt.atZone(secondZone).toLocalDate(), 7),
+                        ),
+                )
+            }
+            compose.setContent {
+                ManagerTheme {
+                    NotificationTodayRoute(store, coverageInterrupted = false)
+                }
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Observed notifications: 4").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            setTimeZone(secondZone)
+
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Observed notifications: 7").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Observed notifications: 4").assertDoesNotExist()
+            compose.onNodeWithText("Observed notifications: 7").assertIsDisplayed()
+        } finally {
+            setTimeZone(originalZone)
             database.close()
         }
     }

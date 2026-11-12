@@ -4,7 +4,7 @@ import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
 import com.distractionmanager.domain.digest.DigestDismissalEvidence
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 
 internal sealed interface NotificationCountOutcome {
@@ -52,10 +52,10 @@ internal class NotificationCountStore(
         }
     }
 
-    fun observeTodayCounts(): Flow<List<DailyNotificationCountRecord>> =
-        database.invalidationTracker.createFlow("notification_daily").map {
-            val today = LocalDate.now().toEpochDay()
-            dao.counts(today, today + 1)
+    fun observeDailyCounts(dates: Flow<LocalDate>): Flow<List<DailyNotificationCountRecord>> =
+        dates.combine(database.invalidationTracker.createFlow("notification_daily")) { date, _ ->
+            val day = date.toEpochDay()
+            dao.counts(day, day + 1)
         }
 
     suspend fun revision(): Long = dao.revision() ?: 0

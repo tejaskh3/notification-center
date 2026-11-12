@@ -1,5 +1,9 @@
 package com.distractionmanager.manager.insights
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.SQLException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,18 +17,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.storage.DailyNotificationCountRecord
 import com.distractionmanager.manager.storage.NotificationCountStore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.LocalDate
 
 internal data class ObservedNotificationTotals(
     val observed: Long,
@@ -61,10 +71,11 @@ internal fun NotificationTodayRoute(
 ) {
     val state = remember(store) { mutableStateOf<NotificationTodayState>(NotificationTodayState.Loading) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, lifecycle) {
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(state, lifecycle, context) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             store
-                .observeTodayCounts()
+                .observeDailyCounts(observeLocalDates(context))
                 .catch { failure ->
                     if (failure !is SQLException) throw failure
                     state.value = NotificationTodayState.Failed
@@ -99,3 +110,24 @@ internal fun NotificationTodayRoute(
         }
     }
 }
+
+private fun observeLocalDates(context: Context) =
+    callbackFlow {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent,
+                ) {
+                    trySend(LocalDate.now())
+                }
+            }
+        val filter =
+            IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        trySend(LocalDate.now())
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.distinctUntilChanged()
