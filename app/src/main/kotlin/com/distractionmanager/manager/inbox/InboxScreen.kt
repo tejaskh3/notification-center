@@ -52,10 +52,13 @@ import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.rules.AppSource
+import com.distractionmanager.manager.storage.INBOX_PAGE_SIZE
 import com.distractionmanager.manager.storage.InboxEntry
 import com.distractionmanager.manager.storage.InboxStore
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -129,16 +132,24 @@ internal fun InboxRoute(
     val query = search.trim()
     // An old request can only update the state allocated for its own inputs.
     val rows = remember(store, section, query, reload, resumeRevision) { mutableStateOf<InboxRows>(InboxRows.Loading) }
-    val queryTime = remember(rows) { Instant.now() }
+    val pageLoads = remember(rows) { Mutex() }
+    val loadedLimit = remember(rows) { mutableIntStateOf(INBOX_PAGE_SIZE) }
     val history = section == InboxSection.HISTORY
-    LaunchedEffect(rows) {
-        rows.value =
-            try {
-                val page = store.page(query, history, queryTime)
-                InboxRows.Loaded(page.entries, page.hasMore)
-            } catch (_: SQLException) {
-                InboxRows.Failed
+    LaunchedEffect(rows, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            store.observeChanges().collect {
+                pageLoads.withLock {
+                    rows.value =
+                        try {
+                            val page = store.page(query, history, Instant.now(), pageSize = loadedLimit.intValue)
+                            val current = rows.value as? InboxRows.Loaded
+                            InboxRows.Loaded(page.entries, page.hasMore, loadingMore = current?.loadingMore == true)
+                        } catch (_: SQLException) {
+                            InboxRows.Failed
+                        }
+                }
             }
+        }
     }
 
     fun loadMore() {
@@ -146,13 +157,22 @@ internal fun InboxRoute(
         if (!current.hasMore || current.loadingMore) return
         rows.value = current.copy(loadingMore = true, pageFailed = false)
         scope.launch {
-            rows.value =
-                try {
-                    val page = store.page(query, history, queryTime, after = current.entries.last())
-                    InboxRows.Loaded(current.entries + page.entries, page.hasMore)
-                } catch (_: SQLException) {
-                    current.copy(pageFailed = true)
+            pageLoads.withLock {
+                // A commit may refresh the rows before this load acquires the lock.
+                val latest = rows.value as? InboxRows.Loaded ?: return@withLock
+                if (!latest.hasMore) {
+                    rows.value = latest.copy(loadingMore = false)
+                    return@withLock
                 }
+                rows.value =
+                    try {
+                        val page = store.page(query, history, Instant.now(), after = latest.entries.last())
+                        loadedLimit.intValue += INBOX_PAGE_SIZE
+                        InboxRows.Loaded(latest.entries + page.entries, page.hasMore)
+                    } catch (_: SQLException) {
+                        latest.copy(loadingMore = false, pageFailed = true)
+                    }
+            }
         }
     }
 
@@ -163,7 +183,6 @@ internal fun InboxRoute(
         scope.launch {
             try {
                 action()
-                reload++
             } catch (_: SQLException) {
                 editError = R.string.inbox_edit_failed
             } finally {

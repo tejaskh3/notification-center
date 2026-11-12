@@ -115,7 +115,7 @@ class SyntheticInboxCaptureTest {
     }
 
     @Test
-    fun unreadCountUpdatesForCommittedWritesWhileInboxStaysOpen() {
+    fun rowsAndUnreadCountUpdateForCommittedWritesWhileInboxStaysOpen() {
         val store = InboxStore(database)
         compose.setContent {
             ManagerTheme {
@@ -135,12 +135,14 @@ class SyntheticInboxCaptureTest {
 
         assertTrue(captureTrial(trial, SpikeMode.HOLD, ::save) {})
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("1 unread").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("1 unread").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         val id = runBlocking { store.active(now).single().id }
         runBlocking { store.markRead(id, Instant.now()) }
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("0 unread").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Mark read").fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -224,10 +226,18 @@ class SyntheticInboxCaptureTest {
         }
         list.performScrollToKey(1L)
         compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
+
+        save(SyntheticTrial(52, now.plusMillis(1).toEpochMilli()), rollback = false)
+        list.performScrollToIndex(0)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Synthetic trial 52", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        list.performScrollToKey(1L)
+        compose.onNodeWithText("Synthetic trial 1", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun retryLoadingRecoversTheInboxAfterAStorageError() {
+    fun committedRepairRecoversTheInboxAfterAStorageError() {
         save(trial, rollback = false)
         runBlocking {
             database.fixtureExec("UPDATE inbox_entry SET compressedPreview = X'00'")
@@ -249,10 +259,10 @@ class SyntheticInboxCaptureTest {
             runCatching { compose.onNode(hasScrollAction()).performScrollToKey("inbox-load-error") }.isSuccess
         }
         compose.onNodeWithText("Could not load saved notifications.").assertIsDisplayed()
+        compose.onNodeWithText("Retry loading notifications").performScrollTo().assertIsDisplayed()
         runBlocking {
             database.fixtureExec("UPDATE inbox_entry SET compressedPreview = NULL")
         }
-        compose.onNodeWithText("Retry loading notifications").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
