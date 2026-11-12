@@ -208,9 +208,16 @@ class MainActivity : ComponentActivity() {
                                 } ?: false
                             },
                             groupRules = managerApplication.groupRules,
-                            saveGroupRule = { id, mode, exceptions, phrases ->
+                            saveGroupRule = { id, draft ->
                                 managerApplication.withLocalDataWrite(generation) {
-                                    managerApplication.groupRules.saveFromActiveEntry(id, Instant.now(), mode, exceptions, phrases) != null
+                                    managerApplication.groupRules.saveFromActiveEntry(
+                                        id,
+                                        Instant.now(),
+                                        draft.mode,
+                                        draft.exceptions,
+                                        draft.urgentPhrases,
+                                        draft.mentionFallbackName,
+                                    ) != null
                                 } ?: false
                             },
                             commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
