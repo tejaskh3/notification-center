@@ -3,8 +3,12 @@ package com.distractionmanager.manager.storage
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.ChatGroupKey
+import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.domain.capture.ObservedNotificationCount
+import com.distractionmanager.domain.capture.SenderIdScope
+import com.distractionmanager.domain.capture.VerifiedSenderId
 import com.distractionmanager.domain.digest.DigestHoldKind
 import com.distractionmanager.domain.digest.DigestOccurrence
 import com.distractionmanager.domain.digest.DigestSlotAlias
@@ -54,6 +58,7 @@ class InboxStorageMeasurementTest {
             val includeAppData = arguments.getString("measureAppDataStorage") == "true"
             val includeDigest = arguments.getString("includeDigestStorage") == "true"
             val includeInsights = arguments.getString("includeInsightsStorage") == "true"
+            val includeChatIdentity = arguments.getString("includeChatIdentityStorage") == "true"
             val turnoverDays = if (arguments.getString("measureInboxTurnover") == "true") 30 else 0
             val reduceRetention = arguments.getString("measureRetentionReduction") == "true"
             val context = instrumentation.targetContext
@@ -125,14 +130,31 @@ class InboxStorageMeasurementTest {
                     database.writeTransaction {
                         repeat(1000) { withinDay ->
                             val row = day * 1000 + withinDay + 1
+                            val source = ChatSource("com.example.synthetic.app${row % 25}", (row % 2).toLong())
                             val preview = fixturePreview(row)
+                            val verifiedChat = includeChatIdentity && row % 25 < 5
+                            val group =
+                                if (verifiedChat && row % 3 == 0) {
+                                    ChatGroupKey(source, "fixture-conversation-stable-identifier-v1-${row % 300}")
+                                } else {
+                                    null
+                                }
+                            val sender =
+                                if (verifiedChat) {
+                                    val scope = if (group == null) SenderIdScope.DIRECT else SenderIdScope.GROUP
+                                    InboxVerifiedSender.from(
+                                        VerifiedSenderId.StableId("fixture-sender-stable-identifier-v1-${row % 300}", scope),
+                                    )
+                                } else {
+                                    null
+                                }
                             previewBytes += preview.toByteArray().size
                             val id =
                                 requireNotNull(
                                     store.save(
                                         InboxEntry(
-                                            sourcePackage = "com.example.synthetic.app${row % 25}",
-                                            profileId = row % 2,
+                                            sourcePackage = source.packageName,
+                                            profileId = source.profileId.toInt(),
                                             sourceKey = "alert-key-$row",
                                             generation = 1,
                                             postedAtMillis = saved + withinDay,
@@ -144,7 +166,9 @@ class InboxStorageMeasurementTest {
                                             digestHoldKind = if (includeDigest) DigestHoldKind.ORDINARY_BATCH.name else null,
                                             sourceLabel = "Fixture ${row % 25}",
                                             senderLabel = "Synthetic sender ${row % 100}",
+                                            verifiedSender = sender,
                                         ),
+                                        verifiedGroup = group,
                                     ),
                                 )
                             if (row % 4 == 0) store.markHandled(id, Instant.ofEpochMilli(saved + 10_000))
@@ -228,6 +252,15 @@ class InboxStorageMeasurementTest {
                     assertRowCount(database, "digest_item_claim", remainingRows * 3 / 4)
                     assertRowCount(database, "confirmed_inbox_removal", remainingRows * 3 / 4)
                 }
+                if (includeChatIdentity) {
+                    database.fixtureQuery(
+                        "SELECT COUNT(verifiedSenderValue), COUNT(verifiedConversationId) FROM inbox_entry",
+                    ) { rows ->
+                        assertTrue(rows.step())
+                        assertEquals(remainingRows / 5, rows.getInt(0))
+                        assertTrue(rows.getInt(1) in 1 until rows.getInt(0))
+                    }
+                }
                 val ftsSegmentBytes =
                     database.fixtureQuery("SELECT coalesce(sum(length(block)), 0) FROM inbox_search_data") { rows ->
                         assertTrue(rows.step())
@@ -251,6 +284,7 @@ class InboxStorageMeasurementTest {
                     "rows=$remainingRows expired_rows=$expiredRows expiry_ms=$expiryMillis " +
                         "reduced_retention_rows=$removedByReduction reduction_ms=$reductionMillis " +
                         "insights_seeded=$includeInsights insights_seeded_bytes=$insightsBytes digest_seeded=$includeDigest " +
+                        "chat_identity_seeded=$includeChatIdentity " +
                         "input_preview_bytes=$previewBytes $payload fts_segment_bytes=$ftsSegmentBytes fill_peak_bytes=$fillPeak " +
                         "peak_sampled_bytes=${maximum.bytes} checkpointed_bytes=${footprint()} write_ms=$writeMillis " +
                         "prefix_search_us=$searchMicros peak_phase=${maximum.phase.name.lowercase()} " +
