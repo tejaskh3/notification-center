@@ -121,7 +121,7 @@ fun matchVerifiedChatRules(
 ): VerifiedChatMatches {
     if (!evidence.hasUsableChatContext()) return VerifiedChatMatches()
 
-    val sender = evidence.senderForContext()
+    val sender = evidence.verifiedSenderForContext()
     val allow =
         if (sender == null) {
             null
@@ -207,7 +207,8 @@ fun VerifiedChatEvidence.verifiedGroupKey(): ChatGroupKey? {
     return ChatGroupKey(source, id)
 }
 
-private fun VerifiedChatEvidence.senderForContext(): VerifiedSenderId? {
+fun VerifiedChatEvidence.verifiedSenderForContext(): VerifiedSenderId? {
+    if (!hasUsableChatContext()) return null
     val sender = newestSender ?: return null
     val matchingScope =
         when (context) {
