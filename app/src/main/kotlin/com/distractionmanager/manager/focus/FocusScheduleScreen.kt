@@ -43,6 +43,7 @@ import com.distractionmanager.domain.digest.DigestClockReading
 import com.distractionmanager.domain.digest.DigestSlotSchedule
 import com.distractionmanager.domain.digest.planDigestOccurrences
 import com.distractionmanager.domain.focus.FocusGate
+import com.distractionmanager.domain.focus.FocusWindowKind
 import com.distractionmanager.domain.focus.closedFocusDates
 import com.distractionmanager.domain.focus.evaluateFocusGate
 import com.distractionmanager.domain.focus.nextFocusOpening
@@ -58,10 +59,13 @@ import com.distractionmanager.manager.storage.ScheduledFocusWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 internal fun FocusScheduleScreen(
@@ -173,10 +177,24 @@ internal fun FocusScheduleScreen(
                         Text(name, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         Text(
                             stringResource(
+                                if (schedule.window.kind == FocusWindowKind.HOLD) R.string.focus_hold else R.string.focus_delivery,
+                            ),
+                        )
+                        Text(
+                            stringResource(
                                 R.string.focus_summary,
                                 clockText(schedule.window.startMinute),
                                 clockText(schedule.window.endMinute),
                             ),
+                        )
+                        val startDays = schedule.window.startDays
+                        Text(
+                            if (startDays.size == DayOfWeek.entries.size) {
+                                stringResource(R.string.focus_starts_every_day)
+                            } else {
+                                val days = startDays.sorted().joinToString(", ") { it.getDisplayName(TextStyle.FULL, Locale.getDefault()) }
+                                stringResource(R.string.focus_starts_on_days, days)
+                            },
                         )
                         if (!schedule.window.enabled) Text(stringResource(R.string.focus_disabled))
                         Row {

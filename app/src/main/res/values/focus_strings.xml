@@ -10,6 +10,8 @@
     <string name="focus_add">New schedule</string>
     <string name="focus_unnamed">Focus schedule</string>
     <string name="focus_summary">%1$s to %2$s</string>
+    <string name="focus_starts_every_day">Starts every day</string>
+    <string name="focus_starts_on_days">Starts on %1$s</string>
     <string name="focus_disabled">Disabled</string>
     <string name="focus_edit">Edit</string>
     <string name="focus_disable">Disable</string>

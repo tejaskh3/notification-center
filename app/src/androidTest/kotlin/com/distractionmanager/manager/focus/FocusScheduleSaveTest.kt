@@ -46,7 +46,17 @@ class FocusScheduleSaveTest {
             val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(5)))
             val validDraft = FocusDraft(id = 1, name = "Synthetic window", sources = setOf(FocusSource("app.synthetic.focus", 0)))
             val schedule = (validDraft.validate() as FocusDraftValidation.Ready).schedule
-            val other = schedule.copy(name = "Another window", window = schedule.window.copy(scheduleId = 2, enabled = false))
+            val other =
+                schedule.copy(
+                    name = "Another window",
+                    window =
+                        schedule.window.copy(
+                            scheduleId = 2,
+                            enabled = false,
+                            kind = FocusWindowKind.DELIVERY,
+                            startDays = setOf(DayOfWeek.MONDAY),
+                        ),
+                )
             runBlocking { store.save(readAndroidClock(context), listOf(schedule, other)) }
             val inbox = InboxStore(database)
             val appRules = AppRuleStore(context)
@@ -72,8 +82,12 @@ class FocusScheduleSaveTest {
                 compose.onAllNodes(hasContentDescription("Edit Synthetic window")).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithContentDescription("Disable Synthetic window").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Hold during window").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Starts every day").performScrollTo().assertIsDisplayed()
             compose.onNode(hasScrollAction()).performScrollToIndex(3)
             compose.onNodeWithContentDescription("Enable Another window").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Allow only during window").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Starts on Monday").performScrollTo().assertIsDisplayed()
             compose.onNode(hasScrollAction()).performScrollToIndex(2)
             compose.onNodeWithContentDescription("Edit Synthetic window").performScrollTo().performClick()
             compose.onNodeWithText("Synthetic window").assertIsDisplayed()
