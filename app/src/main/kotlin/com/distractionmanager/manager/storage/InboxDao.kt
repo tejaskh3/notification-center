@@ -115,6 +115,9 @@ internal interface InboxDao {
     )
     suspend fun exportMetadata(cutoff: Long): List<InboxExportMetadata>
 
+    @Query("SELECT COUNT(*) FROM inbox_entry WHERE savedAtMillis > :cutoff")
+    suspend fun retainedCount(cutoff: Long): Int
+
     @Query(
         """
         SELECT COUNT(*) FROM inbox_entry

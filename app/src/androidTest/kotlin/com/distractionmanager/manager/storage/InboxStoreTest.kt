@@ -40,6 +40,20 @@ class InboxStoreTest {
     }
 
     @Test
+    fun retainedExportCountIncludesActiveAndHandledRowsWithinTheSameCutoff() =
+        runBlocking {
+            store.save(sample)
+            val handled = checkNotNull(store.save(sample.copy(sourceKey = "handled")))
+            store.markHandled(handled, now)
+            val cutoff = now.minus(7, ChronoUnit.DAYS).toEpochMilli()
+            store.save(sample.copy(sourceKey = "boundary", savedAtMillis = cutoff))
+            store.save(sample.copy(sourceKey = "within-retention", savedAtMillis = cutoff + 1))
+
+            assertEquals(3, store.retainedCount(now, retentionDays = 7))
+            assertEquals(store.retainedCount(now, retentionDays = 7), store.exportMetadata(now, retentionDays = 7).size)
+        }
+
+    @Test
     fun clearAppScopesByPackageProfileAndCurrentSection() =
         runBlocking {
             val target = checkNotNull(store.save(sample))
