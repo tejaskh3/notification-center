@@ -221,6 +221,17 @@ The inspected splits omit INTERNET and POST_NOTIFICATIONS. Both base variants di
 
 The comparison establishes repeatability on the same host and toolchain. F-Droid build-server reproduction and signature verification remain open. [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/)
 
+**macOS and Linux release reproduction.** Revision `7830b34` was built from independent full clones on Apple Silicon macOS and in an ARM64 Ubuntu container with OpenJDK 17.0.19, Android API 36 platform revision 2, Build Tools 35.0.0, and NDK 27.0.12077973. The Linux build used the native ARM JVM and ran the SDK and NDK executables for Linux x86-64 under emulation. Both builds left the optional public URLs unset and disabled the Gradle build and configuration caches.
+
+Install `platforms;android-36`, `build-tools;35.0.0`, and `ndk;27.0.12077973` in the build SDK. Check the platform revision in `platforms/android-36/source.properties` and run `./gradlew --offline --no-build-cache --no-configuration-cache :app:assembleRelease :app:bundleRelease` after resolving the dependencies. Use a full clone so AGP can embed the checked-out Git revision. A linked worktree on macOS produced `NO_VALID_GIT_FOUND` in that metadata entry. In the first Linux trial without the NDK, the APK and bundle differed in the four packaged SQLite libraries and the bundle lacked their symbol tables. With the NDK installed, the artifacts passed the release verifiers and matched byte for byte.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Unsigned release APK | `c3fb27783f397776a5802da109f3c64cb4dd7836b42a33a031eb61b075493831` |
+| Unsigned release AAB | `5e30cb4a179ae17652d81eda4772e671f3c8d2fd010a096f8077c609cc7fc123` |
+
+For the local signature-copy trial, Build Tools 34.0.0 signed the macOS APK with a test key. apksigcopier 1.1.1 applied that signature to the Linux rebuild, and the result matched the signed macOS APK and passed Android signature verification. Build Tools 35.0.0 failed the signature-copy trial even with the same unsigned input. The F-Droid build server and publisher-signed artifacts remain separate release checks. [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/)
+
 **16 KB runtime.** On the API 36 Google APIs ARM64 16 KB emulator image, `adb shell getconf PAGE_SIZE` returned `16384`. Nine debug instrumentation tests passed across bundled SQLite FTS5 search, migration and rollback, and Delete all cleanup and retry. The same emulator then installed the locally signed release bundle splits and opened Inbox, Insights and Weekly summary. The ordinary API 36 emulator used 4 KB pages.
 
 **Listener recovery after reboot.** On the API 36 emulator running the locally signed bundle splits, a synthetic source posted one alert and updated the same notification key. The JSON export's source-specific observed total increased by exactly one. After an Android reboot and opening Access settings, the notification listener showed connected and the counting preference was still enabled. The exported count was unchanged. A new post and same-key update increased the count by exactly one again.
