@@ -101,7 +101,7 @@ class VerifiedChatPolicyTest {
     fun groupExceptionNeedsASelectedBatchGroupAndExplicitEnablement() {
         val urgent = groupAlert.copy(newestPreview = NewestChatPreview.Text("Please call me."))
 
-        assertEquals(ChatRuleMatch(groupRule.mode, GroupBatchException.URGENT_WORD), match(urgent).chat)
+        assertEquals(ChatRuleMatch(groupRule.mode, GroupBatchMatch.URGENT_WORD), match(urgent).chat)
         assertEquals(ChatRuleMatch(groupRule.mode), match(groupAlert.copy(hasVerifiedMention = true)).chat)
         val muted = groupRule.copy(mode = groupRule.mode.copy(mode = DeliveryMode.MUTE))
         assertEquals(ChatRuleMatch(muted.mode), match(urgent, groupRules = listOf(muted)).chat)
@@ -113,21 +113,21 @@ class VerifiedChatPolicyTest {
         fun matchBody(
             body: String,
             rule: VerifiedGroupRule = groupRule,
-        ): GroupBatchException? =
-            match(groupAlert.copy(newestPreview = NewestChatPreview.Text(body)), groupRules = listOf(rule)).chat?.groupBatchException
+        ): GroupBatchMatch? =
+            match(groupAlert.copy(newestPreview = NewestChatPreview.Text(body)), groupRules = listOf(rule)).chat?.groupBatchMatch
 
         for (body in listOf("URGENT!", "Please call\u00a0me.", "Hospital?", "emergency.")) {
-            assertEquals(GroupBatchException.URGENT_WORD, matchBody(body))
+            assertEquals(GroupBatchMatch.URGENT_WORD, matchBody(body))
         }
         for (body in listOf("nonurgent", "urgent_notice", "hospitality", "call meowing", "emergency2", "éurgent")) {
             assertNull(matchBody(body))
         }
         val custom = groupRule.copy(urgentPhrases = setOf("Café rendezvous", "gate (4)"))
-        assertEquals(GroupBatchException.URGENT_WORD, matchBody("Cafe\u0301 rendezvous!", custom))
-        assertEquals(GroupBatchException.URGENT_WORD, matchBody("Meet at gate (4).", custom))
+        assertEquals(GroupBatchMatch.URGENT_WORD, matchBody("Cafe\u0301 rendezvous!", custom))
+        assertEquals(GroupBatchMatch.URGENT_WORD, matchBody("Meet at gate (4).", custom))
         assertNull(matchBody("Urgent!", custom))
         assertNull(matchBody("Urgent!", groupRule.copy(urgentPhrases = emptySet())))
-        assertNull(match(groupAlert.copy(newestPreview = NewestChatPreview.UncaptionedMedia)).chat?.groupBatchException)
+        assertNull(match(groupAlert.copy(newestPreview = NewestChatPreview.UncaptionedMedia)).chat?.groupBatchMatch)
     }
 
     @Test
@@ -136,9 +136,38 @@ class VerifiedChatPolicyTest {
         val mentions = groupRule.copy(enabledBatchExceptions = setOf(GroupBatchException.MENTION))
         val bothEnabled = groupRule.copy(enabledBatchExceptions = GroupBatchException.entries.toSet())
 
-        assertEquals(GroupBatchException.URGENT_WORD, match(both).chat?.groupBatchException)
-        assertEquals(GroupBatchException.MENTION, match(both, groupRules = listOf(mentions)).chat?.groupBatchException)
-        assertEquals(GroupBatchException.MENTION, match(both, groupRules = listOf(bothEnabled)).chat?.groupBatchException)
+        assertEquals(GroupBatchMatch.URGENT_WORD, match(both).chat?.groupBatchMatch)
+        assertEquals(GroupBatchMatch.VERIFIED_MENTION, match(both, groupRules = listOf(mentions)).chat?.groupBatchMatch)
+        assertEquals(GroupBatchMatch.VERIFIED_MENTION, match(both, groupRules = listOf(bothEnabled)).chat?.groupBatchMatch)
+    }
+
+    @Test
+    fun nameFallbackRequiresOptInAndAnUnavailableMentionIndicator() {
+        val text = groupAlert.copy(newestPreview = NewestChatPreview.Text("Could ALEX Li help?"))
+        val mentions = groupRule.copy(enabledBatchExceptions = setOf(GroupBatchException.MENTION))
+        val nameMatch = mentions.copy(mentionFallbackName = "Alex Li")
+
+        assertNull(match(text, groupRules = listOf(mentions)).chat?.groupBatchMatch)
+        assertEquals(GroupBatchMatch.NAME_MATCH, match(text, groupRules = listOf(nameMatch)).chat?.groupBatchMatch)
+        assertNull(match(text.copy(hasVerifiedMention = false), groupRules = listOf(nameMatch)).chat?.groupBatchMatch)
+        assertEquals(
+            GroupBatchMatch.VERIFIED_MENTION,
+            match(text.copy(hasVerifiedMention = true), groupRules = listOf(nameMatch)).chat?.groupBatchMatch,
+        )
+        assertNull(
+            match(
+                text.copy(newestPreview = NewestChatPreview.Text("Alex Linton")),
+                groupRules = listOf(nameMatch),
+            ).chat?.groupBatchMatch,
+        )
+        val handle = nameMatch.copy(mentionFallbackName = "@alex")
+        for ((body, expected) in listOf("Ask @Alex." to GroupBatchMatch.NAME_MATCH, "alex@example.test" to null, "me@alex" to null)) {
+            assertEquals(
+                expected,
+                match(text.copy(newestPreview = NewestChatPreview.Text(body)), groupRules = listOf(handle)).chat?.groupBatchMatch,
+            )
+        }
+        assertNull(match(text.copy(source = source.copy(profileId = 9)), groupRules = listOf(nameMatch)).chat)
     }
 
     @Test

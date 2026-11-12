@@ -71,7 +71,8 @@ data class VerifiedChatEvidence(
     val newestPreview: NewestChatPreview,
     val newestSender: VerifiedSenderId? = null,
     val isCall: Boolean = false,
-    val hasVerifiedMention: Boolean = false,
+    // Null means the source does not expose a reliable mention indicator for this message.
+    val hasVerifiedMention: Boolean? = null,
 )
 
 data class VerifiedPersonRule(
@@ -90,6 +91,7 @@ data class VerifiedGroupRule(
     val mode: DeliveryModeRule,
     val enabledBatchExceptions: Set<GroupBatchException> = emptySet(),
     val urgentPhrases: Set<String> = defaultGroupUrgentPhrases,
+    val mentionFallbackName: String? = null,
 )
 
 data class PhoneNumberTrayRule(
@@ -150,11 +152,20 @@ fun matchVerifiedChatRules(
     return VerifiedChatMatches(allow, chat, strangersRuleId)
 }
 
-private fun VerifiedGroupRule.matchBatchException(evidence: VerifiedChatEvidence): GroupBatchException? {
+private fun VerifiedGroupRule.matchBatchException(evidence: VerifiedChatEvidence): GroupBatchMatch? {
     if (mode.mode != DeliveryMode.BATCH) return null
-    if (GroupBatchException.MENTION in enabledBatchExceptions && evidence.hasVerifiedMention) return GroupBatchException.MENTION
-    if (GroupBatchException.URGENT_WORD in enabledBatchExceptions && matchesGroupUrgentPhrase(evidence.newestPreview, urgentPhrases)) {
-        return GroupBatchException.URGENT_WORD
+    if (GroupBatchException.MENTION in enabledBatchExceptions) {
+        if (evidence.hasVerifiedMention == true) return GroupBatchMatch.VERIFIED_MENTION
+        if (
+            evidence.hasVerifiedMention == null &&
+            mentionFallbackName != null &&
+            matchesWholeGroupPhrase(evidence.newestPreview, setOf(mentionFallbackName))
+        ) {
+            return GroupBatchMatch.NAME_MATCH
+        }
+    }
+    if (GroupBatchException.URGENT_WORD in enabledBatchExceptions && matchesWholeGroupPhrase(evidence.newestPreview, urgentPhrases)) {
+        return GroupBatchMatch.URGENT_WORD
     }
     return null
 }

@@ -11,6 +11,7 @@ import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.domain.capture.DeliveryMode
 import com.distractionmanager.domain.capture.GroupBatchException
+import com.distractionmanager.domain.capture.GroupBatchMatch
 import com.distractionmanager.domain.capture.NewestChatPreview
 import com.distractionmanager.domain.capture.SenderIdScope
 import com.distractionmanager.domain.capture.VerifiedChatEvidence
@@ -219,8 +220,8 @@ class InboxStoreTest {
                     hasVerifiedMention = true,
                 )
             assertEquals(
-                GroupBatchException.MENTION,
-                matchVerifiedChatRules(evidence, emptyList(), listOf(batch), null).chat?.groupBatchException,
+                GroupBatchMatch.VERIFIED_MENTION,
+                matchVerifiedChatRules(evidence, emptyList(), listOf(batch), null).chat?.groupBatchMatch,
             )
             assertNull(matchVerifiedChatRules(evidence.copy(source = workGroup.source), emptyList(), listOf(batch), null).chat)
 
@@ -228,7 +229,7 @@ class InboxStoreTest {
             val muted = rules.rules(sample.sourcePackage, 0).single().captureRule()
             assertEquals(DeliveryMode.MUTE, muted.mode.mode)
             assertTrue(muted.enabledBatchExceptions.isEmpty())
-            assertNull(matchVerifiedChatRules(evidence, emptyList(), listOf(muted), null).chat?.groupBatchException)
+            assertNull(matchVerifiedChatRules(evidence, emptyList(), listOf(muted), null).chat?.groupBatchMatch)
 
             store.markHandled(renamed, now)
             assertNull(rules.saveFromActiveEntry(renamed, now, DeliveryMode.INSTANT))
