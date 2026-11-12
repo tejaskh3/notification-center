@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
+import com.distractionmanager.domain.capture.AllowKind
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.domain.capture.SenderIdScope
@@ -12,6 +13,7 @@ import com.distractionmanager.domain.capture.VerifiedSenderId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,6 +113,48 @@ class InboxStoreTest {
             val failure = runCatching { store.save(sample, group) }.exceptionOrNull()
             assertTrue(failure is IllegalArgumentException)
             assertTrue(store.active(now).isEmpty())
+        }
+
+    @Test
+    fun vipRulesRequireAnActiveVerifiedObservationAndKeepStableScopedIdentity() =
+        runBlocking {
+            val vip = VipRuleStore(database, store)
+            val sender = VerifiedSenderId.StableId("fixture-alex", SenderIdScope.DIRECT)
+            val verified = sample.copy(senderLabel = "Alex", verifiedSender = InboxVerifiedSender.from(sender))
+
+            suspend fun save(entry: InboxEntry): Long = checkNotNull(store.save(entry))
+
+            val original = save(verified)
+            val renamed = save(verified.copy(sourceKey = "renamed", senderLabel = "New name"))
+            val work = save(verified.copy(profileId = 10))
+            val namesake = save(verified.copy(sourceKey = "namesake", verifiedSender = null))
+            val expired = save(verified.copy(sourceKey = "expired", savedAtMillis = now.minus(31, ChronoUnit.DAYS).toEpochMilli()))
+            val handled = save(verified.copy(sourceKey = "handled"))
+            store.markHandled(handled, now)
+
+            assertFalse(vip.allowFromActiveEntry(namesake, now))
+            assertFalse(vip.allowFromActiveEntry(expired, now))
+            assertFalse(vip.allowFromActiveEntry(handled, now))
+            assertTrue(vip.rules(sample.sourcePackage, 0).isEmpty())
+            assertTrue(vip.allowFromActiveEntry(original, now))
+            assertTrue(vip.allowFromActiveEntry(renamed, now))
+            assertTrue(vip.allowFromActiveEntry(work, now))
+
+            val personal = vip.rules(sample.sourcePackage, 0).single()
+            val workRule = vip.rules(sample.sourcePackage, 10).single()
+            assertEquals(sender, personal.captureRule().sender)
+            assertEquals(AllowKind.VERIFIED_VIP, personal.captureRule().allow.kind)
+            assertEquals(10L, workRule.captureRule().source.profileId)
+            assertTrue(personal.id != workRule.id)
+            store.clear(original)
+            assertEquals(personal.id, vip.rules(sample.sourcePackage, 0).single().id)
+            vip.remove(personal.id, sample.sourcePackage, 10)
+            assertEquals(personal.id, vip.rules(sample.sourcePackage, 0).single().id)
+            vip.remove(personal.id, sample.sourcePackage, 0)
+            assertTrue(vip.rules(sample.sourcePackage, 0).isEmpty())
+
+            SavedDataStore(database).delete()
+            assertTrue(vip.rules(sample.sourcePackage, 10).isEmpty())
         }
 
     @Test

@@ -64,6 +64,7 @@ class BundledInboxSearchTest {
                     assertEquals("Synthetic sender", entry.senderLabel)
                     assertNull(entry.verifiedSender)
                     assertNull(entry.greetingConversationId)
+                    assertTrue(VipRuleStore(bundled, store).rules(entry.sourcePackage, entry.profileId).isEmpty())
                     val rollback =
                         runCatching {
                             bundled.writeTransaction {
