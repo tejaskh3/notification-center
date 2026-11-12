@@ -39,6 +39,7 @@ import com.distractionmanager.manager.setup.requestNotificationListenerRecovery
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private val managerApplication get() = application as DistractionManagerApplication
@@ -147,7 +148,20 @@ class MainActivity : ComponentActivity() {
                     )
                 } else if (showingRules) {
                     BackHandler { showingRules = false }
-                    AppRulesScreen(inboxStore, managerApplication.appRules, resumeRevision, backToInbox = { showingRules = false })
+                    val generation = managerApplication.resetGeneration
+                    AppRulesScreen(
+                        inboxStore,
+                        managerApplication.appRules,
+                        resumeRevision,
+                        vipRules = managerApplication.vipRules,
+                        removeVip = { source, id ->
+                            managerApplication.withLocalDataWrite(generation) {
+                                managerApplication.vipRules.remove(id, source.packageName, source.profileId)
+                                true
+                            } ?: false
+                        },
+                        backToInbox = { showingRules = false },
+                    )
                 } else if (showingInsights) {
                     BackHandler { showingInsights = false }
                     val generation = managerApplication.resetGeneration
@@ -180,6 +194,11 @@ class MainActivity : ComponentActivity() {
                             openInsights = { showingInsights = true },
                             alwaysAllowApp = { source ->
                                 if (managerApplication.writesAllowed()) managerApplication.appRules.alwaysAllow(source)
+                            },
+                            saveVip = { id ->
+                                managerApplication.withLocalDataWrite(generation) {
+                                    managerApplication.vipRules.allowFromActiveEntry(id, Instant.now())
+                                } ?: false
                             },
                             commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
                             saveCommerceTransaction = { source, text ->

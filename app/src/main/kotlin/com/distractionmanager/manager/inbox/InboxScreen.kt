@@ -164,6 +164,7 @@ internal fun InboxRoute(
     openFocusSchedules: (() -> Unit)? = null,
     notificationCoverageInterrupted: Boolean = false,
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
+    saveVip: (suspend (Long) -> Boolean)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
     saveCommerceTransaction: suspend (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
@@ -177,6 +178,7 @@ internal fun InboxRoute(
     var pendingAppClear by remember { mutableStateOf<InboxAppClearTarget?>(null) }
     var pendingGreetingClear by remember { mutableStateOf<GreetingClearTarget?>(null) }
     var pendingAlwaysAllow by remember { mutableStateOf<AppSource?>(null) }
+    var pendingVip by remember { mutableStateOf<InboxEntry?>(null) }
     var importantEntry by remember { mutableStateOf<InboxEntry?>(null) }
     val scope = rememberCoroutineScope()
     var unreadCount by remember(store) { mutableStateOf<Int?>(null) }
@@ -306,6 +308,7 @@ internal fun InboxRoute(
         requestClearApp = { pendingAppClear = InboxAppClearTarget(it, section) },
         requestClearGreetings = { group, ids -> pendingGreetingClear = GreetingClearTarget(group, ids, section) },
         requestAlwaysAllow = if (alwaysAllowApp != null) ({ pendingAlwaysAllow = it }) else null,
+        requestVip = if (saveVip != null) ({ pendingVip = it }) else null,
         commerceEnabled = commerceEnabled,
         requestImportant = { importantEntry = it },
     )
@@ -337,6 +340,30 @@ internal fun InboxRoute(
                 TextButton(onClick = { pendingClear = null }) {
                     Text(stringResource(R.string.inbox_cancel))
                 }
+            },
+        )
+    }
+
+    pendingVip?.let { entry ->
+        val label = entry.senderLabel?.takeIf(String::isNotBlank) ?: stringResource(R.string.inbox_verified_sender)
+        AlertDialog(
+            onDismissRequest = { pendingVip = null },
+            title = { Text(stringResource(R.string.inbox_vip_title)) },
+            text = {
+                Text(stringResource(R.string.inbox_vip_description, label, entry.sourcePackage, entry.profileId))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingVip = null
+                    edit {
+                        if (saveVip?.invoke(entry.id) != true) editError = R.string.inbox_vip_failed
+                    }
+                }) {
+                    Text(stringResource(R.string.inbox_vip_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingVip = null }) { Text(stringResource(R.string.inbox_cancel)) }
             },
         )
     }
@@ -454,6 +481,7 @@ private fun InboxContent(
     requestClearApp: (AppSource) -> Unit,
     requestClearGreetings: (ChatGroupKey, List<Long>) -> Unit,
     requestAlwaysAllow: ((AppSource) -> Unit)?,
+    requestVip: ((InboxEntry) -> Unit)?,
     commerceEnabled: (AppSource) -> Boolean,
     requestImportant: (InboxEntry) -> Unit,
 ) {
@@ -632,6 +660,10 @@ private fun InboxContent(
                                         requestAlwaysAllow?.takeIf { !section.history }?.let { request ->
                                             { request(source) }
                                         },
+                                    addVip =
+                                        requestVip?.takeIf { !section.history && entry.verifiedSender != null }?.let { request ->
+                                            { request(entry) }
+                                        },
                                     markImportant =
                                         if (!entry.preview.isNullOrBlank() && commerceEnabled(source)) {
                                             { requestImportant(entry) }
@@ -759,6 +791,7 @@ private fun InboxItem(
     markRead: () -> Unit,
     clear: () -> Unit,
     alwaysAllow: (() -> Unit)?,
+    addVip: (() -> Unit)?,
     markImportant: (() -> Unit)?,
 ) {
     val card = Modifier.fillMaxWidth()
@@ -806,6 +839,11 @@ private fun InboxItem(
             if (alwaysAllow != null) {
                 TextButton(onClick = alwaysAllow, enabled = actionsEnabled) {
                     Text(stringResource(R.string.inbox_always_allow_app))
+                }
+            }
+            if (addVip != null) {
+                TextButton(onClick = addVip, enabled = actionsEnabled) {
+                    Text(stringResource(R.string.inbox_vip_title))
                 }
             }
             if (markImportant != null) {

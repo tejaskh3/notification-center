@@ -39,6 +39,7 @@ import com.distractionmanager.manager.storage.NotificationCountStore
 import com.distractionmanager.manager.storage.SavedDataStore
 import com.distractionmanager.manager.storage.ScheduledFocusWindow
 import com.distractionmanager.manager.storage.UsageStore
+import com.distractionmanager.manager.storage.VipRuleStore
 import com.distractionmanager.manager.storage.pruneInsightsHistory
 import com.distractionmanager.manager.usage.UsageCollector
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ class DistractionManagerApplication : Application() {
     internal val digestScheduleStore by lazy { DigestScheduleStore(this) }
     internal val inboxRetention by lazy { InboxRetention(this) }
     internal val inboxStore by lazy { InboxStore(database, inboxRetention::days) }
+    internal val vipRules by lazy { VipRuleStore(database, inboxStore) }
     internal val sourceLauncher = SourceLauncher()
     internal val insightsDisplay by lazy { InsightsDisplayStore(this) }
     internal val notificationCountStore by lazy { NotificationCountStore(database) }
