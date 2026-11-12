@@ -70,4 +70,6 @@
     <string name="inbox_group_urgent_phrases">Urgent phrases</string>
     <string name="inbox_group_urgent_phrases_scope">One word or phrase per line. This list applies only to this group.</string>
     <string name="inbox_group_urgent_phrases_invalid">Each nonblank line needs at least one letter or number.</string>
+    <string name="inbox_group_name_match">Name match (optional)</string>
+    <string name="inbox_group_name_match_help">Enter your name or @handle to match it in this group when the app cannot verify mentions. Leave blank to turn off name matching.</string>
 </resources>

@@ -39,16 +39,24 @@ import com.distractionmanager.manager.storage.GroupRuleStore
 import com.distractionmanager.manager.storage.InboxEntry
 import kotlinx.coroutines.launch
 
+internal data class GroupRuleDraft(
+    val mode: DeliveryMode,
+    val exceptions: Set<GroupBatchException>,
+    val urgentPhrases: Set<String>?,
+    val mentionFallbackName: String?,
+)
+
 @Composable
 internal fun GroupRuleDialog(
     entry: InboxEntry,
     store: GroupRuleStore,
     dismiss: () -> Unit,
-    save: suspend (DeliveryMode, Set<GroupBatchException>, Set<String>?) -> Boolean,
+    save: suspend (GroupRuleDraft) -> Boolean,
 ) {
     val group = entry.verifiedGroup() ?: return
     var mode by remember(entry.id) { mutableStateOf<DeliveryMode?>(null) }
     var exceptions by remember(entry.id) { mutableStateOf(emptySet<GroupBatchException>()) }
+    var fallbackName by remember(entry.id) { mutableStateOf("") }
     var urgentText by remember(entry.id) { mutableStateOf("") }
     var loading by remember(entry.id) { mutableStateOf(true) }
     var saving by remember(entry.id) { mutableStateOf(false) }
@@ -59,12 +67,15 @@ internal fun GroupRuleDialog(
             val saved = store.ruleFor(group)?.captureRule()
             mode = saved?.mode?.mode
             exceptions = saved?.enabledBatchExceptions.orEmpty()
+            fallbackName = saved?.mentionFallbackName.orEmpty()
             urgentText = (saved?.urgentPhrases ?: defaultGroupUrgentPhrases).sorted().joinToString("\n")
             loading = false
         } catch (_: SQLException) {
             error = R.string.inbox_group_rule_load_failed
         }
     }
+    val editMentionFallback = mode == DeliveryMode.BATCH && GroupBatchException.MENTION in exceptions
+    val invalidFallback = editMentionFallback && fallbackName.isNotBlank() && normalizeGroupUrgentPhrase(fallbackName) == null
     val editUrgentPhrases = mode == DeliveryMode.BATCH && GroupBatchException.URGENT_WORD in exceptions
     val phraseLines = if (editUrgentPhrases) urgentText.lines().filter(String::isNotBlank) else emptyList()
     val normalizedPhrases = phraseLines.mapNotNull(::normalizeGroupUrgentPhrase)
@@ -125,6 +136,18 @@ internal fun GroupRuleDialog(
                         }
                     }
                 }
+                if (editMentionFallback) {
+                    OutlinedTextField(
+                        value = fallbackName,
+                        onValueChange = { fallbackName = it },
+                        enabled = !saving,
+                        label = { Text(stringResource(R.string.inbox_group_name_match)) },
+                        supportingText = { Text(stringResource(R.string.inbox_group_name_match_help)) },
+                        isError = invalidFallback,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (editUrgentPhrases) {
                     OutlinedTextField(
                         value = urgentText,
@@ -149,7 +172,7 @@ internal fun GroupRuleDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !loading && !saving && mode != null && !invalidPhrases,
+                enabled = !loading && !saving && mode != null && !invalidPhrases && !invalidFallback,
                 onClick = {
                     val chosenMode = checkNotNull(mode)
                     val chosenExceptions = if (chosenMode == DeliveryMode.BATCH) exceptions else emptySet()
@@ -163,7 +186,8 @@ internal fun GroupRuleDialog(
                     error = null
                     scope.launch {
                         try {
-                            if (save(chosenMode, chosenExceptions, phrases)) dismiss() else error = R.string.inbox_group_rule_failed
+                            val draft = GroupRuleDraft(chosenMode, chosenExceptions, phrases, fallbackName.takeIf { editMentionFallback })
+                            if (save(draft)) dismiss() else error = R.string.inbox_group_rule_failed
                         } catch (_: SQLException) {
                             error = R.string.inbox_group_rule_failed
                         } finally {

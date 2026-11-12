@@ -663,8 +663,15 @@ class SyntheticInboxCaptureTest {
                     openSource = { SourceHandoffResult.UNAVAILABLE },
                     openInsights = {},
                     groupRules = rules,
-                    saveGroupRule = { entry, mode, exceptions, phrases ->
-                        rules.saveFromActiveEntry(entry, now, mode, exceptions, phrases) != null
+                    saveGroupRule = { entry, draft ->
+                        rules.saveFromActiveEntry(
+                            entry,
+                            now,
+                            draft.mode,
+                            draft.exceptions,
+                            draft.urgentPhrases,
+                            draft.mentionFallbackName,
+                        ) != null
                     },
                 )
             }
@@ -683,6 +690,7 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Batch").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Batch").performScrollTo().performClick()
         compose.onNodeWithText("Allow verified mentions").performScrollTo().performClick()
+        compose.onNodeWithText("Name match (optional)").performScrollTo().performTextReplacement("@Alex")
         compose.onNodeWithText("Allow recognized urgent words").performScrollTo().performClick()
         val phrases = compose.onNodeWithText("Urgent phrases").performScrollTo()
         phrases.performTextReplacement("!!!")
@@ -692,6 +700,7 @@ class SyntheticInboxCaptureTest {
         compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.allowMentions == true } }
         val saved = runBlocking { checkNotNull(rules.ruleFor(group)) }
         assertEquals(setOf("meeting moved", "café"), saved.captureRule().urgentPhrases)
+        assertEquals("@alex", saved.captureRule().mentionFallbackName)
         val savedId = saved.id
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty() }
 
@@ -702,6 +711,14 @@ class SyntheticInboxCaptureTest {
         compose.onNodeWithText("Batch").assertIsSelected()
         compose.onNodeWithText("Allow verified mentions").assertIsOn()
         compose.onNodeWithText("café\nmeeting moved").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("@alex").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Name match (optional)").performScrollTo().performTextReplacement("")
+        compose.onNodeWithText("Save rule").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { rules.ruleFor(group)?.mentionFallbackName == null } }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty() }
+
+        openRule()
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Mute").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Mute").performScrollTo().performClick()
         compose.onNodeWithText("Allow verified mentions").assertDoesNotExist()
         compose.onNodeWithText("Save rule").performClick()

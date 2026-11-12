@@ -32,6 +32,7 @@ internal data class GroupRuleRecord(
     val allowUrgentWords: Boolean,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val urgentPhrasesJson: String? = null,
+    val mentionFallbackName: String? = null,
 ) {
     fun captureRule(): VerifiedGroupRule =
         VerifiedGroupRule(
@@ -45,6 +46,7 @@ internal data class GroupRuleRecord(
                     }
                 },
             urgentPhrases = readUrgentPhrases(urgentPhrasesJson),
+            mentionFallbackName = mentionFallbackName,
         )
 }
 
@@ -140,6 +142,7 @@ internal class GroupRuleStore(
         mode: DeliveryMode,
         exceptions: Set<GroupBatchException> = emptySet(),
         urgentPhrases: Set<String>? = null,
+        mentionFallbackName: String? = null,
     ): Long? =
         database.writeTransaction {
             val cutoff = inboxRetentionCutoff(now, inbox.configuredRetentionDays())
@@ -163,6 +166,8 @@ internal class GroupRuleStore(
                     allowUrgentWords = mode == DeliveryMode.BATCH && GroupBatchException.URGENT_WORD in exceptions,
                     id = existing?.id ?: 0,
                     urgentPhrasesJson = storedPhrases,
+                    mentionFallbackName =
+                        if (mentionFallbackName == null) existing?.mentionFallbackName else normalizeGroupUrgentPhrase(mentionFallbackName),
                 )
             if (existing == null) {
                 dao.insert(rule)

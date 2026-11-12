@@ -56,8 +56,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
-import com.distractionmanager.domain.capture.DeliveryMode
-import com.distractionmanager.domain.capture.GroupBatchException
 import com.distractionmanager.manager.R
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
@@ -169,7 +167,7 @@ internal fun InboxRoute(
     alwaysAllowApp: ((AppSource) -> Unit)? = null,
     saveVip: (suspend (Long) -> Boolean)? = null,
     groupRules: GroupRuleStore? = null,
-    saveGroupRule: (suspend (Long, DeliveryMode, Set<GroupBatchException>, Set<String>?) -> Boolean)? = null,
+    saveGroupRule: (suspend (Long, GroupRuleDraft) -> Boolean)? = null,
     commerceEnabled: (AppSource) -> Boolean = { false },
     saveCommerceTransaction: suspend (AppSource, String) -> Boolean = { _, _ -> false },
 ) {
@@ -357,7 +355,7 @@ internal fun InboxRoute(
             entry = groupEntry,
             store = groupRules,
             dismiss = { pendingGroupRule = null },
-            save = { mode, exceptions, phrases -> saveGroupRule(groupEntry.id, mode, exceptions, phrases) },
+            save = { draft -> saveGroupRule(groupEntry.id, draft) },
         )
     }
 
