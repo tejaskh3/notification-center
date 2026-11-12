@@ -37,10 +37,8 @@ class FocusScheduleSaveTest {
         val finishSave = CompletableDeferred<Boolean>()
         try {
             val store = FocusScheduleStore(database, DigestClockStore(database, Duration.ofSeconds(5)))
-            val schedule =
-                requireNotNull(
-                    FocusDraft(id = 1, name = "Synthetic window", sources = setOf(FocusSource("app.synthetic.focus", 0))).schedule(),
-                )
+            val validDraft = FocusDraft(id = 1, name = "Synthetic window", sources = setOf(FocusSource("app.synthetic.focus", 0)))
+            val schedule = (validDraft.validate() as FocusDraftValidation.Ready).schedule
             runBlocking { store.save(readAndroidClock(context), listOf(schedule)) }
             val inbox = InboxStore(database)
             val appRules = AppRuleStore(context)
@@ -64,7 +62,11 @@ class FocusScheduleSaveTest {
                 compose.onAllNodesWithText("Edit").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Edit").performScrollTo().performClick()
-            compose.onNodeWithText("22:00").performScrollTo().performTextReplacement("21:15")
+            compose.onNodeWithText("22:00").performScrollTo().performTextReplacement("07:00")
+            compose.onNodeWithText("Save schedule").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("Start and end times must be different.").performScrollTo().assertIsDisplayed()
+            compose.onAllNodesWithText("07:00")[0].performScrollTo().performTextReplacement("21:15")
+            compose.onNodeWithText("Start and end times must be different.").assertDoesNotExist()
             compose.onNodeWithText("Save schedule").performScrollTo().performClick()
             compose.waitUntil(timeoutMillis = 5_000) { saveStarted.isCompleted }
 

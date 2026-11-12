@@ -21,6 +21,12 @@
     <string name="focus_delivery">Allow only during window</string>
     <string name="focus_start">Start (HH:mm)</string>
     <string name="focus_end">End (HH:mm)</string>
+    <string name="focus_name_required">Enter a schedule name.</string>
+    <string name="focus_days_required">Choose at least one day.</string>
+    <string name="focus_start_invalid">Enter a valid start time in 24-hour format (HH:mm).</string>
+    <string name="focus_end_invalid">Enter a valid end time in 24-hour format (HH:mm).</string>
+    <string name="focus_times_must_differ">Start and end times must be different.</string>
+    <string name="focus_apps_required">Choose at least one app.</string>
     <string name="focus_save">Save schedule</string>
     <string name="focus_delete">Delete schedule</string>
     <string name="focus_sources">Choose apps</string>
