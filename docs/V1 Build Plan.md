@@ -142,6 +142,8 @@ The JVM safety evaluator in `:domain` now covers the whole-notification preceden
 
 **Maintenance listener recovery.** After notification listener access was granted in a fresh API 36 emulator user, the opt-in test used Android’s unbind API and confirmed the grant stayed active. The maintenance worker left the listener disconnected before manual setup. After setup, the same worker reconnected the listener without opening an Activity. The test launches the production worker as one-time WorkManager work. Periodic timing under physical OEM restrictions remains open. To repeat, grant access in a fresh API 34+ emulator user and run `LocalMaintenanceRecoveryTest` with `-e runMaintenanceListenerRecovery true`.
 
+**Source handoff after process restart.** In a disposable API 36 emulator user, the locally debug-signed optimized APK with the Inbox source identity change opened two seeded synthetic rows after a force-stop and relaunch. For an uninstalled package, Inbox showed the launch error and kept the row in Active. For the installed synthetic source, tapping the row opened the source’s launcher activity. On return, that row appeared in History and was absent from Active. The trial covers launcher fallback after process death. It used seeded rows without live notification actions.
+
 ### M3 — Focus calendar and durable digest dispatch
 
 | Slice | Prerequisites and deliverables | Tests and exit |
