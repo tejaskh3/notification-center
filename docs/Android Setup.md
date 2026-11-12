@@ -1,9 +1,9 @@
 # Android development setup
 
-Use JDK 17 and the checked-in Gradle wrapper. Install Android SDK Platform 36, Build Tools 35.0.0 and Platform-Tools through Android Studio or the SDK manager.
+Use JDK 17 and the checked-in Gradle wrapper. Install Android SDK Platform 36, Build Tools 35.0.0, Platform-Tools, and NDK 27.0.12077973 through Android Studio or the SDK manager. The release build uses the NDK to strip the bundled native libraries consistently.
 
 ```sh
-sdkmanager 'platforms;android-36' 'build-tools;35.0.0' platform-tools
+sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.0.12077973' platform-tools
 ./gradlew ktlintCheck lintDebug :domain:test testDebugUnitTest assembleDebug
 ```
 
