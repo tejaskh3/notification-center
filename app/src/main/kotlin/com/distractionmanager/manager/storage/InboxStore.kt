@@ -100,6 +100,11 @@ internal class InboxStore(
         retentionDays: Int = configuredRetentionDays(),
     ) = dao.exportMetadata(inboxRetentionCutoff(now, retentionDays))
 
+    suspend fun retainedCount(
+        now: Instant,
+        retentionDays: Int = configuredRetentionDays(),
+    ): Int = dao.retainedCount(inboxRetentionCutoff(now, retentionDays))
+
     fun observeChanges(): Flow<Unit> = database.invalidationTracker.createFlow("inbox_entry").map { Unit }
 
     fun observeUnreadCount(): Flow<Int> = observeChanges().map { unreadCount(Instant.now()) }

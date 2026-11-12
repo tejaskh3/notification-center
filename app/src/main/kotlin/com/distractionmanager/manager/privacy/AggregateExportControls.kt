@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 
@@ -50,7 +52,7 @@ internal fun AggregateExportControls() {
     var preview by remember { mutableStateOf<AggregatePreview?>(null) }
     var pending by remember { mutableStateOf<ApprovedExport?>(null) }
     var includeRules by remember { mutableStateOf(false) }
-    var includeInbox by remember { mutableStateOf(false) }
+    var inboxSnapshot by remember { mutableStateOf<List<ExportInboxItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
 
@@ -88,7 +90,7 @@ internal fun AggregateExportControls() {
             busy = true
             status = null
             includeRules = false
-            includeInbox = false
+            inboxSnapshot = null
             scope.launch {
                 try {
                     preview = loadAggregatePreview(app, LocalDate.now())
@@ -105,8 +107,35 @@ internal fun AggregateExportControls() {
     }
 
     preview?.let { reviewed ->
+        fun dismissPreview() {
+            if (busy) return
+            inboxSnapshot = null
+            preview = null
+        }
+
+        fun selectInbox(checked: Boolean) {
+            if (!checked) {
+                inboxSnapshot = null
+                return
+            }
+            busy = true
+            scope.launch {
+                try {
+                    val metadata = loadInboxExport(app)
+                    if (!canExport()) return@launch
+                    inboxSnapshot = metadata
+                    preview = reviewed.copy(inboxCount = metadata.size)
+                } catch (_: SQLException) {
+                    preview = null
+                    status = R.string.aggregate_export_load_failed
+                } finally {
+                    busy = false
+                }
+            }
+        }
+
         AlertDialog(
-            onDismissRequest = { preview = null },
+            onDismissRequest = ::dismissPreview,
             title = { Text(stringResource(R.string.aggregate_export_title)) },
             text = {
                 Column(
@@ -117,30 +146,34 @@ internal fun AggregateExportControls() {
                     Text(stringResource(R.string.aggregate_export_preview, reviewed.days.size))
                     ExportSectionOption(
                         includeRules,
+                        enabled = !busy,
                         { includeRules = it },
                         stringResource(R.string.aggregate_export_rules_option, reviewed.rules.size, reviewed.schedules.size),
                     )
                     ExportSectionOption(
-                        includeInbox,
-                        { includeInbox = it },
-                        stringResource(R.string.aggregate_export_inbox_option, reviewed.inbox.size),
+                        inboxSnapshot != null,
+                        enabled = !busy,
+                        ::selectInbox,
+                        stringResource(R.string.aggregate_export_inbox_option, reviewed.inboxCount),
                     )
+                    if (busy) Text(stringResource(R.string.aggregate_export_loading_inbox))
                     Text(stringResource(R.string.aggregate_export_provider))
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    preview = null
+                TextButton(enabled = !busy, onClick = {
                     if (!canExport()) return@TextButton
+                    preview = null
                     pending =
                         ApprovedExport(
                             reviewed,
                             OptionalExportSections(
                                 rules = reviewed.rules.takeIf { includeRules },
                                 schedules = reviewed.schedules.takeIf { includeRules },
-                                inbox = reviewed.inbox.takeIf { includeInbox },
+                                inbox = inboxSnapshot,
                             ),
                         )
+                    inboxSnapshot = null
                     busy = true
                     try {
                         picker.launch("distraction-manager-aggregates.json")
@@ -156,7 +189,7 @@ internal fun AggregateExportControls() {
                 }) { Text(stringResource(R.string.aggregate_export_choose_destination)) }
             },
             dismissButton = {
-                TextButton(onClick = { preview = null }) { Text(stringResource(R.string.aggregate_export_cancel)) }
+                TextButton(enabled = !busy, onClick = ::dismissPreview) { Text(stringResource(R.string.aggregate_export_cancel)) }
             },
         )
     }
@@ -165,11 +198,16 @@ internal fun AggregateExportControls() {
 @Composable
 private fun ExportSectionOption(
     checked: Boolean,
+    enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     text: String,
 ) {
     Row(
-        modifier = Modifier.heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+        modifier =
+            Modifier
+                .heightIn(
+                    min = 48.dp,
+                ).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -189,7 +227,7 @@ private data class AggregatePreview(
     val days: Map<LocalDate, DailyAggregate>,
     val rules: List<ExportRule>,
     val schedules: List<ExportSchedule>,
-    val inbox: List<ExportInboxItem>,
+    val inboxCount: Int,
 )
 
 private suspend fun loadAggregatePreview(
@@ -215,7 +253,17 @@ private suspend fun loadAggregatePreview(
                 sources.mapTo(mutableSetOf()) { it.packageName },
             )
         }
-    val inbox =
+    val inboxCount = app.inboxStore.retainedCount(Instant.now())
+    val firstDay = today.minusDays(29)
+    val endExclusive = today.plusDays(1)
+    val usage = app.usageStore.totals(firstDay, today)
+    val notifications = app.notificationCountStore.snapshot(firstDay, endExclusive)
+    val days = projectAggregateExportDays(usage, notifications.rows)
+    return AggregatePreview(firstDay, endExclusive, days, rules, schedules, inboxCount)
+}
+
+private suspend fun loadInboxExport(app: DistractionManagerApplication): List<ExportInboxItem> =
+    withContext(Dispatchers.IO) {
         app.inboxStore.exportMetadata(Instant.now()).map { item ->
             ExportInboxItem(
                 item.sourcePackage,
@@ -226,13 +274,7 @@ private suspend fun loadAggregatePreview(
                 CaptureReason.entries.firstOrNull { it.name == item.reason },
             )
         }
-    val firstDay = today.minusDays(29)
-    val endExclusive = today.plusDays(1)
-    val usage = app.usageStore.totals(firstDay, today)
-    val notifications = app.notificationCountStore.snapshot(firstDay, endExclusive)
-    val days = projectAggregateExportDays(usage, notifications.rows)
-    return AggregatePreview(firstDay, endExclusive, days, rules, schedules, inbox)
-}
+    }
 
 @StringRes
 private fun AggregateExportWriteResult.message(): Int? =
