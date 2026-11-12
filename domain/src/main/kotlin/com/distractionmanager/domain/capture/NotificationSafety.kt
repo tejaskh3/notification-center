@@ -1,7 +1,7 @@
 package com.distractionmanager.domain.capture
 
 private const val ACCOUNT_RECEIPT =
-    """(?:₹|\bINR\s*|\bRs\.?\s*)[0-9][0-9,.]*\s+(?:(?:was|has been)\s+)?""" +
+    """(?:₹|\bINR|\bRs\.?)\s*\p{Nd}[\p{Nd},.]*\s+(?:(?:was|has been)\s+)?""" +
         """(?:debited from|credited to)\s+(?:your\s+)?(?:bank\s+)?account\b"""
 
 private val accountReceiptPhrase = Regex(ACCOUNT_RECEIPT, RegexOption.IGNORE_CASE)
