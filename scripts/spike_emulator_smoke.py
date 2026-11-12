@@ -188,6 +188,38 @@ def exercise_same_key_replacement(emulator):
     print("PASS same-key replacement before the generation check", flush=True)
 
 
+def exercise_chat_metadata(emulator):
+    emulator.launch(SOURCE, "SyntheticSourceActivity")
+    emulator.tap("Clear test notification")
+    for step, marker in ((1, "chat_fixture_first"), (2, "chat_fixture_comparison")):
+        previous_count = emulator.logs().count(marker)
+        emulator.adb(
+            "shell", "am", "start", "-W", "--user", emulator.user, "--activity-single-top",
+            "-n", f"{SOURCE}/.SyntheticSourceActivity",
+            "--ei", f"{SOURCE}.CHAT_STEP", str(step),
+        )
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            events = [line for line in emulator.logs().splitlines() if marker in line]
+            if len(events) > previous_count:
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError(f"No new {marker} event")
+        expected = (
+            ("explicitGroup=true", "lastCurrentHasSenderKey=true")
+            if step == 1
+            else ("shortcut=SAME", "lastCurrentSenderKey=SAME", "lastCurrentSenderUri=UNAVAILABLE")
+        )
+        if not all(field in events[-1] for field in expected):
+            raise AssertionError(f"Unexpected sanitized chat event: {events[-1]}")
+        keys = emulator.source_keys()
+        if len(keys) != 1 or not keys[0].startswith(f"{emulator.user}|{SOURCE}|2|"):
+            raise AssertionError("The synthetic chat fixture did not stay active in Android")
+    emulator.tap("Clear test notification")
+    print("PASS sanitized chat metadata through the Android listener", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", help="ADB serial of a dedicated emulator")
@@ -201,6 +233,7 @@ def main():
         exercise_mode(emulator, mode)
     exercise_revoke_and_recover(emulator)
     exercise_same_key_replacement(emulator)
+    exercise_chat_metadata(emulator)
 
 
 if __name__ == "__main__":
