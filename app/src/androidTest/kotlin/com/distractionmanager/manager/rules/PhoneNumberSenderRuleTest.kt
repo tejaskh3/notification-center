@@ -76,6 +76,9 @@ class PhoneNumberSenderRuleTest {
                 .assertIsOff()
                 .performClick()
             compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty()
+            }
             assertTrue(AppRuleStore(context).get(personal).phoneNumberSendersEnabled)
             assertTrue(personal in rules.configuredSources())
             assertFalse(rules.get(work).phoneNumberSendersEnabled)
@@ -90,6 +93,9 @@ class PhoneNumberSenderRuleTest {
                 .assertIsOn()
                 .performClick()
             compose.onNodeWithText("Save rule").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Save rule").fetchSemanticsNodes().isEmpty()
+            }
             assertFalse(AppRuleStore(context).get(personal).phoneNumberSendersEnabled)
             assertFalse(personal in rules.configuredSources())
         } finally {
