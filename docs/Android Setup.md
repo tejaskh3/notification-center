@@ -63,6 +63,8 @@ python3 scripts/spike_emulator_smoke.py emulator-5554
 
 Replace `emulator-5554` with the listed emulator serial. The script checks Instant, Hold, both failure modes, listener permission revocation and recovery, and a same-key replacement before the debug cancellation generation check. It uses the active Android user. Use a disposable emulator user to isolate the saved synthetic trials and permission changes.
 
+On 13 November 2026, the full smoke script passed again at revision `6c9cab4` on the Android 16 ARM64 16 KB emulator. The disposable user covered Instant, Hold, evaluation failure, save rollback, access revocation and recovery, replacement before the debug generation check, and sanitized chat metadata comparison. The user was removed after the trial.
+
 On 11 November 2026, the debug APKs from commit `7d92d36` passed the following smoke cases on an ARM64 Android 16 (API 36) emulator. Both apps were exercised through their launcher activities. The shade checks used Android's active notification list, and the saved-state checks used the manager's refresh action.
 
 | Mode | Observed result |
