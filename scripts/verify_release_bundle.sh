@@ -51,7 +51,17 @@ for module in modules:
         permission = element.get(android + "name")
         if permission in prohibited:
             sys.exit(f"Release bundle module {module} declares {permission}")
-print("Release bundle manifests passed permission checks")
+    if module == "base":
+        application = manifest.find("application")
+        if application is None or application.get(android + "allowBackup") != "false":
+            sys.exit("Release bundle must explicitly disable application backup")
+        for attribute, resource in (
+            ("fullBackupContent", "legacy_backup_exclusions"),
+            ("dataExtractionRules", "backup_exclusions"),
+        ):
+            if application.get(android + attribute) != f"@xml/{resource}":
+                sys.exit(f"Release bundle must reference @xml/{resource} from {attribute}")
+print("Release bundle manifests passed permission and backup wiring checks")
 PYTHON
 
 bash "$scripts_dir/verify_no_listener_dismissal.sh" "$dexdump" "$bundle"
