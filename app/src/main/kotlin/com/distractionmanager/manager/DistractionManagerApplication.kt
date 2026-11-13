@@ -153,10 +153,9 @@ class DistractionManagerApplication : Application() {
         expectedGeneration: Long,
         days: Int,
     ): Boolean =
-        withLocalDataWrite(expectedGeneration) {
-            inboxRetention.select(days)
-            true
-        } == true
+        withContext(Dispatchers.IO) {
+            withLocalDataWrite(expectedGeneration) { inboxRetention.select(days) } == true
+        }
 
     internal suspend fun saveDigestSchedule(
         expectedGeneration: Long,

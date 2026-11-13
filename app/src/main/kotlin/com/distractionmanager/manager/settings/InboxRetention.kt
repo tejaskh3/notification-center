@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.R
@@ -31,18 +35,25 @@ import com.distractionmanager.manager.storage.DEFAULT_INBOX_RETENTION_DAYS
 import kotlinx.coroutines.launch
 
 internal class InboxRetention(
-    context: Context,
+    private val preferences: SharedPreferences,
 ) {
-    private val preferences = context.getSharedPreferences("inbox_retention", Context.MODE_PRIVATE)
+    constructor(context: Context) : this(context.getSharedPreferences("inbox_retention", Context.MODE_PRIVATE))
 
     fun days(): Int =
         preferences
             .getInt(RETENTION_DAYS, DEFAULT_INBOX_RETENTION_DAYS)
             .takeIf { it in RETENTION_OPTIONS } ?: DEFAULT_INBOX_RETENTION_DAYS
 
-    fun select(days: Int) {
+    fun select(days: Int): Boolean {
         require(days in RETENTION_OPTIONS)
-        preferences.edit().putInt(RETENTION_DAYS, days).apply()
+        val previous = preferences.all[RETENTION_DAYS] as? Int
+        if (preferences.edit().putInt(RETENTION_DAYS, days).commit()) return true
+
+        // A failed commit can still update Android's in-memory preferences.
+        val restore = preferences.edit()
+        if (previous == null) restore.remove(RETENTION_DAYS) else restore.putInt(RETENTION_DAYS, previous)
+        restore.apply()
+        return false
     }
 }
 
@@ -54,6 +65,7 @@ internal fun InboxRetentionControls() {
     val scope = rememberCoroutineScope()
     var days by remember(retention) { mutableIntStateOf(retention.days()) }
     var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     Column {
         Text(stringResource(R.string.inbox_retention_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.inbox_retention_explanation))
@@ -72,9 +84,10 @@ internal fun InboxRetentionControls() {
                                 onClick = {
                                     if (!saving && !selected) {
                                         saving = true
+                                        failed = false
                                         scope.launch {
                                             try {
-                                                if (app.selectInboxRetention(generation, choice)) days = choice
+                                                if (app.selectInboxRetention(generation, choice)) days = choice else failed = true
                                             } finally {
                                                 saving = false
                                             }
@@ -89,6 +102,13 @@ internal fun InboxRetentionControls() {
                     Text(stringResource(R.string.inbox_retention_days, choice))
                 }
             }
+        }
+        if (failed) {
+            Text(
+                stringResource(R.string.inbox_retention_save_failed),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
