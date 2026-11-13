@@ -22,6 +22,38 @@ if native.get("enabled") is not True or native.get("alignment") != "PAGE_ALIGNME
 print("Release bundle passed validation and requests 16 KB alignment for uncompressed native libraries")
 '
 
+python3 - "$bundletool" "$bundle" <<'PYTHON'
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+bundletool, bundle = sys.argv[1:]
+with ZipFile(bundle) as archive:
+    modules = sorted({
+        entry.split("/")[0]
+        for entry in archive.namelist()
+        if entry.count("/") == 2 and entry.endswith("/manifest/AndroidManifest.xml")
+    })
+
+if "base" not in modules:
+    sys.exit("Release bundle is missing its base manifest")
+
+android = "{http://schemas.android.com/apk/res/android}"
+prohibited = {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}
+for module in modules:
+    manifest = ET.fromstring(subprocess.check_output([
+        "java", "-jar", bundletool, "dump", "manifest", f"--bundle={bundle}", f"--module={module}",
+    ]))
+    for element in manifest:
+        if element.tag not in {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}:
+            continue
+        permission = element.get(android + "name")
+        if permission in prohibited:
+            sys.exit(f"Release bundle module {module} declares {permission}")
+print("Release bundle manifests passed permission checks")
+PYTHON
+
 bash "$scripts_dir/verify_no_listener_dismissal.sh" "$dexdump" "$bundle"
 
 if [[ $# -eq 3 ]]; then
