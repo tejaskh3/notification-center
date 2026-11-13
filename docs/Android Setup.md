@@ -201,7 +201,7 @@ A Play Console publisher must make an internal testing release available before 
 
 ### On the computer
 
-1. Build and verify the upload bundle using the [Play signing instructions](V1%20Build%20Plan.md#m7--release-validation-and-pilot). Use the registered upload key and a version code available for this upload.
+1. Build and verify the upload bundle using the [Play signing instructions](V1%20Build%20Plan.md#m7--release-validation-and-pilot). Use the registered upload key. Pass an available version code when building, for example `./gradlew :app:bundleRelease -PdistributionVersionCode=2` if Play has already used version code 1.
 2. In Play Console, open Distraction Manager and go to **Test and release → Testing → Internal testing**. Under **Testers**, add the tester's Google account to an email list, select the list for this track, and save it.
 3. Create an internal release, upload the signed AAB, and roll it out to internal testers. Once the release is available, copy the opt-in link from **Testers** and give it to the tester. [Google Play internal testing instructions](https://support.google.com/googleplay/android-developer/answer/9845334)
 
