@@ -55,6 +55,11 @@ for apk in "$@"; do
     "$build_tools/zipalign" -c -P 16 4 "$apk"
     python3 "$scripts_dir/verify_elf_alignment.py" "$apk"
     entries=$(unzip -Z1 "$apk")
+    # Configuration splits should carry only resources or native libraries.
+    if grep -Eq '^classes[0-9]*\.dex$' <<< "$entries"; then
+        echo "Release configuration split contains DEX code: $split" >&2
+        exit 1
+    fi
     if grep -Eq '^lib/[^/]+/[^/]+\.so$' <<< "$entries"; then
         has_native_split=true
     fi
