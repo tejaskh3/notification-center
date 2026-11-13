@@ -215,3 +215,31 @@ A Play Console publisher must make an internal testing release available before 
 4. Complete manual setup, turn on **Count notifications**, and generate a fresh test alert from another app. Open **Insights → Notifications today** and check that the observed count increased. The current release supports counting. Automatic holding and digest delivery are still gated.
 
 For release verification, obtain the app signing certificate fingerprint from the publisher's Play signing record and verify the installed split set using the [delivered APK signing check](V1%20Build%20Plan.md#m7--release-validation-and-pilot).
+
+### Verify the APKs installed by Play
+
+With USB debugging connected, use `adb devices -l` to find the Samsung serial. Run these commands in Bash from the repository root. Replace the serial and supply the **app signing certificate** SHA-256 from Play Console. Google Play uses that certificate for the installed APKs.
+
+```bash
+set -euo pipefail
+serial=YOUR_SAMSUNG_SERIAL
+signer=YOUR_PLAY_APP_SIGNING_CERT_SHA256
+user_id=$(adb -s "$serial" shell am get-current-user | tr -d '\r')
+package_paths=$(adb -s "$serial" shell pm path --user "$user_id" com.distractionmanager.manager | tr -d '\r')
+apk_dir=$(mktemp -d)
+splits=()
+while IFS= read -r entry; do
+  [[ "$entry" == package:/* ]] || continue
+  remote_path=${entry#package:}
+  local_path="$apk_dir/${remote_path##*/}"
+  adb -s "$serial" pull "$remote_path" "$local_path"
+  [[ "$local_path" == "$apk_dir/base.apk" ]] || splits+=("$local_path")
+done <<< "$package_paths"
+
+aapt2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+if [[ -n "${splits[0]:-}" ]]; then
+  bash scripts/verify_release_splits.sh "$aapt2" "$signer" "$apk_dir/base.apk" "${splits[@]}"
+else
+  bash scripts/verify_release_apk.sh "$aapt2" "$apk_dir/base.apk" "$signer"
+fi
+```
