@@ -1,5 +1,7 @@
 package com.distractionmanager.manager.settings
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.platform.app.InstrumentationRegistry
 import com.distractionmanager.manager.DistractionManagerApplication
 import kotlinx.coroutines.CompletableDeferred
@@ -12,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.UUID
 
 class InboxRetentionWriteTest {
     @Test
@@ -51,4 +54,38 @@ class InboxRetentionWriteTest {
             }
             assertEquals(original, app.inboxRetention.days())
         }
+
+    @Test
+    fun failedRetentionWriteRestoresThePreviousChoice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "retention-fixture-${UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        try {
+            val retention = InboxRetention(preferences)
+            assertTrue(retention.select(90))
+            val failingPreferences =
+                object : SharedPreferences by preferences {
+                    override fun edit(): SharedPreferences.Editor {
+                        val delegate = preferences.edit()
+                        return object : SharedPreferences.Editor by delegate {
+                            override fun putInt(
+                                key: String,
+                                value: Int,
+                            ) = this.also { delegate.putInt(key, value) }
+
+                            override fun commit(): Boolean {
+                                delegate.apply()
+                                return false
+                            }
+                        }
+                    }
+                }
+            assertFalse(InboxRetention(failingPreferences).select(7))
+            assertEquals(90, InboxRetention(preferences).days())
+            assertTrue(retention.select(7))
+            assertEquals(7, InboxRetention(preferences).days())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
 }

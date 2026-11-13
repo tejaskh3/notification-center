@@ -2,4 +2,5 @@
     <string name="inbox_retention_title">Saved notification retention</string>
     <string name="inbox_retention_explanation">Older inbox and history items are hidden immediately and removed during cleanup.</string>
     <string name="inbox_retention_days">%1$d days</string>
+    <string name="inbox_retention_save_failed">Could not change saved notification retention. Try again.</string>
 </resources>
