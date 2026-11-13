@@ -193,3 +193,23 @@ adb -s emulator-5554 shell am instrument -w -r \
 ```
 
 For a disposable secondary user, add `--user USER_ID` immediately after `am instrument`. Each run should report `OK (1 test)` with a test status of `0`. A status of `-4` means the runner skipped the test.
+
+
+## Install the Google Play internal test on Samsung
+
+A Play Console publisher must make an internal testing release available before the phone can install it. Use the Google account you intend to use in the Play Store on the Samsung as the tester account.
+
+### On the computer
+
+1. Build and verify the upload bundle using the [Play signing instructions](V1%20Build%20Plan.md#m7--release-validation-and-pilot). Use the registered upload key and a version code available for this upload.
+2. In Play Console, open Distraction Manager and go to **Test and release → Testing → Internal testing**. Under **Testers**, add the tester's Google account to an email list, select the list for this track, and save it.
+3. Create an internal release, upload the signed AAB, and roll it out to internal testers. Once the release is available, copy the opt-in link from **Testers** and give it to the tester. [Google Play internal testing instructions](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+### On the Samsung
+
+1. Open the opt-in link using the tester account. Join the test, open the Google Play listing from the page, and tap **Install**.
+2. If Play reports a conflict with an existing local build, check whether the existing installation has data you need. Uninstalling that copy clears its local data. Then return to the test link and install the Play build.
+3. Open Distraction Manager. In **Set up access** or **Access settings**, tap **Open notification access** and enable Distraction Manager. Return to the app and check that it reports **Allowed · listener connected**.
+4. Complete manual setup, turn on **Count notifications**, and generate a fresh test alert from another app. Open **Insights → Notifications today** and check that the observed count increased. The current release supports counting. Automatic holding and digest delivery are still gated.
+
+For release verification, obtain the app signing certificate fingerprint from the publisher's Play signing record and verify the installed split set using the [delivered APK signing check](V1%20Build%20Plan.md#m7--release-validation-and-pilot).
