@@ -18,7 +18,7 @@ internal enum class AppLockSaveResult {
 
 /** Local lock settings. The accessibility service reads [policy] on every window change. */
 internal class AppLockStore(
-    context: Context,
+    private val context: Context,
 ) {
     private val preferences = context.getSharedPreferences("app_lock", Context.MODE_PRIVATE)
     private val mutablePolicy = MutableStateFlow(read())
@@ -38,6 +38,7 @@ internal class AppLockStore(
                 .commit()
         if (!committed) return AppLockSaveResult.FAILED
         mutablePolicy.value = next
+        LockWidget.refresh(context)
         return AppLockSaveResult.SAVED
     }
 
@@ -47,6 +48,7 @@ internal class AppLockStore(
         if (current.strict && current.isLockActive(now)) return true
         if (!preferences.edit().clear().commit()) return false
         mutablePolicy.value = AppLockPolicy.EMPTY
+        LockWidget.refresh(context)
         return true
     }
 

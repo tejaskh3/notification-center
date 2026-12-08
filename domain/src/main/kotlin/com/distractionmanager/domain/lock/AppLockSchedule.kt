@@ -84,6 +84,18 @@ data class AppLockPolicy(
         return null
     }
 
+    /** The next minute after [now] when the lock starts or ends, or null when it never changes. */
+    fun nextChangeAt(now: LocalDateTime): LocalDateTime? {
+        if (lockedPackages.isEmpty() || windows.isEmpty()) return null
+        val activeNow = isLockActive(now.toLocalTime())
+        var candidate = now.withSecond(0).withNano(0)
+        repeat(MINUTES_PER_DAY) {
+            candidate = candidate.plusMinutes(1)
+            if (isLockActive(candidate.toLocalTime()) != activeNow) return candidate
+        }
+        return null
+    }
+
     companion object {
         val EMPTY = AppLockPolicy(emptySet(), emptyList(), strict = false)
     }

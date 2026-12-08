@@ -5,10 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -133,6 +134,7 @@ internal fun AppLockScreen(
     save: (AppLockPolicy) -> Unit,
 ) {
     var addingWindow by remember { mutableStateOf(false) }
+    var editingWindow by remember { mutableStateOf<AppLockWindow?>(null) }
     var choosingApps by remember { mutableStateOf(false) }
     val timeFormat = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
     val labels = remember(apps) { apps.orEmpty().associate { it.packageName to it.label } }
@@ -197,33 +199,40 @@ internal fun AppLockScreen(
                     SectionTitle(stringResource(R.string.lock_hours))
                     if (policy.windows.isEmpty()) Text(stringResource(R.string.lock_no_hours))
                     policy.windows.forEach { window ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(
-                                    R.string.lock_window,
-                                    window.startMinute.asTime().format(timeFormat),
-                                    window.endMinute.asTime().format(timeFormat),
-                                ),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                                    .clickable(onClickLabel = stringResource(R.string.lock_edit_hours)) { editingWindow = window }
+                                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(
+                                        R.string.lock_window,
+                                        window.startMinute.asTime().format(timeFormat),
+                                        window.endMinute.asTime().format(timeFormat),
+                                    ),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    stringResource(R.string.lock_tap_to_change),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
                             TextButton(
                                 onClick = { save(policy.copy(windows = policy.windows - window)) },
                                 enabled = !active,
                             ) { Text(stringResource(R.string.lock_remove)) }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { addingWindow = true }) { Text(stringResource(R.string.lock_add_hours)) }
-                        val night = AppLockWindow(NIGHT_START, NIGHT_END)
-                        if (night !in policy.windows) {
-                            OutlinedButton(
-                                onClick = { save(policy.copy(windows = (policy.windows + night).sortedBy { it.startMinute })) },
-                            ) {
-                                Text(stringResource(R.string.lock_preset_night))
-                            }
-                        }
-                    }
+                    Button(onClick = { addingWindow = true }) { Text(stringResource(R.string.lock_add_hours)) }
                 }
             }
             item {
@@ -273,8 +282,24 @@ internal fun AppLockScreen(
         }
     }
 
+    editingWindow?.let { original ->
+        AddWindowDialog(
+            initial = original,
+            dismiss = { editingWindow = null },
+            add = { window ->
+                editingWindow = null
+                // An edit replaces the old hours. The store refuses it if it would loosen a running lock.
+                if (window !=
+                    original
+                ) {
+                    save(policy.copy(windows = (policy.windows - original + window).distinct().sortedBy { it.startMinute }))
+                }
+            },
+        )
+    }
     if (addingWindow) {
         AddWindowDialog(
+            initial = null,
             dismiss = { addingWindow = false },
             add = { window ->
                 addingWindow = false
@@ -325,12 +350,15 @@ private fun ReelCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddWindowDialog(
+    initial: AppLockWindow?,
     dismiss: () -> Unit,
     add: (AppLockWindow) -> Unit,
 ) {
     var start by remember { mutableStateOf<Int?>(null) }
-    val startPicker = rememberTimePickerState(initialHour = 21, initialMinute = 0)
-    val endPicker = rememberTimePickerState(initialHour = 9, initialMinute = 0)
+    val startPicker =
+        rememberTimePickerState(initialHour = initial?.startMinute?.div(60) ?: 21, initialMinute = initial?.startMinute?.rem(60) ?: 0)
+    val endPicker =
+        rememberTimePickerState(initialHour = initial?.endMinute?.div(60) ?: 9, initialMinute = initial?.endMinute?.rem(60) ?: 0)
     val picking = if (start == null) startPicker else endPicker
     val sameTime = start != null && start == endPicker.hour * 60 + endPicker.minute
     AlertDialog(
@@ -472,5 +500,3 @@ private fun Context.appLabel(packageName: String): String =
     }
 
 private const val CLOCK_TICK_MILLIS = 30_000L
-private const val NIGHT_START = 21 * 60
-private const val NIGHT_END = 9 * 60

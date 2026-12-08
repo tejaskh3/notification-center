@@ -39,6 +39,7 @@ import com.distractionmanager.manager.focus.currentInboxFocusPreview
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
 import com.distractionmanager.manager.lock.AppLockRoute
+import com.distractionmanager.manager.lock.LockWidget
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.settings.LocalResetStatus
@@ -92,7 +93,10 @@ class MainActivity : ComponentActivity() {
             showingAccess = false
             tab = MainTab.SETTINGS
         }
-        if (savedInstanceState == null) openInboxFromDigest(intent)
+        if (savedInstanceState == null) {
+            openInboxFromDigest(intent)
+            openLockFromWidget(intent)
+        }
         setContent {
             val inboxState = rememberSaveableStateHolder()
             val connected by AccessStatusNotificationListener.connected.collectAsStateWithLifecycle()
@@ -319,6 +323,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openInboxFromDigest(intent)
+        openLockFromWidget(intent)
+    }
+
+    private fun openLockFromWidget(intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_LOCK || !managerApplication.writesAllowed()) return
+        showingAccess = false
+        showingFocus = false
+        showingRules = false
+        tab = MainTab.LOCK
     }
 
     private fun openInboxFromDigest(intent: Intent?) {
@@ -355,6 +368,7 @@ class MainActivity : ComponentActivity() {
         if (!managerApplication.writesAllowed()) return
         LocalMaintenanceSchedule.ensureScheduled(this)
         managerApplication.reelCountStore.prune(REEL_HISTORY_DAYS)
+        LockWidget.refresh(this)
         val generation = managerApplication.resetGeneration
         localRefreshJob?.cancel()
         localRefreshJob =
@@ -406,11 +420,12 @@ class MainActivity : ComponentActivity() {
             false
         }
 
-    private companion object {
-        const val SHOWING_FOCUS_KEY = "showing_focus"
-        const val SHOWING_RULES_KEY = "showing_rules"
-        const val SHOWING_ACCESS_KEY = "showing_access"
-        const val TAB_KEY = "tab"
-        const val REEL_HISTORY_DAYS = 90L
+    internal companion object {
+        const val ACTION_OPEN_LOCK = "com.distractionmanager.manager.OPEN_LOCK"
+        private const val SHOWING_FOCUS_KEY = "showing_focus"
+        private const val SHOWING_RULES_KEY = "showing_rules"
+        private const val SHOWING_ACCESS_KEY = "showing_access"
+        private const val TAB_KEY = "tab"
+        private const val REEL_HISTORY_DAYS = 90L
     }
 }

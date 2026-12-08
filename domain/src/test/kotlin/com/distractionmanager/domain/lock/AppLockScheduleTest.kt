@@ -44,6 +44,13 @@ class AppLockScheduleTest {
     }
 
     @Test
+    fun nextChangeIsTheNextLockStartOrEnd() {
+        assertEquals(LocalDateTime.of(2026, 12, 8, 21, 0), policy.nextChangeAt(LocalDateTime.of(2026, 12, 8, 12, 0)))
+        assertEquals(LocalDateTime.of(2026, 12, 9, 9, 0), policy.nextChangeAt(LocalDateTime.of(2026, 12, 8, 23, 0)))
+        assertNull(policy.copy(lockedPackages = emptySet()).nextChangeAt(LocalDateTime.of(2026, 12, 8, 12, 0)))
+    }
+
+    @Test
     fun activeLockOnlyAcceptsTighterChanges() {
         val locked = LocalTime.of(23, 0)
         val open = LocalTime.of(12, 0)

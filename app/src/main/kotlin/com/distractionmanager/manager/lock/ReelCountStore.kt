@@ -16,7 +16,7 @@ internal data class ReelDay(
 }
 
 internal class ReelCountStore(
-    context: Context,
+    private val context: Context,
 ) {
     private val preferences = context.getSharedPreferences("reel_counts", Context.MODE_PRIVATE)
     private val mutableToday = MutableStateFlow(day(LocalDate.now()))
@@ -29,6 +29,7 @@ internal class ReelCountStore(
         val key = key(date, feed)
         preferences.edit().putInt(key, preferences.getInt(key, 0) + 1).apply()
         mutableToday.value = day(date)
+        LockWidget.refresh(context)
     }
 
     fun refresh(date: LocalDate = LocalDate.now()) {

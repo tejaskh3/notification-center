@@ -26,6 +26,7 @@ class AppGuardService : AccessibilityService() {
     private val reelCounter = ReelScrollCounter()
     private var lastBlockAt = Long.MIN_VALUE
     private var lastBlockedPackage: String? = null
+    private var lastLockActive: Boolean? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -37,6 +38,12 @@ class AppGuardService : AccessibilityService() {
         if (packageName == this.packageName) return
         val now = LocalDateTime.now()
         val policy = managerApplication.appLockStore.policy.value
+        // Backs up the widget's alarm, which Android may delay, whenever the lock starts or ends.
+        val lockActive = policy.isLockActive(now.toLocalTime())
+        if (lockActive != lastLockActive) {
+            lastLockActive = lockActive
+            LockWidget.refresh(this)
+        }
 
         if (policy.isBlocked(packageName, now.toLocalTime())) {
             block(packageName, now)

@@ -20,7 +20,8 @@
     <string name="lock_no_hours">No lock hours yet.</string>
     <string name="lock_window">%1$s – %2$s</string>
     <string name="lock_add_hours">Add lock hours</string>
-    <string name="lock_preset_night">9 PM – 9 AM</string>
+    <string name="lock_edit_hours">Change lock hours</string>
+    <string name="lock_tap_to_change">Tap to change the start or end time</string>
     <string name="lock_remove">Remove</string>
     <string name="lock_start_time">Start time</string>
     <string name="lock_end_time">End time</string>
@@ -57,4 +58,13 @@
 
     <string name="settings_save_all_title">Save every notification</string>
     <string name="settings_save_all_body">Keeps a searchable copy of each notification in your Inbox. The original stays in Android’s notification shade.</string>
+
+    <string name="widget_label">App lock</string>
+    <string name="widget_description">Shows whether your app lock is on, your lock hours and today’s reels.</string>
+    <string name="widget_locked">🔒 LOCKED</string>
+    <string name="widget_open">🔓 OPEN</string>
+    <string name="widget_until">until %1$s</string>
+    <string name="widget_locks_at">locks at %1$s</string>
+    <string name="widget_not_set">Tap to set lock hours</string>
+    <string name="widget_reels">Reels today: %1$d</string>
 </resources>
