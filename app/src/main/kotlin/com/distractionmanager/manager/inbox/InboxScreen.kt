@@ -2,6 +2,7 @@ package com.distractionmanager.manager.inbox
 
 import android.database.SQLException
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -40,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -50,6 +54,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +65,7 @@ import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.capture.SAVED_COPY_REASON
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.rules.AppSource
@@ -546,10 +553,8 @@ private fun InboxContent(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
-                        TextButton(onClick = openInsights) { Text(stringResource(R.string.insights_title)) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
+                            TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }
                         }
                         FlowRow(
@@ -815,7 +820,7 @@ private fun InboxEmpty(
 
 @Composable
 private fun InboxHoldReason(entry: InboxEntry) {
-    if (entry.reason.isBlank()) return
+    if (entry.reason.isBlank() || entry.reason == SAVED_COPY_REASON) return
     val reason =
         when (entry.reason) {
             CaptureReason.FOCUS_HOLD.name -> R.string.inbox_reason_focus
@@ -867,25 +872,61 @@ private fun InboxItem(
                 onClick = open,
             )
         }
-    OutlinedCard(modifier = modifier) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(entry.title.ifBlank { stringResource(R.string.inbox_untitled) }, style = MaterialTheme.typography.titleMedium)
+    val unread = canMarkRead
+    Card(
+        modifier = modifier,
+        colors =
+            CardDefaults.cardColors(
+                containerColor = if (unread) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background,
+            ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (unread) 2.dp else 0.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val identity by produceState(InboxSourceIdentity(), sourceDirectory, source) {
                 value = InboxSourceIdentity()
                 value = sourceDirectory.resolve(source)
             }
             val sourceLabel = entry.sourceLabel?.takeIf(String::isNotBlank) ?: identity.label ?: entry.sourcePackage
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 identity.icon?.let { bitmap ->
-                    Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp).clip(MaterialTheme.shapes.small),
+                    )
                 }
-                Text(stringResource(R.string.inbox_source_and_time, sourceLabel, formattedTime))
+                Text(
+                    stringResource(R.string.inbox_source_and_time, sourceLabel, formattedTime),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (unread) {
+                    Text(
+                        stringResource(R.string.inbox_unread),
+                        modifier =
+                            Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
-            if (canMarkRead) Text(stringResource(R.string.inbox_unread), style = MaterialTheme.typography.labelLarge)
-            entry.preview?.takeIf(String::isNotBlank)?.let { Text(it) }
+            Text(
+                entry.title.ifBlank { stringResource(R.string.inbox_untitled) },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            entry.preview?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
             InboxHoldReason(entry)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canMarkRead) {
@@ -897,7 +938,8 @@ private fun InboxItem(
                     Text(stringResource(R.string.inbox_clear))
                 }
             }
-            if (alwaysAllow != null) {
+            // Saved copies were never held, so Always allow has nothing to change for them.
+            if (alwaysAllow != null && entry.reason != SAVED_COPY_REASON) {
                 TextButton(onClick = alwaysAllow, enabled = actionsEnabled) {
                     Text(stringResource(R.string.inbox_always_allow_app))
                 }

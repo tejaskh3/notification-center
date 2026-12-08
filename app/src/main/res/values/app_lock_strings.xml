@@ -1,0 +1,70 @@
+<resources>
+    <string name="app_guard_service_label">Distraction Manager app lock</string>
+    <string name="app_guard_service_description">Closes the apps you lock during your lock hours and counts the reels and shorts you scroll. Only counts are saved. Nothing you watch or type leaves your phone.</string>
+
+    <string name="nav_inbox">Inbox</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_lock">Lock</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="lock_title">App lock</string>
+    <string name="lock_subtitle">Pick apps and hours. During those hours the apps close as soon as they open.</string>
+    <string name="lock_guard_off_title">Turn on the app lock service</string>
+    <string name="lock_guard_off_body">Android needs Accessibility access for “Distraction Manager app lock” to close locked apps and count reels.</string>
+    <string name="lock_guard_open_settings">Open Accessibility settings</string>
+    <string name="lock_guard_on">App lock service is on</string>
+    <string name="lock_active_until">Lock is on until %1$s</string>
+    <string name="lock_active_all_day">Lock is on all day</string>
+    <string name="lock_inactive">Lock is not running right now</string>
+    <string name="lock_hours">Lock hours</string>
+    <string name="lock_no_hours">No lock hours yet.</string>
+    <string name="lock_window">%1$s – %2$s</string>
+    <string name="lock_add_hours">Add lock hours</string>
+    <string name="lock_edit_hours">Change lock hours</string>
+    <string name="lock_tap_to_change">Tap to change the start or end time</string>
+    <string name="lock_remove">Remove</string>
+    <string name="lock_start_time">Start time</string>
+    <string name="lock_end_time">End time</string>
+    <string name="lock_next">Next</string>
+    <string name="lock_save">Save</string>
+    <string name="lock_cancel">Cancel</string>
+    <string name="lock_same_time">Start and end must be different.</string>
+    <string name="lock_apps">Locked apps</string>
+    <string name="lock_no_apps">No apps locked yet.</string>
+    <string name="lock_choose_apps">Choose apps</string>
+    <string name="lock_search_apps">Search apps</string>
+    <string name="lock_done">Done</string>
+    <string name="lock_strict_title">Strict mode</string>
+    <string name="lock_strict_body">While locked, also closes the Settings and uninstall screens for this app, so the lock can’t be switched off until it ends.</string>
+    <string name="lock_refused">The lock is running. You can add apps or hours now, and remove them after it ends.</string>
+    <string name="lock_save_failed">Couldn’t save. Try again.</string>
+    <string name="lock_reels_title">Reels today</string>
+    <string name="lock_reels_body">Counted from swipes in Reels, Shorts and short-video apps while the app lock service is on.</string>
+    <string name="lock_reels_none">No reels counted today.</string>
+    <string name="lock_reels_week">Last 7 days: %1$d</string>
+    <string name="reel_feed_instagram">Instagram Reels</string>
+    <string name="reel_feed_youtube">YouTube Shorts</string>
+    <string name="reel_feed_facebook">Facebook Reels</string>
+    <string name="reel_feed_snapchat">Snapchat Spotlight</string>
+    <string name="reel_feed_tiktok">TikTok</string>
+    <string name="reel_feed_tiktok_lite">TikTok Lite</string>
+    <string name="reel_feed_moj">Moj</string>
+    <string name="reel_feed_josh">Josh</string>
+
+    <string name="locked_app_title">%1$s is locked</string>
+    <string name="locked_app_until">It opens again at %1$s.</string>
+    <string name="locked_app_no_end">Your lock hours cover the whole day.</string>
+    <string name="locked_app_go_home">Go to home screen</string>
+
+    <string name="settings_save_all_title">Save every notification</string>
+    <string name="settings_save_all_body">Keeps a searchable copy of each notification in your Inbox. The original stays in Android’s notification shade.</string>
+
+    <string name="widget_label">App lock</string>
+    <string name="widget_description">Shows whether your app lock is on, your lock hours and today’s reels.</string>
+    <string name="widget_locked">🔒 LOCKED</string>
+    <string name="widget_open">🔓 OPEN</string>
+    <string name="widget_until">until %1$s</string>
+    <string name="widget_locks_at">locks at %1$s</string>
+    <string name="widget_not_set">Tap to set lock hours</string>
+    <string name="widget_reels">Reels today: %1$d</string>
+</resources>

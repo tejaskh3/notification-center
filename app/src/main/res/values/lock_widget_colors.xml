@@ -1,0 +1,4 @@
+<resources>
+    <color name="lock_widget_on_locked">#FFFFFF</color>
+    <color name="lock_widget_on_open">#0A4F45</color>
+</resources>

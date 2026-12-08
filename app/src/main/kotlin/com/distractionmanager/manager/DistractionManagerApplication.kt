@@ -16,6 +16,8 @@ import com.distractionmanager.manager.digest.hasSlots
 import com.distractionmanager.manager.inbox.SourceLauncher
 import com.distractionmanager.manager.insights.InsightsDisplayStore
 import com.distractionmanager.manager.insights.labelFor
+import com.distractionmanager.manager.lock.AppLockStore
+import com.distractionmanager.manager.lock.ReelCountStore
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.platform.configuredHttpsUrl
 import com.distractionmanager.manager.platform.readAndroidClock
@@ -69,6 +71,8 @@ class DistractionManagerApplication : Application() {
     internal val appRules by lazy { AppRuleStore(this) }
     internal val pauseStore by lazy { PauseStore(this) { writesAllowed() } }
     internal val setupStore by lazy { SetupStore(this) }
+    internal val appLockStore by lazy { AppLockStore(this) }
+    internal val reelCountStore by lazy { ReelCountStore(this) }
     private val digestClock by lazy { DigestClockStore(database, Duration.ofSeconds(2)) }
     internal val focusSchedules by lazy { FocusScheduleStore(database, digestClock) }
 
@@ -288,12 +292,16 @@ class DistractionManagerApplication : Application() {
             val insightsCleared = insightsDisplay.clear()
             val retentionCleared = getSharedPreferences("inbox_retention", MODE_PRIVATE).edit().clear().commit()
             val shareCleared = clearWeeklyShareCache(this@DistractionManagerApplication)
+            val lockCleared = appLockStore.clearUnlessLocked()
+            val reelsCleared = reelCountStore.clear()
             pauseCleared &&
                 rulesCleared &&
                 digestScheduleCleared &&
                 insightsCleared &&
                 retentionCleared &&
                 shareCleared &&
+                lockCleared &&
+                reelsCleared &&
                 setupStore.finishReset()
         }
     }
