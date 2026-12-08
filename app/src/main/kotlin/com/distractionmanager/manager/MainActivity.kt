@@ -13,12 +13,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.distractionmanager.manager.digest.ACTION_OPEN_DIGEST_INBOX
@@ -26,6 +38,7 @@ import com.distractionmanager.manager.focus.FocusScheduleScreen
 import com.distractionmanager.manager.focus.currentInboxFocusPreview
 import com.distractionmanager.manager.inbox.InboxRoute
 import com.distractionmanager.manager.insights.InsightsRoute
+import com.distractionmanager.manager.lock.AppLockRoute
 import com.distractionmanager.manager.maintenance.LocalMaintenanceSchedule
 import com.distractionmanager.manager.rules.AppRulesScreen
 import com.distractionmanager.manager.settings.LocalResetStatus
@@ -41,6 +54,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.Instant
 
+private enum class MainTab(
+    val label: Int,
+    val icon: String,
+) {
+    INBOX(R.string.nav_inbox, "✉"),
+    INSIGHTS(R.string.nav_insights, "📊"),
+    LOCK(R.string.nav_lock, "🔒"),
+    SETTINGS(R.string.nav_settings, "⚙"),
+}
+
 class MainActivity : ComponentActivity() {
     private val managerApplication get() = application as DistractionManagerApplication
     private val inboxStore get() = managerApplication.inboxStore
@@ -48,7 +71,7 @@ class MainActivity : ComponentActivity() {
     private var showingFocus by mutableStateOf(false)
     private var showingRules by mutableStateOf(false)
     private var showingAccess by mutableStateOf(true)
-    private var showingInsights by mutableStateOf(false)
+    private var tab by mutableStateOf(MainTab.INBOX)
     private var resumeRevision by mutableIntStateOf(0)
     private var usageRevision by mutableIntStateOf(0)
     private var notificationGranted by mutableStateOf(false)
@@ -64,7 +87,11 @@ class MainActivity : ComponentActivity() {
         showingAccess = !manualSelected || savedInstanceState?.getBoolean(SHOWING_ACCESS_KEY) == true
         showingFocus = manualSelected && savedInstanceState?.getBoolean(SHOWING_FOCUS_KEY) == true
         showingRules = manualSelected && savedInstanceState?.getBoolean(SHOWING_RULES_KEY) == true
-        showingInsights = manualSelected && savedInstanceState?.getBoolean(SHOWING_INSIGHTS_KEY) == true
+        tab = MainTab.entries.getOrNull(savedInstanceState?.getInt(TAB_KEY) ?: 0)?.takeIf { manualSelected } ?: MainTab.INBOX
+        if (showingAccess && manualSelected) {
+            showingAccess = false
+            tab = MainTab.SETTINGS
+        }
         if (savedInstanceState == null) openInboxFromDigest(intent)
         setContent {
             val inboxState = rememberSaveableStateHolder()
@@ -83,7 +110,7 @@ class MainActivity : ComponentActivity() {
                         manualSelected = false
                         showingRules = false
                         showingFocus = false
-                        showingInsights = false
+                        tab = MainTab.INBOX
                         showingAccess = true
                         notificationSettingsUnavailable = false
                         usageSettingsUnavailable = false
@@ -92,50 +119,55 @@ class MainActivity : ComponentActivity() {
                     else -> Unit
                 }
             }
+            val saveAllNotifications by managerApplication.setupStore.saveAllNotifications.collectAsStateWithLifecycle()
+            val accessScreen: @Composable () -> Unit = {
+                val generation = managerApplication.resetGeneration
+                AccessScreen(
+                    notificationStatus = notificationAccessStatus(notificationGranted, connected),
+                    notificationCountsEnabled = notificationCounts.enabled,
+                    setNotificationCountsEnabled = { enabled -> managerApplication.setNotificationCountsEnabled(generation, enabled) },
+                    usageGranted = usageGranted,
+                    manualSelected = manualSelected,
+                    notificationSettingsUnavailable = notificationSettingsUnavailable,
+                    usageSettingsUnavailable = usageSettingsUnavailable,
+                    openNotificationSettings = {
+                        notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    },
+                    reconnectNotificationListener = ::reconnectNotificationListener,
+                    openAppInfo = {
+                        openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                    },
+                    openUsageSettings = {
+                        usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    },
+                    completeSetup = { chooseAppRules ->
+                        managerApplication.setupStore.completeManualSetup()
+                        manualSelected = true
+                        showingAccess = false
+                        tab = MainTab.INBOX
+                        showingRules = chooseAppRules
+                        refreshLocalData()
+                    },
+                    backToInbox = {
+                        showingAccess = false
+                        tab = MainTab.INBOX
+                    },
+                    openFocusSchedules = { showingFocus = true },
+                    openAppRules = { showingRules = true },
+                    pauseStore = managerApplication.pauseStore,
+                    updatePause = { period -> managerApplication.updatePause(generation, period) },
+                    deleteAllData = ::beginReset,
+                    saveAllNotifications = saveAllNotifications,
+                    setSaveAllNotifications = { enabled ->
+                        if (managerApplication.writesAllowed()) managerApplication.setupStore.setSaveAllNotifications(enabled)
+                    },
+                )
+            }
             ManagerTheme {
                 if (resetStatus != LocalResetStatus.IDLE) {
                     ResetDataStatusScreen(resetStatus == LocalResetStatus.FAILED, retry = ::beginReset)
-                } else if (showingAccess) {
-                    BackHandler(enabled = manualSelected) { showingAccess = false }
-                    val generation = managerApplication.resetGeneration
-                    AccessScreen(
-                        notificationStatus = notificationAccessStatus(notificationGranted, connected),
-                        notificationCountsEnabled = notificationCounts.enabled,
-                        setNotificationCountsEnabled = { enabled -> managerApplication.setNotificationCountsEnabled(generation, enabled) },
-                        usageGranted = usageGranted,
-                        manualSelected = manualSelected,
-                        notificationSettingsUnavailable = notificationSettingsUnavailable,
-                        usageSettingsUnavailable = usageSettingsUnavailable,
-                        openNotificationSettings = {
-                            notificationSettingsUnavailable = !openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                        },
-                        reconnectNotificationListener = ::reconnectNotificationListener,
-                        openAppInfo = {
-                            openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
-                        },
-                        openUsageSettings = {
-                            usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                        },
-                        completeSetup = { chooseAppRules ->
-                            managerApplication.setupStore.completeManualSetup()
-                            manualSelected = true
-                            showingAccess = false
-                            showingRules = chooseAppRules
-                            refreshLocalData()
-                        },
-                        backToInbox = { showingAccess = false },
-                        openFocusSchedules = {
-                            showingAccess = false
-                            showingFocus = true
-                        },
-                        openAppRules = {
-                            showingAccess = false
-                            showingRules = true
-                        },
-                        pauseStore = managerApplication.pauseStore,
-                        updatePause = { period -> managerApplication.updatePause(generation, period) },
-                        deleteAllData = ::beginReset,
-                    )
+                } else if (showingAccess || !manualSelected) {
+                    accessScreen()
                 } else if (showingFocus) {
                     BackHandler { showingFocus = false }
                     val generation = managerApplication.resetGeneration
@@ -176,74 +208,108 @@ class MainActivity : ComponentActivity() {
                         },
                         backToInbox = { showingRules = false },
                     )
-                } else if (showingInsights) {
-                    BackHandler { showingInsights = false }
-                    val generation = managerApplication.resetGeneration
-                    InsightsRoute(
-                        store = managerApplication.usageStore,
-                        notificationCounts = managerApplication.notificationCountStore,
-                        notificationCoverageInterrupted = notificationCoverageInterrupted,
-                        lastCountInterruption = lastCountInterruption,
-                        prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
-                        displayStore = managerApplication.insightsDisplay,
-                        saveHidden = { packageName, hidden -> managerApplication.setInsightsAppHidden(generation, packageName, hidden) },
-                        refreshRevision = usageRevision,
-                        usageGranted = usageGranted,
-                        usageSettingsUnavailable = usageSettingsUnavailable,
-                        openUsageSettings = {
-                            usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                        },
-                        backToInbox = { showingInsights = false },
-                    )
                 } else {
-                    val generation = managerApplication.resetGeneration
-                    inboxState.SaveableStateProvider("inbox") {
-                        InboxRoute(
-                            store = inboxStore,
-                            resumeRevision = resumeRevision,
-                            openAccessSettings = { showingAccess = true },
-                            openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
-                            openAppRules = { showingRules = true },
-                            openFocusSchedules = { showingFocus = true },
-                            openInsights = { showingInsights = true },
-                            alwaysAllowApp = { source ->
-                                managerApplication.withLocalDataWrite(generation) {
-                                    managerApplication.appRules.alwaysAllow(source)
-                                } ?: false
-                            },
-                            saveVip = { id ->
-                                managerApplication.withLocalDataWrite(generation) {
-                                    managerApplication.vipRules.allowFromActiveEntry(id, Instant.now())
-                                } ?: false
-                            },
-                            groupRules = managerApplication.groupRules,
-                            saveGroupRule = { id, draft ->
-                                managerApplication.withLocalDataWrite(generation) {
-                                    managerApplication.groupRules.saveFromActiveEntry(
-                                        id,
-                                        Instant.now(),
-                                        draft.mode,
-                                        draft.exceptions,
-                                        draft.urgentPhrases,
-                                        draft.mentionFallbackName,
-                                    ) != null
-                                } ?: false
-                            },
-                            commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
-                            saveCommerceTransaction = { source, text ->
-                                managerApplication.withLocalDataWrite(generation) {
-                                    managerApplication.appRules.addCommerceTransaction(source, text)
-                                } ?: false
-                            },
-                            notificationCoverageInterrupted = notificationCoverageInterrupted,
-                            focusPreview =
-                                currentInboxFocusPreview(
-                                    managerApplication.focusSchedules,
-                                    inboxStore,
-                                    managerApplication.appRules,
-                                    resumeRevision,
-                                ),
-                        )
+                    BackHandler(enabled = tab != MainTab.INBOX) { tab = MainTab.INBOX }
+                    Scaffold(
+                        bottomBar = {
+                            NavigationBar {
+                                MainTab.entries.forEach { option ->
+                                    NavigationBarItem(
+                                        selected = tab == option,
+                                        onClick = { tab = option },
+                                        icon = { Text(option.icon, style = MaterialTheme.typography.titleLarge) },
+                                        label = { Text(stringResource(option.label)) },
+                                    )
+                                }
+                            }
+                        },
+                    ) { padding ->
+                        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                            when (tab) {
+                                MainTab.INBOX -> {
+                                    val generation = managerApplication.resetGeneration
+                                    inboxState.SaveableStateProvider("inbox") {
+                                        InboxRoute(
+                                            store = inboxStore,
+                                            resumeRevision = resumeRevision,
+                                            openAccessSettings = { tab = MainTab.SETTINGS },
+                                            openSource = { entry -> managerApplication.sourceLauncher.open(this@MainActivity, entry) },
+                                            openAppRules = { showingRules = true },
+                                            openFocusSchedules = { showingFocus = true },
+                                            openInsights = { tab = MainTab.INSIGHTS },
+                                            alwaysAllowApp = { source ->
+                                                managerApplication.withLocalDataWrite(generation) {
+                                                    managerApplication.appRules.alwaysAllow(source)
+                                                } ?: false
+                                            },
+                                            saveVip = { id ->
+                                                managerApplication.withLocalDataWrite(generation) {
+                                                    managerApplication.vipRules.allowFromActiveEntry(id, Instant.now())
+                                                } ?: false
+                                            },
+                                            groupRules = managerApplication.groupRules,
+                                            saveGroupRule = { id, draft ->
+                                                managerApplication.withLocalDataWrite(generation) {
+                                                    managerApplication.groupRules.saveFromActiveEntry(
+                                                        id,
+                                                        Instant.now(),
+                                                        draft.mode,
+                                                        draft.exceptions,
+                                                        draft.urgentPhrases,
+                                                        draft.mentionFallbackName,
+                                                    ) != null
+                                                } ?: false
+                                            },
+                                            commerceEnabled = { managerApplication.appRules.get(it).commerceEnabled },
+                                            saveCommerceTransaction = { source, text ->
+                                                managerApplication.withLocalDataWrite(generation) {
+                                                    managerApplication.appRules.addCommerceTransaction(source, text)
+                                                } ?: false
+                                            },
+                                            notificationCoverageInterrupted = notificationCoverageInterrupted,
+                                            focusPreview =
+                                                currentInboxFocusPreview(
+                                                    managerApplication.focusSchedules,
+                                                    inboxStore,
+                                                    managerApplication.appRules,
+                                                    resumeRevision,
+                                                ),
+                                        )
+                                    }
+                                }
+                                MainTab.INSIGHTS -> {
+                                    val generation = managerApplication.resetGeneration
+                                    InsightsRoute(
+                                        store = managerApplication.usageStore,
+                                        notificationCounts = managerApplication.notificationCountStore,
+                                        notificationCoverageInterrupted = notificationCoverageInterrupted,
+                                        lastCountInterruption = lastCountInterruption,
+                                        prepareWeeklyShare = managerApplication::prepareWeeklyPreviewShare,
+                                        displayStore = managerApplication.insightsDisplay,
+                                        saveHidden = {
+                                            packageName,
+                                            hidden,
+                                            ->
+                                            managerApplication.setInsightsAppHidden(generation, packageName, hidden)
+                                        },
+                                        refreshRevision = usageRevision,
+                                        usageGranted = usageGranted,
+                                        usageSettingsUnavailable = usageSettingsUnavailable,
+                                        openUsageSettings = {
+                                            usageSettingsUnavailable = !openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                        },
+                                        backToInbox = { tab = MainTab.INBOX },
+                                    )
+                                }
+                                MainTab.LOCK ->
+                                    AppLockRoute(
+                                        store = managerApplication.appLockStore,
+                                        reels = managerApplication.reelCountStore,
+                                        resumeRevision = resumeRevision,
+                                    )
+                                MainTab.SETTINGS -> accessScreen()
+                            }
+                        }
                     }
                 }
             }
@@ -260,14 +326,14 @@ class MainActivity : ComponentActivity() {
         showingAccess = false
         showingFocus = false
         showingRules = false
-        showingInsights = false
+        tab = MainTab.INBOX
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(SHOWING_ACCESS_KEY, showingAccess)
         outState.putBoolean(SHOWING_FOCUS_KEY, showingFocus)
         outState.putBoolean(SHOWING_RULES_KEY, showingRules)
-        outState.putBoolean(SHOWING_INSIGHTS_KEY, showingInsights)
+        outState.putInt(TAB_KEY, tab.ordinal)
         super.onSaveInstanceState(outState)
     }
 
@@ -288,6 +354,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshLocalData() {
         if (!managerApplication.writesAllowed()) return
         LocalMaintenanceSchedule.ensureScheduled(this)
+        managerApplication.reelCountStore.prune(REEL_HISTORY_DAYS)
         val generation = managerApplication.resetGeneration
         localRefreshJob?.cancel()
         localRefreshJob =
@@ -343,6 +410,7 @@ class MainActivity : ComponentActivity() {
         const val SHOWING_FOCUS_KEY = "showing_focus"
         const val SHOWING_RULES_KEY = "showing_rules"
         const val SHOWING_ACCESS_KEY = "showing_access"
-        const val SHOWING_INSIGHTS_KEY = "showing_insights"
+        const val TAB_KEY = "tab"
+        const val REEL_HISTORY_DAYS = 90L
     }
 }

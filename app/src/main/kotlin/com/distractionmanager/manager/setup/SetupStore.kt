@@ -19,6 +19,16 @@ internal class SetupStore(
         MutableStateFlow(NotificationCountPreference(!resetPending && preferences.getBoolean(COUNT_NOTIFICATIONS, false), 0))
     val notificationCounts = mutableNotificationCounts.asStateFlow()
 
+    // Saving a copy of every notification is on by default once setup is complete.
+    private val mutableSaveAllNotifications = MutableStateFlow(!resetPending && preferences.getBoolean(SAVE_ALL_NOTIFICATIONS, true))
+    val saveAllNotifications = mutableSaveAllNotifications.asStateFlow()
+
+    fun setSaveAllNotifications(enabled: Boolean): Boolean {
+        if (!preferences.edit().putBoolean(SAVE_ALL_NOTIFICATIONS, enabled).commit()) return false
+        mutableSaveAllNotifications.value = enabled
+        return true
+    }
+
     private val mutableLastCountInterruption =
         MutableStateFlow(
             preferences.getLong(LAST_COUNT_INTERRUPTION, Long.MIN_VALUE).takeUnless { resetPending || it == Long.MIN_VALUE },
@@ -66,6 +76,7 @@ internal class SetupStore(
             return false
         }
         updateNotificationCounts(false)
+        mutableSaveAllNotifications.value = false
         mutableLastCountInterruption.value = null
         return true
     }
@@ -75,7 +86,10 @@ internal class SetupStore(
     }
 
     fun finishReset(): Boolean {
-        if (preferences.edit().clear().commit()) return true
+        if (preferences.edit().clear().commit()) {
+            mutableSaveAllNotifications.value = true
+            return true
+        }
         preferences.edit().putBoolean(RESET_PENDING, true).apply()
         return false
     }
@@ -85,5 +99,6 @@ internal class SetupStore(
         const val RESET_PENDING = "reset_pending"
         const val COUNT_NOTIFICATIONS = "count_notifications"
         const val LAST_COUNT_INTERRUPTION = "last_count_interruption"
+        const val SAVE_ALL_NOTIFICATIONS = "save_all_notifications"
     }
 }

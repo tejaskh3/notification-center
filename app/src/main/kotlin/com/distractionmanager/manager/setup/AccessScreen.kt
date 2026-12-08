@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -58,6 +60,9 @@ private val lightColors =
         onPrimary = Color.White,
         primaryContainer = Color(0xFFE3F2EF),
         onPrimaryContainer = Color(0xFF0A4F45),
+        // Chips and the selected navigation item use the secondary container.
+        secondaryContainer = Color(0xFFD3EEE8),
+        onSecondaryContainer = Color(0xFF0A4F45),
         background = Color(0xFFFAF9F5),
         onBackground = Color(0xFF14161B),
         surface = Color.White,
@@ -69,6 +74,8 @@ private val darkColors =
         onPrimary = Color(0xFF073A33),
         primaryContainer = Color(0xFF0B4F46),
         onPrimaryContainer = Color(0xFFBFE6DF),
+        secondaryContainer = Color(0xFF1E4A43),
+        onSecondaryContainer = Color(0xFFBFE6DF),
     )
 
 @Composable
@@ -96,6 +103,8 @@ internal fun AccessScreen(
     pauseStore: PauseStore,
     updatePause: suspend (PausePeriod?) -> Boolean,
     deleteAllData: () -> Unit,
+    saveAllNotifications: Boolean,
+    setSaveAllNotifications: (Boolean) -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -133,11 +142,13 @@ internal fun AccessScreen(
                 BatteryRecoveryGuide(Build.MANUFACTURER, openAppInfo)
 
                 if (manualSelected) {
+                    SaveAllNotificationsControl(saveAllNotifications, setSaveAllNotifications)
                     NotificationCountingControl(notificationCountsEnabled, setNotificationCountsEnabled)
-                    Text(stringResource(R.string.setup_manual_status), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.setup_manual_explanation))
-                    TextButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
-                    TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = openFocusSchedules) { Text(stringResource(R.string.focus_title)) }
+                        OutlinedButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
+                        TextButton(onClick = backToInbox) { Text(stringResource(R.string.setup_back_to_inbox)) }
+                    }
                     PauseControls(pauseStore, updatePause)
                     InboxRetentionControls()
                     DigestScheduleControls()
@@ -154,6 +165,28 @@ internal fun AccessScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SaveAllNotificationsControl(
+    enabled: Boolean,
+    save: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = enabled, role = Role.Switch, onValueChange = save),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.settings_save_all_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_save_all_body), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }
 

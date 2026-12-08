@@ -1,6 +1,7 @@
 package com.distractionmanager.manager.setup
 
 import android.app.Notification
+import android.content.pm.PackageManager
 import android.database.SQLException
 import android.os.Process
 import android.os.SystemClock
@@ -13,6 +14,8 @@ import com.distractionmanager.domain.capture.NotificationCountSource
 import com.distractionmanager.manager.DistractionManagerApplication
 import com.distractionmanager.manager.capture.NotificationCountSession
 import com.distractionmanager.manager.capture.PostedNotificationMetadata
+import com.distractionmanager.manager.capture.readMirroredNotification
+import com.distractionmanager.manager.capture.saveMirroredNotification
 import com.distractionmanager.manager.platform.sourceProfileId
 import com.distractionmanager.manager.storage.NotificationCountWriteResult
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +36,10 @@ class AccessStatusNotificationListener : NotificationListenerService() {
     private var listenerConnected = false
     private var session: Session? = null
     private var sessionJob: Job? = null
+    private val recentContent =
+        object : LinkedHashMap<String, Int>(MAX_RECENT_CONTENT, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_RECENT_CONTENT
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -47,6 +54,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         connection.value = true
         stopSession()
         refreshSession()
+        mirrorActiveNotifications()
     }
 
     override fun onListenerDisconnected() {
@@ -58,6 +66,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         enqueue(sbn, removed = false)
+        mirror(sbn)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
@@ -152,6 +161,46 @@ class AccessStatusNotificationListener : NotificationListenerService() {
         }
     }
 
+    private fun mirrorActiveNotifications() {
+        val active =
+            try {
+                activeNotifications
+            } catch (_: SecurityException) {
+                null
+            }
+        active?.forEach(::mirror)
+    }
+
+    /** Saves a copy of the notification in the Inbox. The original stays in Android's shade. */
+    private fun mirror(posted: StatusBarNotification) {
+        if (!listenerConnected || !managerApplication.writesAllowed()) return
+        if (!managerApplication.setupStore.saveAllNotifications.value) return
+        if (posted.user != Process.myUserHandle()) return
+        val mirrored = readMirroredNotification(posted, packageName) ?: return
+        // Progress-like updates repost the same text under one key. Keep only changed content.
+        val contentHash = (mirrored.title + '\u0000' + mirrored.text.orEmpty()).hashCode()
+        if (recentContent.put(mirrored.key, contentHash) == contentHash) return
+        val profileId = sourceProfileId(this, posted.user) ?: return
+        val generation = managerApplication.resetGeneration
+        val label = appLabel(mirrored.packageName)
+        scope.launch(Dispatchers.IO) {
+            try {
+                managerApplication.withLocalDataWrite(generation) {
+                    managerApplication.inboxStore.saveMirroredNotification(mirrored, profileId, label, System.currentTimeMillis())
+                }
+            } catch (_: SQLException) {
+                // The original notification is untouched, so a failed copy loses nothing Android shows.
+            }
+        }
+    }
+
+    private fun appLabel(sourcePackage: String): String? =
+        try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(sourcePackage, 0)).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+
     private fun recordInterruption(date: LocalDate) {
         if (managerApplication.writesAllowed()) managerApplication.setupStore.recordCountInterruption(date)
     }
@@ -195,6 +244,7 @@ class AccessStatusNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val MAX_PENDING_OBSERVATIONS = 64
+        private const val MAX_RECENT_CONTENT = 256
         private val connection = MutableStateFlow(false)
         internal val connected = connection.asStateFlow()
         private val counting = MutableStateFlow(false)

@@ -59,6 +59,7 @@ import com.distractionmanager.domain.capture.CaptureReason
 import com.distractionmanager.domain.capture.ChatGroupKey
 import com.distractionmanager.domain.capture.ChatSource
 import com.distractionmanager.manager.R
+import com.distractionmanager.manager.capture.SAVED_COPY_REASON
 import com.distractionmanager.manager.focus.InboxFocusPreview
 import com.distractionmanager.manager.focus.InboxFocusStatusCard
 import com.distractionmanager.manager.rules.AppSource
@@ -546,10 +547,8 @@ private fun InboxContent(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
-                        TextButton(onClick = openInsights) { Text(stringResource(R.string.insights_title)) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = openAccessSettings) { Text(stringResource(R.string.access_settings_title)) }
+                            TextButton(onClick = openAppRules) { Text(stringResource(R.string.app_rules_title)) }
                             TextButton(onClick = refresh, enabled = !editing) { Text(stringResource(R.string.inbox_refresh)) }
                         }
                         FlowRow(
@@ -815,7 +814,7 @@ private fun InboxEmpty(
 
 @Composable
 private fun InboxHoldReason(entry: InboxEntry) {
-    if (entry.reason.isBlank()) return
+    if (entry.reason.isBlank() || entry.reason == SAVED_COPY_REASON) return
     val reason =
         when (entry.reason) {
             CaptureReason.FOCUS_HOLD.name -> R.string.inbox_reason_focus
